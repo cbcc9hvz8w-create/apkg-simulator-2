@@ -41,6 +41,40 @@ function fill(template, card, front, answer) {
   });
 }
 
+function linkDestination(href) {
+  if (href.startsWith('#') && href.length > 1) return href;
+  try {
+    const url = new URL(href);
+    if (['http:', 'https:'].includes(url.protocol) && !url.username && !url.password) return url.href;
+  } catch { /* Relative links have no source address in an APKG. */ }
+  return undefined;
+}
+
+export function openCardLink(anchor) {
+  const destination = linkDestination(anchor.getAttribute('href'));
+  if (!destination) return;
+  if (!destination.startsWith('#')) {
+    window.open(destination, '_blank', 'noopener,noreferrer');
+    return;
+  }
+  const doc = anchor.ownerDocument;
+  const fragment = localName(destination.slice(1));
+  const target = doc.getElementById(fragment) ??
+    [...doc.getElementsByName(fragment)].find(node => node.localName === 'a');
+  target?.scrollIntoView({ block: 'start' });
+}
+
+export function followCardLinks(frame) {
+  frame.addEventListener('load', () => {
+    frame.contentDocument?.addEventListener('click', event => {
+      const anchor = event.target.closest?.('a[href]');
+      if (!anchor || event.defaultPrevented) return;
+      event.preventDefault();
+      openCardLink(anchor);
+    });
+  });
+}
+
 export function showCard(frame, card, media, answer) {
   const links = [];
   const front = fill(card.template.question, card, '', false);
@@ -69,7 +103,15 @@ export function showCard(frame, card, media, answer) {
   const stylesheets = [...page.querySelectorAll('link[rel~="stylesheet"][href]')];
   const images = [...page.querySelectorAll('img[src]')];
   for (const element of page.querySelectorAll('script, iframe, object, embed, meta, base, link, form')) element.remove();
-  for (const anchor of page.querySelectorAll('a[href]')) anchor.removeAttribute('href');
+  for (const anchor of page.querySelectorAll('a[href]')) {
+    const destination = linkDestination(anchor.getAttribute('href'));
+    if (destination) {
+      anchor.setAttribute('href', destination);
+      anchor.setAttribute('target', '_blank');
+      anchor.setAttribute('rel', 'noopener noreferrer');
+    } else anchor.removeAttribute('href');
+    for (const attribute of ['ping', 'attributionsrc', 'download']) anchor.removeAttribute(attribute);
+  }
   const occlusion = occlusionContainer(page);
   const needsMedia = Boolean(occlusion || stylesheets.length || images.length);
   let css = card.css;

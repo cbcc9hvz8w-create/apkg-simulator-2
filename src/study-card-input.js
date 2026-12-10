@@ -1,8 +1,8 @@
-const cardControls = 'a[href], button, input, select, textarea, details, summary, audio, video, [contenteditable]';
+const cardControls = 'button, input, select, textarea, details, summary, audio, video, [contenteditable]';
 const dragThreshold = 10;
 const tapDuration = 900;
 
-export function setupStudyCardInput(layer, frame, { reveal, openImage, enabled }) {
+export function setupStudyCardInput(layer, frame, { reveal, openImage, openLink, enabled }) {
   let pointer;
   let pointerEnded = -Infinity;
 
@@ -22,7 +22,9 @@ export function setupStudyCardInput(layer, frame, { reveal, openImage, enabled }
   function activate(x, y) {
     const target = targetAt(x, y);
     const image = target?.closest('img[src]');
+    const link = target?.closest('a[href]');
     if (image) openImage(image);
+    else if (link) openLink(link);
     else if (!target?.closest(`${cardControls}, .qb-table-scroll`)) reveal();
   }
 
@@ -78,7 +80,7 @@ export function setupStudyCardInput(layer, frame, { reveal, openImage, enabled }
   return answer => {
     const doc = frame.contentDocument;
     layer.hidden = !doc?.body?.dataset.apkgFace || Boolean(doc.querySelector(cardControls)) ||
-      (answer && !doc.querySelector('img[src], .qb-table-scroll'));
+      (answer && !doc.querySelector('a[href], img[src], .qb-table-scroll'));
     layer.tabIndex = answer ? -1 : 0;
     layer.setAttribute('aria-hidden', String(answer));
   };

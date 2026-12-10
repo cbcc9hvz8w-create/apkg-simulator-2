@@ -3,7 +3,7 @@ import { apiBase, canonicalAppUrl, isFormerSyncApp } from './sync-location.js';
 import { importApkg } from './import-apkg.js';
 import { packageMedia } from './zip-media.js';
 import { ArchiveReader } from './archive-reader.js';
-import { showCard } from './render.js';
+import { followCardLinks, openCardLink, showCard } from './render.js';
 import { listPackages, loadReviewHistory, loadSession, saveArchive, savePackage, saveProgress, saveSyncSnapshot, selectPackage } from './storage.js';
 import {
   burySiblings, cardKind, cardSchedule, dailyBuckets, defaultDailyLimit, formatInterval, gradeInterval, grades, orderedCards,
@@ -952,7 +952,7 @@ form.addEventListener('submit', event => {
 
 function handleStudyKeys(event) {
   if (!studying || dialogOpen() || event.defaultPrevented || event.repeat ||
-      event.target.closest?.('input,button,select,textarea,[contenteditable]')) return;
+      event.target.closest?.('a[href],input,button,select,textarea,[contenteditable]')) return;
   if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'z') {
     if (undoButton.hidden) return;
     event.preventDefault();
@@ -973,9 +973,12 @@ function handleStudyKeys(event) {
 }
 
 document.addEventListener('keydown', handleStudyKeys);
+followCardLinks(frame);
+followCardLinks(document.querySelector('#browser-preview-frame'));
 const updateTapLayer = setupStudyCardInput(tapLayer, frame, {
   reveal: revealAnswer,
   openImage,
+  openLink: openCardLink,
   enabled: () => studying && current && !busy && !dialogOpen() && !frame.hasAttribute('data-preparing'),
 });
 frame.addEventListener('load', () => {
@@ -997,8 +1000,10 @@ frame.addEventListener('load', () => {
   toggleMasks.hidden = !(answer && document?.querySelector('img[data-apkg-unmasked-image]'));
   for (const image of images) {
     image.style.cursor = 'zoom-in';
-    image.addEventListener('click', () => {
-      if (!busy) openImage(image);
+    image.addEventListener('click', event => {
+      if (busy) return;
+      event.preventDefault();
+      openImage(image);
     });
   }
 });

@@ -104,6 +104,8 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(QuietServer, directory=ROOT /
 
     page.get_by_role('button', name='Sprint', exact=True).click()
     page.locator('#sprint-dialog').get_by_role('button', name='開始').click()
+    expect(page.locator('#sprint-dialog')).to_be_hidden()
+    expect(page.get_by_role('button', name='一時停止', exact=True)).to_be_visible()
     press(9)
     expect(page.get_by_role('button', name='再開', exact=True)).to_be_visible()
     press(0)

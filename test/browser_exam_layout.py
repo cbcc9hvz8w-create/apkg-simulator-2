@@ -98,6 +98,15 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(QuietServer, directory=ROOT /
             assert grade_bar == {'x': 412, 'y': 885, 'width': 456, 'height': 58}, grade_bar
             stage = page.locator('#card').bounding_box()
             assert stage == {'x': 10, 'y': 60, 'width': 1260, 'height': 815}, stage
+            link = body.get_by_role('link', name='問題リンク', exact=True)
+            original_url = page.url
+            link.evaluate("link => link.ownerDocument.defaultView.scrollTo(0, 0)")
+            box = link.bounding_box()
+            page.touchscreen.tap(box['x'] + box['width'] / 2, box['y'] + box['height'] / 2)
+            expect(body).to_have_attribute('data-apkg-face', 'answer')
+            page.wait_for_function("document.querySelector('#card').contentWindow.scrollY > 0")
+            assert page.url == original_url
+
             scroll_area.scroll_into_view_if_needed()
             box = scroll_area.bounding_box()
             scroll_area.evaluate('el => { el.scrollLeft = 0; }')
