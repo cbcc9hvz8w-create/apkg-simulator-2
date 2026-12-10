@@ -9,8 +9,8 @@
   <meta name="apple-mobile-web-app-title" content="APKG 新版">
   <meta name="theme-color" content="#f4f5f7">
   <title>APKG Simulator 新版</title>
-  <script type="module" crossorigin src="./assets/index-ZWTj7orn.js"></script>
-  <link rel="stylesheet" crossorigin href="./assets/index-3zd2UdMP.css">
+  <script type="module" crossorigin src="./assets/index-CBp-WG7S.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-Cxs36Itq.css">
 </head>
 <body>
   <header id="library-toolbar">
@@ -259,6 +259,10 @@
             <label><span>新規カード</span><span><input id="limit-new-today" inputmode="numeric" aria-label="今日だけの新規カードの上限" aria-describedby="daily-limits-today-help"> 枚</span></label>
             <label><span>復習カード</span><span><input id="limit-review-today" inputmode="numeric" aria-label="今日だけの復習カードの上限" aria-describedby="daily-limits-today-help"> 枚</span></label>
           </fieldset>
+          <label id="new-ignore-review-limit-label">
+            <input type="checkbox" id="new-ignore-review-limit" aria-label="復習の上限に関係なく新規カードを出す" aria-describedby="new-ignore-review-limit-help">
+            <span>復習の上限に関係なく新規カードを出す<small id="new-ignore-review-limit-help">オフにすると、復習と新規で復習の枠を共有します。このAPKG内で共通です。</small></span>
+          </label>
           <label id="apply-parent-limits-label">
             <input type="checkbox" id="apply-parent-limits" aria-label="上限をメインデッキから適用" aria-describedby="apply-parent-limits-help">
             <span>上限をメインデッキから適用<small id="apply-parent-limits-help">このAPKG内で共通です。サブデッキを個別に開いても、親デッキ全体の残り枚数を使います。</small></span>
