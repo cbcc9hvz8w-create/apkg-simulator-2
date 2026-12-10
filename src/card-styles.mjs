@@ -16,13 +16,10 @@ img,svg,video{display:block;max-width:100%;height:auto;max-height:62vh;object-fi
   ${cardCss}
   /* Imported QB CSS is loaded first. These iPad corrections must override its
      fixed desktop width and oversized answer divider. */
-  body.apkg-qb-card{width:100%!important;max-width:none!important;margin:0!important;padding:clamp(14px,2vw,28px) clamp(16px,3vw,40px)!important;font-size:clamp(17px,1.65vw,22px)!important;line-height:1.65!important;text-align:left!important}
-  body.apkg-qb-card>:first-child{width:100%!important;max-width:none!important;margin-left:auto!important;margin-right:auto!important}
-  body.apkg-qb-card :is(#apkg-card-question,#apkg-card-answer){display:block;width:100%!important;max-width:none!important;margin:0!important;padding:0!important}
-  body.apkg-qb-card :is(#apkg-card-question,#apkg-card-answer)>:first-child{width:100%!important;max-width:none!important;margin-left:auto!important;margin-right:auto!important}
+  body.apkg-qb-card{width:100%!important;max-width:none!important;margin:0!important;padding:clamp(14px,2vw,28px) max(clamp(16px,3vw,40px),calc((100% - 880px) / 2))!important;font-size:clamp(17px,1.65vw,22px)!important;line-height:1.65!important;text-align:left!important}
   body.apkg-qb-card :is(.qb-card,.qb-answer,.qb-section){width:100%!important;max-width:none!important;margin-left:auto!important;margin-right:auto!important}
   body.apkg-qb-card :is(.qb-question-header,.qb-question-body,.qb-question,.qb-options){width:100%!important;max-width:none!important;margin-left:0!important;margin-right:0!important}
-  body.apkg-qb-card :is(.question-main,.answer_wrapper,.correct_rate_info,.selection_rates_info,.desc,.basic){width:min(100%,1100px)!important;max-width:1100px!important;margin-left:auto!important;margin-right:auto!important}
+  body.apkg-qb-card :is(.question-main,.qb-link-row,.answer_wrapper,.correct_rate_info,.selection_rates_info,.desc,.basic){width:100%!important;max-width:100%!important;margin-inline:auto!important}
   body.apkg-qb-card .question-main{display:block!important}body.apkg-qb-card .question-main :is(.question-content,.body){width:100%!important;max-width:none!important}
   body.apkg-qb-card .multiple-answer-options{display:grid!important;width:100%!important;max-width:none!important;margin:1.15em 0 0!important;padding:0!important;gap:.55em!important}
   body.apkg-qb-card .multiple-answer-options>li{display:block!important;width:100%!important;margin:0!important;padding:0!important}
@@ -37,35 +34,5 @@ img,svg,video{display:block;max-width:100%;height:auto;max-height:62vh;object-fi
   body.apkg-qb-card .qb-option-result--correct .qb-option-rate{color:#df2525!important;font-weight:850!important}
   body.apkg-qb-card .answer_wrapper{display:flex!important;margin-top:1em!important}
   body.apkg-qb-card hr#answer{display:block!important;width:100%!important;max-width:none!important;height:0!important;min-height:0!important;margin:24px auto!important;padding:0!important;border:0!important;border-top:1px solid ${palette.examDivider}!important;background:transparent!important;box-shadow:none!important}
-  /* Keep both faces preloaded for lag-free reveal, without allowing card CSS
-     to expose the answer before the user requests it. */
-  body[data-apkg-face="answer"] #apkg-card-question{display:none!important}
-  body[data-apkg-face="question"] #apkg-card-question .answer_wrapper,
-  body[data-apkg-face="question"] #apkg-card-question .correct_rate_info,
-  body[data-apkg-face="question"] #apkg-card-question .selection_rates_info,
-  body[data-apkg-face="question"] #apkg-card-question .qb-option-rate{display:none!important}
-  body[data-apkg-scale-pending="true"]{visibility:hidden!important}
   `;
 }
-
-// Constrain the card content while leaving the outer study viewport full-width.
-export const examColumnStyles = `
-  body.apkg-qb-card {
-    --apkg-exam-column-width: 880px;
-  }
-
-  body.apkg-qb-card :is(#apkg-card-question, #apkg-card-answer) {
-    max-width: var(--apkg-exam-column-width) !important;
-    margin-inline: auto !important;
-  }
-
-  body.apkg-qb-card:not([data-apkg-face]) {
-    padding-inline: max(clamp(16px, 3vw, 40px), calc((100% - var(--apkg-exam-column-width)) / 2)) !important;
-  }
-
-  body.apkg-qb-card :is(.question-main, .answer_wrapper, .correct_rate_info, .selection_rates_info, .desc, .basic) {
-    width: 100% !important;
-    max-width: 100% !important;
-    margin-inline: auto !important;
-  }
-`;

@@ -1,9 +1,10 @@
-import { renderCardDocument } from './card-document.mjs';
+import { isExamCard, renderCardDocument } from './card-document.mjs';
 import { renderClozes } from './cloze.mjs';
 import { unpackEntry } from './apkg.js';
 import { occlusionContainer, prepareOcclusion } from './image-occlusion.js';
 
 const decoder = new TextDecoder();
+const examAnswerOnly = '.qb-answer, .answer_wrapper, .correct_answer, .correct_rate_info, .selection_rates_info, .qb-option-rate';
 
 function parseContent(html) {
   const element = document.createElement('template');
@@ -44,8 +45,15 @@ export function showCard(frame, card, media, answer) {
   const links = [];
   const front = fill(card.template.question, card, '', false);
   const html = answer ? fill(card.template.answer, card, front, true) : front;
+  const exam = isExamCard(front) || isExamCard(answer ? html : fill(card.template.answer, card, '', true));
   const template = parseContent(html);
   const page = template.content;
+  if (exam && !answer) {
+    for (const element of page.querySelectorAll(examAnswerOnly)) element.remove();
+    for (const element of page.querySelectorAll('.qb-option-result--correct')) {
+      element.classList.remove('qb-option-result--correct');
+    }
+  }
   const stylesheets = [...page.querySelectorAll('link[rel~="stylesheet"][href]')];
   const images = [...page.querySelectorAll('img[src]')];
   for (const element of page.querySelectorAll('script, iframe, object, embed, meta, base, link, form')) element.remove();
@@ -68,7 +76,7 @@ export function showCard(frame, card, media, answer) {
     if (needsMedia) frame.addEventListener('load', reveal, { once: true });
     else reveal();
     frame.srcdoc = renderCardDocument({
-      question: template.innerHTML, css: css.replaceAll('<', '\\3c '), ordinal: card.ordinal,
+      html: template.innerHTML, css: css.replaceAll('<', '\\3c '), ordinal: card.ordinal, exam, answer,
     });
   }
   async function stylesheet(link) {
