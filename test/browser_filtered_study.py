@@ -96,6 +96,7 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(QuietServer, directory=ROOT /
         expect(filtered).to_contain_text('選んだカードを演習中')
         expect(card).to_contain_text('検証問題 2')
         page.locator('#back-to-library').click()
+        expect(page.locator('#library')).to_be_visible()
         page.reload()
         page.locator('#library-resume').click()
         expect(filtered).to_contain_text('選んだカードを演習中')

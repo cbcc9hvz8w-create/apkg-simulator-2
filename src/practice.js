@@ -136,6 +136,9 @@ export function recordGrade({ progress, id, grade, now, interval, learning = fal
     const prior = progress[id];
     const previousEase = cardEase(card, prior, initialEase) || initialEase || defaultEaseFactor;
     const inReview = prior ? !isRetry(card, prior) : card.original.type === 2;
+    if (inReview && grade === 'again') {
+      attempt.lapses = Math.min(0xffffffff, (prior?.lapses ?? card.original.lapses ?? 0) + 1);
+    } else if (prior?.lapses !== undefined) attempt.lapses = prior.lapses;
     if (inReview) attempt.easeFactor = Math.min(65535, Math.max(1300, previousEase + reviewEaseChanges[grade]));
     else if (relearning || !isRetry(card, attempt)) attempt.easeFactor = previousEase;
   }
@@ -392,7 +395,9 @@ export function cardSchedule(card, collection, attempt, importedAt, now, hidden)
   const buried = !suspended && (hidden || !canShow(card, importedAt, now));
   const { due } = scheduling(card, collection, attempt);
   const interval = attempt ? Math.max(0, attempt.due - attempt.answered) : Math.max(0, card.original.interval ?? 0) * DAY;
-  return { newCard, learning, suspended, buried, due, interval };
+  const easeFactor = cardEase(card, attempt) || undefined;
+  const lapses = attempt?.lapses ?? card.original.lapses ?? 0;
+  return { newCard, learning, suspended, buried, due, interval, easeFactor, lapses };
 }
 
 export function dailyLimitsOnDay(limits, temporary, day) {

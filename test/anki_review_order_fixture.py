@@ -32,6 +32,7 @@ with TemporaryDirectory() as work, closing(Collection(str(Path(work) / 'review.a
         collection.add_note(note, subdeck)
         card = note.cards()[0]
         card.type, card.queue, card.due, card.ivl, card.factor = 2, 2, due, interval, [1950, 2500, 1700, 2900, 2200][index]
+        card.lapses = [4, 1, 8, 2, 0][index]
         collection.update_card(card)
         collection.db.execute(
             'UPDATE cards SET id = ?, mod = ?, nid = ? WHERE id = ?',

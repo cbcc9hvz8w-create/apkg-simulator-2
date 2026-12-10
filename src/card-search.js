@@ -42,5 +42,7 @@ export function sortBrowserCards(items, order) {
     return items.sort((a, b) => Number(a.newCard) - Number(b.newCard) || a.due - b.due || original(a, b));
   }
   if (order === 'interval') return items.sort((a, b) => a.interval - b.interval || original(a, b));
+  if (order === 'ease') return items.sort((a, b) => (a.easeFactor ?? Infinity) - (b.easeFactor ?? Infinity) || original(a, b));
+  if (order === 'lapses') return items.sort((a, b) => a.lapses - b.lapses || original(a, b));
   return items.sort(original);
 }

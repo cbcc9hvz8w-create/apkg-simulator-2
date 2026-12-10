@@ -5,6 +5,20 @@ import { setupSavedCardSearches } from './saved-card-searches.js';
 import { cardTsv } from './card-tsv.js';
 
 const BATCH_SIZE = 50;
+const columnKey = 'apkg-browser-columns-v1';
+const columnNames = {
+  status: '状態', due: '期限', interval: '間隔', deck: 'デッキ', tags: 'タグ', ease: '易しさ', lapses: '忘却',
+};
+
+function readColumns() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(columnKey));
+    if (Array.isArray(saved)) {
+      const columns = [...new Set(saved.filter(column => Object.hasOwn(columnNames, column)))];
+      if (columns.length) return columns;
+    }
+  } catch { /* Use the defaults when storage is unavailable. */ }
+}
 const DUE_FORMAT = new Intl.DateTimeFormat('ja-JP', {
   month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Tokyo',
 });
@@ -27,6 +41,16 @@ function statusLabel(item) {
   return item.isDue ? '期限' : '復習';
 }
 
+const columnValues = {
+  status: statusLabel,
+  due: item => item.due > 0 ? DUE_FORMAT.format(item.due) : '—',
+  interval: item => intervalLabel(item.interval),
+  deck: item => item.deck || '—',
+  tags: item => item.tags.join(' ') || '—',
+  ease: item => item.easeFactor === undefined ? '—' : `${Math.round(item.easeFactor / 10)}%`,
+  lapses: item => item.lapses.toLocaleString('ja-JP'),
+};
+
 export function setupCardBrowser(dialog, { getCards, getSchedule, getDecks, renderPreview, onSave, onAdd, onStudy, onReset, onSuspend, onTags, getSavedSearches, saveSearches }) {
   const title = dialog.querySelector('#browser-title');
   const search = dialog.querySelector('#card-search');
@@ -34,6 +58,12 @@ export function setupCardBrowser(dialog, { getCards, getSchedule, getDecks, rend
   const sort = dialog.querySelector('#card-sort');
   const matches = dialog.querySelector('#card-matches');
   const results = dialog.querySelector('#card-results');
+  const resultsHeading = dialog.querySelector('.card-result-heading');
+  const openColumns = dialog.querySelector('#browser-columns');
+  const columnsPanel = dialog.querySelector('#browser-column-options');
+  const columnChoices = dialog.querySelector('#browser-column-choices');
+  const columnsStatus = dialog.querySelector('#browser-columns-status');
+  const saveColumns = dialog.querySelector('#save-browser-columns');
   const more = dialog.querySelector('#more-cards');
   const study = dialog.querySelector('#study-search-results');
   const select = dialog.querySelector('#select-study-cards');
@@ -67,6 +97,17 @@ export function setupCardBrowser(dialog, { getCards, getSchedule, getDecks, rend
   const narrow = matchMedia('(max-width: 760px)');
   const index = new WeakMap();
   let selected;
+  let chosenColumns = readColumns();
+
+  function displayedColumns() {
+    return chosenColumns ?? (narrow.matches ? ['status'] : ['status', 'due', 'interval']);
+  }
+
+  function closeColumns() {
+    columnsPanel.hidden = true;
+    openColumns.setAttribute('aria-expanded', 'false');
+  }
+
   let previewed;
   let disposePreview;
   let deckFilter;
@@ -157,6 +198,15 @@ export function setupCardBrowser(dialog, { getCards, getSchedule, getDecks, rend
   }
 
   function showResults() {
+    const columns = displayedColumns();
+    resultsHeading.parentElement.style.setProperty('--card-column-count', String(columns.length));
+    const cardHeading = document.createElement('h3');
+    cardHeading.textContent = 'カード';
+    resultsHeading.replaceChildren(cardHeading, ...columns.map(key => {
+      const label = document.createElement('strong');
+      label.textContent = columnNames[key];
+      return label;
+    }));
     const matchesQuery = cardSearch(appliedQuery);
     const cards = getCards();
     const deckNames = new Map(getDecks().decks);
@@ -210,20 +260,19 @@ export function setupCardBrowser(dialog, { getCards, getSchedule, getDecks, rend
       const heading = document.createElement('strong');
       heading.textContent = cardLabel(card, searchable(card));
       const caption = document.createElement('small');
-      caption.textContent = [deck, ...tags].filter(Boolean).join(' · ');
+      caption.textContent = [columns.includes('deck') ? '' : deck, ...(columns.includes('tags') ? [] : tags)]
+        .filter(Boolean).join(' · ');
       button.setAttribute('aria-label', heading.textContent);
       if (!narrow.matches) button.setAttribute('aria-pressed', String(card === selection));
       const text = document.createElement('span');
       text.append(heading, caption);
-      const status = document.createElement('small');
-      status.textContent = statusLabel(item);
-      const due = document.createElement('small');
-      due.className = 'card-result-detail';
-      due.textContent = item.due > 0 ? DUE_FORMAT.format(item.due) : '—';
-      const interval = document.createElement('small');
-      interval.className = 'card-result-detail';
-      interval.textContent = intervalLabel(item.interval);
-      button.append(text, status, due, interval);
+      button.append(text, ...columns.map(key => {
+        const value = document.createElement('small');
+        value.dataset.column = key;
+        value.textContent = columnValues[key](item);
+        value.title = value.textContent;
+        return value;
+      }));
       if (!selecting) return button;
 
       const row = document.createElement('div');
@@ -375,6 +424,50 @@ export function setupCardBrowser(dialog, { getCards, getSchedule, getDecks, rend
     await onSuspend(ids, suspend);
     return suspend ? '選んだカードを一時停止しました。' : '選んだカードを再開しました。';
   }, 'カードの一時停止を変更できませんでした。'));
+  openColumns.addEventListener('click', () => {
+    if (!columnsPanel.hidden) {
+      closeColumns();
+      return;
+    }
+    const current = displayedColumns();
+    columnChoices.replaceChildren(...Object.entries(columnNames).map(([key, text]) => {
+      const label = document.createElement('label');
+      const checkbox = document.createElement('input');
+      checkbox.type = 'checkbox';
+      checkbox.value = key;
+      checkbox.checked = current.includes(key);
+      label.append(checkbox, text);
+      return label;
+    }));
+    saveColumns.disabled = false;
+    columnsStatus.textContent = '';
+    columnsPanel.hidden = false;
+    openColumns.setAttribute('aria-expanded', 'true');
+    columnChoices.querySelector('input').focus();
+  });
+  columnChoices.addEventListener('change', () => {
+    saveColumns.disabled = !columnChoices.querySelector('input:checked');
+    columnsStatus.textContent = saveColumns.disabled ? '表示する列を1つ以上選んでください。' : '';
+  });
+  saveColumns.addEventListener('click', () => {
+    const next = [...columnChoices.querySelectorAll('input:checked')].map(input => input.value);
+    if (!next.length) return;
+    try {
+      localStorage.setItem(columnKey, JSON.stringify(next));
+    } catch {
+      columnsStatus.textContent = '表示列を保存できませんでした。';
+      return;
+    }
+    chosenColumns = next;
+    closeColumns();
+    showResults();
+    openColumns.focus();
+  });
+  dialog.querySelector('#cancel-browser-columns').addEventListener('click', () => {
+    closeColumns();
+    openColumns.focus();
+  });
+
   function startTagEdit(removing) {
     deletingTags = removing;
     tagLabel.textContent = removing ? '削除するタグ（空白区切り）' : '追加するタグ（空白区切り）';
@@ -465,6 +558,7 @@ export function setupCardBrowser(dialog, { getCards, getSchedule, getDecks, rend
   dialog.addEventListener('close', () => {
     clearTsvDownload();
     tagEditor.hidden = true;
+    closeColumns();
     if (!dialog.open) clearPreview();
   });
   dialog.addEventListener('cancel', event => { if (pending || savedSearches.pending) event.preventDefault(); });

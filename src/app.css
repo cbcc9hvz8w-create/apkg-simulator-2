@@ -425,7 +425,17 @@ select, input[inputmode] {
 #browser-decks button[aria-pressed="true"],
 #card-results button[aria-pressed="true"] { background: #f6ebe6; color: #a93621; }
 .card-browser-list { overflow: auto; background: #fff; border-right: 1px solid var(--line); }
-.card-result-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(54px, .28fr) minmax(78px, .38fr) minmax(42px, .2fr); align-items: center; gap: 8px; }
+.card-result-grid {
+  display: grid;
+  grid-template-columns: minmax(126px, 1fr) repeat(var(--card-column-count, 3), minmax(68px, .34fr));
+  align-items: center;
+  gap: 8px;
+}
+.card-result-grid, .selectable-card-result {
+  min-width: calc(162px + var(--card-column-count, 3) * 76px + var(--card-selection-width, 0px));
+}
+#card-search[data-selecting] .card-result-heading, .selectable-card-result { --card-selection-width: 42px; }
+.selectable-card-result .card-result-grid { --card-selection-width: 0px; }
 .card-result-heading {
   position: sticky;
   top: 0;
@@ -469,8 +479,6 @@ select, input[inputmode] {
   .card-browser-header button { min-height: 36px; }
   #card-search-form { grid-template-columns: minmax(0, 1fr) 124px; }
   #card-matches { justify-self: end; }
-  .card-result-grid { grid-template-columns: minmax(0, 1fr) 76px; }
-  .card-result-heading strong:nth-child(n + 3), #card-results .card-result-detail { display: none; }
   .card-browser-grid { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
   #browser-decks { display: flex; align-items: center; gap: 6px; padding: 6px 8px; overflow-x: auto; border-right: 0; border-bottom: 1px solid var(--line); }
   #browser-decks > strong { flex: none; padding: 4px; }
@@ -620,6 +628,20 @@ body[data-view="study"] #migration-notice { display: none; }
 #answer-timer { display: block; text-align: center; font-size: .8rem; font-variant-numeric: tabular-nums; }
 #answer-timer[hidden] { display: none; }
 .options-switch small { display: block; color: #686b63; }
+
+#browser-column-options {
+  grid-column: 1 / -1;
+  min-width: 0;
+  margin: 0;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+#browser-column-choices { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-bottom: 8px; }
+#browser-column-choices label { display: inline-flex; align-items: center; min-height: 38px; gap: 6px; }
+#browser-column-choices input { inline-size: 18px; block-size: 18px; }
+#browser-columns-status { margin: 6px 0 0; }
+#browser-columns-status:empty { display: none; }
 
 #card-tags-editor {
   display: flex;

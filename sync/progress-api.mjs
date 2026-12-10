@@ -16,6 +16,7 @@ export async function syncProgress(request, database, permittedOrigin) {
 
   const withCards = url.searchParams.get('cards') === '1';
   const withTagEdits = withCards && url.searchParams.get('tagEdits') === '1';
+  const withLapseCount = url.searchParams.get('lapseCount') === '1';
   const withOptions = url.searchParams.get('deckOptions') === '1';
   const steps = withOptions ? url.searchParams.get('steps') : null;
   const withRelearning = steps === '2';
@@ -34,6 +35,8 @@ export async function syncProgress(request, database, permittedOrigin) {
   const withLearning = withRelearning || steps === '1';
   const requiresUpdate = snapshot => (!withCards && snapshot.cardChanges) ||
     (!withTagEdits && snapshot.cardChanges?.tagEdits !== undefined) ||
+    (!withLapseCount && (Object.values(snapshot.progress).some(attempt => attempt.lapses !== undefined) ||
+      snapshot.reviews.some(entry => entry.lapses !== undefined))) ||
     (!withLearning && usesStepFormat(snapshot)) || (!withRelearning && usesStepFormat(snapshot, true)) ||
     (reviewOrderVersion(snapshot.deckOptions) > supportedReviewOrder) ||
     (supportedReviewOrder < 4 && (Object.values(snapshot.progress).some(attempt => attempt.easeFactor !== undefined) ||
@@ -76,7 +79,7 @@ export async function syncProgress(request, database, permittedOrigin) {
   // Older clients must not overwrite features they cannot restore.
   if (requiresUpdate(snapshot)) return json({ code: 'client_update_required' }, 426);
   if (!withOptions) delete snapshot.deckOptions;
-  if (revision > 0 && (!withCards || !withTagEdits || !withOptions || !withRelearning || !withDeckLimitOverrides ||
+  if (revision > 0 && (!withCards || !withTagEdits || !withLapseCount || !withOptions || !withRelearning || !withDeckLimitOverrides ||
       !withSuspensions || !withInterday || !withPresets || !withAnswerTimer || !withNewCardOrder || supportedReviewOrder < 4)) {
     const previous = await load();
     if (previous?.revision !== revision) return json({ code: 'stale_revision' }, 409);
