@@ -9,8 +9,8 @@
   <meta name="apple-mobile-web-app-title" content="APKG 新版">
   <meta name="theme-color" content="#f4f5f7">
   <title>APKG Simulator 新版</title>
-  <script type="module" crossorigin src="./assets/index-DuuDaOK_.js"></script>
-  <link rel="stylesheet" crossorigin href="./assets/index-DWEJ6hdy.css">
+  <script type="module" crossorigin src="./assets/index-LNzd9WMS.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-hoZOJbMW.css">
 </head>
 <body>
   <header id="library-toolbar">
@@ -500,6 +500,8 @@
           <option value="deck">デッキ名</option>
           <option value="due">期限</option>
           <option value="interval">間隔</option>
+          <option value="ease">難易度</option>
+          <option value="lapses">忘却回数</option>
         </select>
         <p id="card-matches" role="status"></p>
         <div id="saved-card-searches">
@@ -522,6 +524,7 @@
           <button id="reset-selected-cards" type="button" hidden disabled>選んだカードを新規に戻す</button>
           <button id="add-card-tags" type="button" hidden disabled>タグを追加</button>
           <button id="remove-card-tags" type="button" hidden disabled>タグを削除</button>
+          <button id="browser-columns" type="button" aria-expanded="false" aria-controls="browser-column-options">表示列</button>
           <button id="export-cards-tsv" type="button" disabled>TSVを書き出す</button>
           <a id="card-tsv-download" hidden></a>
           <div id="card-tags-editor" hidden>
@@ -533,12 +536,19 @@
           <small>選んだカードの採点と復習予定は元のデッキに保存されます。</small>
           <p id="browser-study-status" role="status"></p>
         </div>
+        <fieldset id="browser-column-options" aria-label="表示する列" hidden>
+          <legend>表示する列</legend>
+          <div id="browser-column-choices"></div>
+          <button id="save-browser-columns" type="button">保存</button>
+          <button id="cancel-browser-columns" type="button">キャンセル</button>
+          <p id="browser-columns-status" role="status"></p>
+        </fieldset>
         <small class="card-search-help">deck: デッキ名、tag: タグ、is:new 新規、is:due 期限、is:learning 習得中、is:suspended 一時停止、flag:1〜7、先頭に - で除外</small>
       </form>
       <div class="card-browser-grid">
         <aside id="browser-decks" aria-label="デッキ"></aside>
         <section class="card-browser-list" aria-label="検索結果">
-          <div class="card-result-grid card-result-heading"><h3>カード</h3><strong>状態</strong><strong>期限</strong><strong>間隔</strong></div>
+          <div class="card-result-grid card-result-heading"></div>
           <div id="card-results"></div>
           <button id="more-cards" type="button" hidden>さらに表示</button>
         </section>
