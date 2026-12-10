@@ -9,8 +9,8 @@
   <meta name="apple-mobile-web-app-title" content="APKG 新版">
   <meta name="theme-color" content="#f9f8f4">
   <title>APKG Simulator 新版</title>
-  <script type="module" crossorigin src="./assets/index-Bm-xMRo3.js"></script>
-  <link rel="stylesheet" crossorigin href="./assets/index-kQUuweLB.css">
+  <script type="module" crossorigin src="./assets/index-Btc64web.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-DrnXshYH.css">
 </head>
 <body>
   <header id="library-toolbar">
@@ -311,6 +311,18 @@
           <option value="interval">間隔</option>
         </select>
         <p id="card-matches" role="status"></p>
+        <div id="saved-card-searches">
+          <select id="saved-card-search" aria-label="保存済みフィルター"></select>
+          <button id="name-card-search" type="button">条件を保存</button>
+          <button id="update-card-search" type="button" disabled>更新</button>
+          <button id="delete-card-search" type="button" disabled>削除</button>
+          <div id="card-search-name-row" hidden>
+            <input id="card-search-name" aria-label="検索条件名" maxlength="80" autocomplete="off" placeholder="検索条件名">
+            <button id="save-card-search" type="button">保存</button>
+            <button id="cancel-card-search" type="button">キャンセル</button>
+          </div>
+          <p id="saved-card-search-status" role="status"></p>
+        </div>
         <div class="browser-study-action">
           <button id="study-search-results" type="button" disabled>検索結果を演習</button>
           <small>選んだカードの採点と復習予定は元のデッキに保存されます。</small>
