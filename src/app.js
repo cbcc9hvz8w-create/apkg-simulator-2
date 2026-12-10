@@ -11,7 +11,7 @@ import {
   remainingNewCount, resetStudy, restoreHidden, setCardSuspensions, studyDayStart, studyQueue, undoGrade,
 } from './practice.js';
 import { displayDeckNames, renameDeck } from './deck-names.js';
-import { deckStudyOptions, duplicateDeckStudyPreset, saveDeckLimitEdits, saveDeckStudyOptions, selectDeckStudyPreset } from './deck-study-options.js';
+import { deckStudyOptions, duplicateDeckStudyPreset, saveDeckLimitEdits, saveDeckStudyOptions, saveSingleDailyLimit, selectDeckStudyPreset } from './deck-study-options.js';
 import { setupOriginalDeckSettings } from './original-deck-settings-dialog.js';
 import { setupStudyOptionsForm } from './study-options-form.js';
 import { setupImageViewer } from './image-viewer.js';
@@ -51,7 +51,8 @@ const restoreHiddenButton = document.querySelector('#restore-hidden');
 const options = document.querySelector('#options');
 const form = document.querySelector('#options-form');
 const optionsStatus = document.querySelector('#options-status');
-const studyOptionsForm = setupStudyOptionsForm(form, switchStudyPreset);
+const studyOptionsForm = setupStudyOptionsForm(form, { selectPreset: switchStudyPreset, saveDailyLimit: queueDailyLimit });
+const dailyLimitStatus = form.querySelector('#daily-limit-status');
 const showOriginalDeckSettings = setupOriginalDeckSettings(options);
 const inheritOptions = document.querySelector('#inherit-options');
 const toast = document.querySelector('#toast');
@@ -114,6 +115,9 @@ let current;
 let releaseMedia;
 let answer = false;
 let busy = false;
+let dailyLimitTimer;
+let dailyLimitRun;
+const pendingDailyLimits = [];
 let pendingImport;
 let refreshTimer;
 let toastTimer;
@@ -335,13 +339,62 @@ async function persist(changes, historyChange) {
 }
 
 async function run(action, errors = status) {
+  if (dailyLimitRun) await dailyLimitRun;
   if (busy) return;
   busy = true;
-  try { await action(); }
+  try {
+    if (pendingDailyLimits.length) await flushDailyLimits();
+    await action();
+  }
   catch (error) { errors.textContent = error instanceof Error ? error.message : '処理を完了できませんでした。'; }
   finally {
     busy = false;
     drainImport();
+  }
+}
+
+function queueDailyLimit(edit) {
+  const scope = state.settings.scope;
+  pendingDailyLimits.push({
+    ...edit, scope, packageId: state.id, day: studyDayStart(Date.now()),
+    presetId: studyOptions.forDeck(scope).studyPresetId,
+  });
+  scheduleDailyLimits();
+}
+
+function scheduleDailyLimits() {
+  if (dailyLimitTimer !== undefined || !pendingDailyLimits.length) return;
+  dailyLimitTimer = setTimeout(() => {
+    dailyLimitTimer = undefined;
+    if (busy) {
+      scheduleDailyLimits();
+      return;
+    }
+    dailyLimitRun = run(() => {}, dailyLimitStatus).finally(() => { dailyLimitRun = undefined; });
+  }, 40);
+}
+
+async function flushDailyLimits() {
+  const edits = pendingDailyLimits.splice(0).filter(edit => edit.packageId === state?.id);
+  if (!edits.length) return;
+  const settings = edits.reduce((saved, edit) => saveSingleDailyLimit(saved, edit.scope, edit), state.settings);
+  try {
+    await persist({ settings });
+  } catch (error) {
+    dailyLimitStatus.textContent = error instanceof Error ? error.message : '上限を保存できませんでした。';
+    return;
+  }
+  cards = readScope();
+  answer = false;
+  update();
+  if (!studying) renderLibrary();
+  const scope = state.settings.scope;
+  for (const edit of edits) if (edit.scope === scope) edit.accept();
+  if (options.open) {
+    studyOptionsForm.updateDailyLimits(
+      studyOptions.forDeck(scope), studyOptions.limitSources(scope), studyOptions.todayForDeck(scope), studyDayStart(Date.now()),
+    );
+    dailyLimitStatus.textContent = '保存済み';
   }
 }
 
@@ -538,7 +591,7 @@ const libraryRows = setupDeckLibrary(library, selected => run(async () => {
   await selectScope(selected);
   resumeFromLibrary();
 }, library.querySelector('[data-deck-status]')), async id => {
-  if (busy) return;
+  if (busy && !dailyLimitRun) return;
   let selected = false;
   await run(async () => {
     await selectScope(id, true);
@@ -707,7 +760,7 @@ const presetStatus = document.querySelector('#options-preset-status');
 
 optionsSubdeckList.addEventListener('click', async event => {
   const button = event.target.closest('button[data-deck-id]');
-  if (!button || busy) return;
+  if (!button || (busy && !dailyLimitRun)) return;
   let switched = false;
   await run(async () => {
     await selectScope(Number(button.dataset.deckId), true);
@@ -814,7 +867,8 @@ form.querySelector('#duplicate-study-preset').addEventListener('click', () => ru
   await applyStudyPreset(settings, 'プリセットを複製しました。保存すると、このプリセットを使うデッキにも反映されます。', true);
 }, optionsStatus));
 
-function openOptions() {
+async function openOptions() {
+  if (dailyLimitRun) await dailyLimitRun;
   if (busy || !state || dialogOpen()) return;
   optionsStatus.textContent = '';
   const selected = state.settings.scope;

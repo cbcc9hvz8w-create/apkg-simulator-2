@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { deckStudyOptions, duplicateDeckStudyPreset, saveDeckLimitEdits, saveDeckStudyOptions, selectDeckStudyPreset } from '../src/deck-study-options.js';
+import { deckStudyOptions, duplicateDeckStudyPreset, saveDeckLimitEdits, saveDeckStudyOptions, saveSingleDailyLimit, selectDeckStudyPreset } from '../src/deck-study-options.js';
 import { gradeInterval, grades, studyQueue, studyDayStart, recordDailyAnswer, recordGrade, orderedCards } from '../src/practice.js';
 
 const parent = 1;
@@ -9,6 +9,20 @@ const other = 3;
 const grandchild = 4;
 const decks = new Map([[parent, '親'], [child, '親::子'], [grandchild, '親::子::孫'], [other, 'その他']]);
 const defaultIntervals = Object.fromEntries(Object.entries(grades).map(([key, value]) => [key, value.interval]));
+
+test('saving one temporary limit preserves the other limit and replaces expired values', () => {
+  const day = studyDayStart(new Date(2026, 11, 10, 13).getTime());
+  const initial = { deckStudy: { [child]: { dailyLimits: { new: 8 },
+    dailyLimitsToday: { day, limits: { new: 2, review: 5 } } } } };
+  const cleared = saveSingleDailyLimit(initial, child, { kind: 'today', bucket: 'new', amount: null, day });
+  assert.deepEqual(cleared.deckStudy[child], {
+    dailyLimits: { new: 8 }, dailyLimitsToday: { day, limits: { review: 5 } },
+  });
+  const later = saveSingleDailyLimit(initial, child, {
+    kind: 'today', bucket: 'review', amount: 0, day: day + 86_400_000,
+  });
+  assert.deepEqual(later.deckStudy[child].dailyLimitsToday.limits, { review: 0 });
+});
 
 test('daily limit tabs layer a shared preset, a local override, and a temporary cap', () => {
   const id = '11111111-1111-4111-8111-111111111111';

@@ -171,6 +171,21 @@ export function saveDeckLimitEdits(settings, scope, presetId, edits) {
   });
 }
 
+export function saveSingleDailyLimit(settings, scope, { bucket, kind, amount, day, presetId }) {
+  if (kind !== 'today') return saveDeckLimitEdits(settings, scope, presetId, {
+    preset: kind === 'preset' ? { [bucket]: amount } : {},
+    deck: kind === 'deck' ? { [bucket]: amount } : {},
+  });
+  const local = scope === undefined ? settings : settings.deckStudy?.[scope];
+  const today = local?.dailyLimitsToday;
+  const limits = today?.day === day ? { ...today.limits } : {};
+  if (amount === null) delete limits[bucket];
+  else limits[bucket] = amount;
+  return editLocalScope(settings, scope, {
+    dailyLimitsToday: Object.keys(limits).length ? { day, limits } : undefined,
+  });
+}
+
 function presetValues(settings, name) {
   return {
     optionLabel: name,

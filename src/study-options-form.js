@@ -4,14 +4,17 @@ import { setupDailyLimitForm } from './daily-limit-form.js';
 const quickGrades = ['again', 'good'];
 const unitSuffix = { minute: 'm', hour: 'h', day: 'd' };
 
-export function setupStudyOptionsForm(form, selectPreset) {
+export function setupStudyOptionsForm(form, { selectPreset, saveDailyLimit }) {
   const choice = form.querySelector('#options-preset-choice');
   const name = form.querySelector('#options-name');
   const order = form.querySelector('#order');
   const reviewMix = form.querySelector('#new-review-mix');
   const interdayMix = form.querySelector('#interday-mix');
   const reviewOrder = form.querySelector('#review-order');
-  const limits = setupDailyLimitForm(form.querySelector('#daily-limit-rows'));
+  const limitStatus = form.querySelector('#daily-limit-status');
+  const limits = setupDailyLimitForm(form.querySelector('#daily-limit-rows'), saveDailyLimit, message => {
+    limitStatus.textContent = message;
+  });
   const applyParentLimits = form.querySelector('#apply-parent-limits');
   const newCardsIgnoreReviewLimit = form.querySelector('#new-ignore-review-limit');
   const siblingControls = Object.fromEntries(siblingQueues.map(queue => [queue, form.querySelector(`#bury-${queue}`)]));
@@ -150,6 +153,7 @@ export function setupStudyOptionsForm(form, selectPreset) {
       selectedDay = day;
       presetId = selectedPreset;
       limitSources = dailySources;
+      limitStatus.textContent = '自動保存';
       const entries = [new Option(presetId ? '個別設定に戻す' : label(active), 'current')];
       for (const [id, preset] of Object.entries(presets ?? {})) entries.push(new Option(preset.optionLabel, `preset:${id}`));
       if (!presetId) {
@@ -165,6 +169,11 @@ export function setupStudyOptionsForm(form, selectPreset) {
       deckTitle = title;
       name.placeholder = title;
       if (!presetId) choice.options[0].textContent = label(current);
+    },
+    updateDailyLimits(active, sources, temporary, day) {
+      limitSources = sources;
+      current = { ...current, dailyLimits: active.dailyLimits, dailyLimitsToday: temporary };
+      limits.applySaved(active.dailyLimits, sources, temporary, day);
     },
     updateSaved(active, temporary, day) {
       current = { ...active, dailyLimitsToday: temporary };

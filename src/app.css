@@ -215,6 +215,7 @@ select, input[inputmode] {
 #daily-limits label + label { border-top: 1px solid #dedbd1; }
 #daily-limits small { display: block; color: #686b63; font-weight: 400; }
 #daily-limits-today-help { margin: 6px 0 0; color: #686b63; font-size: .875rem; }
+#daily-limit-status { margin: 6px 0 0; color: #607a65; font-size: .8rem; text-align: end; }
 #daily-limits :is(#apply-parent-limits-label, #new-ignore-review-limit-label) { flex-direction: row-reverse; margin-top: 8px; }
 #daily-limits :is(#apply-parent-limits-label, #new-ignore-review-limit-label) span { white-space: normal; }
 #options :is(#sibling-settings, #daily-limits) input[type="checkbox"] {

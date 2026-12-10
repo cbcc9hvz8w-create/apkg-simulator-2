@@ -6,9 +6,10 @@ const text = {
   review: { title: '復習カード/日', label: '復習カードの上限' },
 };
 
-export function setupDailyLimitForm(container) {
+export function setupDailyLimitForm(container, saveLimit, reportStatus) {
   const rows = new Map();
   const edited = new WeakSet();
+  let generation = 0;
   for (const bucket of dailyBuckets) {
     const { title, label } = text[bucket];
     const row = document.createElement('div');
@@ -59,12 +60,37 @@ export function setupDailyLimitForm(container) {
         edited.add(input);
         input.setCustomValidity('');
       });
+      input.addEventListener('change', () => {
+        const raw = input.value.trim();
+        const amount = !raw && key !== 'preset' ? null : parseDailyLimit(raw);
+        if (amount === undefined) {
+          const message = `0〜${defaultDailyLimit}の整数を入力してください。`;
+          input.setCustomValidity(message);
+          reportStatus(message);
+        } else commit(key, input, amount);
+      });
+      input.addEventListener('keydown', event => {
+        if (event.key !== 'Enter' || event.isComposing) return;
+        event.preventDefault();
+        input.blur();
+      });
+    }
+    function commit(key, input, amount) {
+      const changeGeneration = generation;
+      const draftValue = input.value;
+      saveLimit({
+        bucket, kind: key, amount,
+        accept() {
+          if (generation === changeGeneration && input.value === draftValue) edited.delete(input);
+        },
+      });
     }
     row.querySelector('.daily-limit-reset').addEventListener('click', () => {
       const { input } = controls.get(active);
       edited.add(input);
       input.setCustomValidity('');
       input.value = active === 'preset' ? String(defaultDailyLimit) : '';
+      commit(active, input, active === 'preset' ? defaultDailyLimit : null);
     });
     rows.set(bucket, { controls, show });
   }
@@ -77,18 +103,29 @@ export function setupDailyLimitForm(container) {
     input.setCustomValidity('');
   }
 
-  return {
-    fill(effective, sources, temporary, day) {
-      for (const [bucket, { controls, show }] of rows) {
-        const preset = sources.preset?.[bucket] ?? defaultDailyLimit;
-        const local = sources.deck?.[bucket];
-        const fallback = effective?.[bucket] ?? defaultDailyLimit;
-        const today = temporary?.day === day ? temporary.limits[bucket] : undefined;
-        fillInput(controls.get('preset').input, String(preset));
-        fillInput(controls.get('deck').input, String(local ?? fallback), String(preset));
-        fillInput(controls.get('today').input, today === undefined ? '' : String(today), String(fallback));
-        show(today !== undefined ? 'today' : local !== undefined ? 'deck' : 'preset');
+  function fill(effective, sources, temporary, day, preserveDrafts) {
+    if (!preserveDrafts) generation++;
+    for (const [bucket, { controls, show }] of rows) {
+      const preset = sources.preset?.[bucket] ?? defaultDailyLimit;
+      const local = sources.deck?.[bucket];
+      const fallback = effective?.[bucket] ?? defaultDailyLimit;
+      const today = temporary?.day === day ? temporary.limits[bucket] : undefined;
+      const values = [
+        ['preset', String(preset)], ['deck', String(local ?? fallback), String(preset)],
+        ['today', today === undefined ? '' : String(today), String(fallback)],
+      ];
+      for (const [key, value, placeholder] of values) {
+        const { input } = controls.get(key);
+        if (!preserveDrafts || !edited.has(input)) fillInput(input, value, placeholder);
       }
+      if (!preserveDrafts) show(today !== undefined ? 'today' : local !== undefined ? 'deck' : 'preset');
+    }
+  }
+
+  return {
+    fill,
+    applySaved(effective, sources, temporary, day) {
+      fill(effective, sources, temporary, day, true);
     },
     examDefaults() {
       for (const { controls, show } of rows.values()) {
