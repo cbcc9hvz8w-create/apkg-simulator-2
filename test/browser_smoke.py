@@ -65,7 +65,7 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(QuietServer, directory=ROOT /
     page.get_by_role('button', name='Sprint', exact=True).click()
     page.locator('#sprint-minutes').fill('1')
     page.locator('#sprint-form').get_by_role('button', name='開始').click()
-    page.get_by_role('button', name='一時停止').click()
+    page.locator('#toggle-sprint').click()
     expect(page.get_by_role('button', name='答えを表示')).to_be_disabled()
     page.reload()
     expect(page.get_by_role('button', name='答えを表示')).to_be_disabled()

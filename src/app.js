@@ -65,6 +65,8 @@ const openImage = setupImageViewer(imageViewer);
 const showImage = document.querySelector('#show-image');
 const toggleMasks = document.querySelector('#toggle-masks');
 const sprintDialog = document.querySelector('#sprint-dialog');
+const sprintFinished = document.querySelector('#sprint-finished');
+const sprintFinishedStatus = document.querySelector('#sprint-finished-status');
 const pauseDialog = document.querySelector('#pause-dialog');
 const pauseStudyButton = document.querySelector('#pause-study');
 const sprintControls = document.querySelector('#sprint-controls');
@@ -86,7 +88,7 @@ installButton.addEventListener('click', () => {
 });
 
 function dialogOpen() {
-  return options.open || imageViewer.open || sprintDialog.open || pauseDialog.open || cardBrowser.open || historyDialog.open || deckList.open || gamepadDialog.open || installGuide.open || toolsDialog.open;
+  return options.open || imageViewer.open || sprintDialog.open || sprintFinished.open || pauseDialog.open || cardBrowser.open || historyDialog.open || deckList.open || gamepadDialog.open || installGuide.open || toolsDialog.open;
 }
 
 let media;
@@ -117,6 +119,7 @@ function updateView(next) {
 
 function updateSprint() {
   clearTimeout(sprintTimer);
+  if (!studying) return;
   const sprint = state?.settings.sprint;
   sprintControls.hidden = !sprint;
   pauseStudyButton.hidden = Boolean(sprint) || !current;
@@ -126,7 +129,9 @@ function updateSprint() {
     sprintClock.textContent = remaining === 0 ? '時間終了' : formatRemaining(remaining);
     pauseSprintButton.hidden = remaining === 0;
     pauseSprintButton.textContent = sprint.endsAt === undefined ? '再開' : '一時停止';
-    if (remaining > 0 && sprint.endsAt !== undefined) {
+    if (remaining === 0 && !sprintFinished.open) {
+      sprintTimer = setTimeout(showSprintFinished, 150);
+    } else if (remaining > 0 && sprint.endsAt !== undefined) {
       sprintTimer = setTimeout(updateSprint, Math.min(remaining, 500));
     }
   }
@@ -491,12 +496,12 @@ function setPauseMarker(paused) {
   history.replaceState({ ...history.state, studyPaused: paused }, '');
 }
 
-async function saveStudyPosition() {
+async function saveStudyPosition(settings = state.settings) {
   const studyPosition = {
-    scope: state.settings.scope, cardId: current.id, answer,
+    scope: settings.scope, cardId: current.id, answer,
     scrollY: frame.contentWindow?.scrollY ?? 0, revision: state.revision + 1,
   };
-  await persist({ settings: { ...state.settings, studyPosition } });
+  await persist({ settings: { ...settings, studyPosition } });
 }
 
 function pauseStudy() {
@@ -628,25 +633,66 @@ document.querySelector('#start-sprint').addEventListener('click', () => {
   sprintDialog.showModal();
 });
 document.querySelector('#close-sprint').addEventListener('click', () => sprintDialog.close());
-document.querySelector('#sprint-form').addEventListener('submit', event => {
-  event.preventDefault();
-  run(async () => {
-    const sprint = startSprint(document.querySelector('#sprint-minutes').valueAsNumber, Date.now());
+const sprintForm = document.querySelector('#sprint-form');
+const sprintStatus = document.querySelector('#sprint-status');
+function beginSprint(minutes) {
+  return run(async () => {
+    const sprint = startSprint(minutes, Date.now());
     if (!sprint) return;
     await persist({ settings: { ...state.settings, sprint } });
     sprintDialog.close();
     updateSprint();
-  }, document.querySelector('#sprint-status'));
+  }, sprintStatus);
+}
+
+sprintForm.addEventListener('submit', event => {
+  event.preventDefault();
+  beginSprint(document.querySelector('#sprint-minutes').valueAsNumber);
 });
+sprintForm.querySelectorAll('[data-sprint-minutes]').forEach(button => {
+  button.addEventListener('click', () => beginSprint(Number(button.dataset.sprintMinutes)));
+});
+
+function showSprintFinished() {
+  if (!studying || sprintRemaining(state?.settings.sprint, Date.now()) !== 0 || sprintFinished.open) return;
+  if (busy || dialogOpen() || (current && frame.hasAttribute('data-preparing'))) {
+    sprintTimer = setTimeout(showSprintFinished, 200);
+    return;
+  }
+  sprintFinishedStatus.textContent = '回答は保存されています。';
+  sprintFinished.showModal();
+  if (!current) return;
+  run(async () => {
+    const saved = state.settings.studyPosition;
+    if (saved?.revision !== state.revision || saved.cardId !== current.id) await saveStudyPosition();
+    sprintFinishedStatus.textContent = '回答と現在位置を保存しました。';
+  }, sprintFinishedStatus);
+}
+
+function finishSprint(exit = false) {
+  return run(async () => {
+    const settings = { ...state.settings, sprint: undefined };
+    if (sprintFinished.open && current) await saveStudyPosition(settings);
+    else await persist({ settings });
+    if (sprintFinished.open) sprintFinished.close();
+    if (exit) {
+      updateView(false);
+      update();
+      renderLibrary();
+    }
+    updateSprint();
+  }, sprintFinished.open ? sprintFinishedStatus : status);
+}
+
+sprintFinished.addEventListener('cancel', event => event.preventDefault());
+document.querySelector('#sprint-exit').addEventListener('click', () => finishSprint(true));
+document.querySelector('#sprint-continue').addEventListener('click', () => finishSprint());
 pauseSprintButton.addEventListener('click', () => run(async () => {
   const sprint = toggleSprint(state.settings.sprint, Date.now());
   await persist({ settings: { ...state.settings, sprint } });
   updateSprint();
 }));
-endSprintButton.addEventListener('click', () => run(async () => {
-  await persist({ settings: { ...state.settings, sprint: undefined } });
-  updateSprint();
-}));
+endSprintButton.addEventListener('click', () => finishSprint());
 
 form.addEventListener('submit', event => {
   event.preventDefault();
@@ -759,6 +805,10 @@ listenForGamepad({
     const command = commandForButton(button, answer ? 'answer' : 'question', gamepadSettings.bindings, standard);
     if (pauseDialog.open) {
       if (command === 'sprint') pauseDialog.close();
+      return;
+    }
+    if (sprintFinished.open) {
+      if (command === 'sprint') finishSprint();
       return;
     }
     if (dialogOpen()) return;

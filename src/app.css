@@ -124,7 +124,7 @@ select, input[inputmode] {
 #counts [aria-current="true"] { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; }
 #counts [data-kind="retry"] { color: #9d332a; }
 
-#gamepad-settings, #install-guide, #pause-dialog, #study-tools-dialog {
+#gamepad-settings, #install-guide, #study-tools-dialog {
   width: min(calc(100% - 1.5rem), 31rem);
   max-height: 90dvh;
   border: 1px solid var(--line);
@@ -238,15 +238,41 @@ select, input[inputmode] {
 #viewer-canvas { min-height: 0; overflow: auto; padding: 1rem; overscroll-behavior: contain; }
 #viewer-image { display: block; max-width: 100%; max-height: 70dvh; margin: auto; cursor: zoom-in; }
 #image-viewer.zoomed #viewer-image { max-width: none; max-height: none; width: 150%; cursor: zoom-out; }
-#sprint-dialog {
-  width: min(calc(100% - 1.5rem), 25rem);
-  max-height: 90dvh;
-  border: 1px solid var(--line);
-  border-radius: .75rem;
+.study-dialog {
+  width: min(calc(100% - 38px), 620px);
+  max-height: min(86dvh, 820px);
+  overflow: auto;
+  padding: 28px;
+  border: 0;
+  border-radius: 28px;
   color: inherit;
   background: #fff;
+  box-shadow: 0 35px 100px #00000047;
 }
-#sprint-dialog input { width: 5rem; }
+.study-dialog::backdrop { background: #0f100e75; backdrop-filter: blur(9px); }
+.study-dialog h2 { font-size: 26px; letter-spacing: -.03em; }
+.study-dialog p { margin: 7px 0 0; color: #5b635b; line-height: 1.5; }
+.study-dialog-actions { margin-top: 28px; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; }
+.study-dialog button { min-height: 50px; border-radius: 12px; font-weight: 750; }
+.study-dialog-actions .study-primary { min-width: 160px; }
+#pause-exit { width: 196px; }
+@media (max-width: 470px) {
+  .study-dialog-actions { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); }
+  .study-dialog-actions .study-primary, #pause-exit { min-width: 0; width: auto; padding-inline: 6px; }
+  .study-dialog-actions button { font-size: .875rem; }
+}
+.study-dialog .study-primary { color: white; background: #a93621; border-color: transparent; }
+#close-sprint { flex: none; width: 46px; min-height: 46px; padding: 0; border: 0; border-radius: 50%; background: #eeebe2; font-size: 22px; }
+#sprint-form h3 { margin: 24px 0 8px; font-size: .875rem; }
+.sprint-duration-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.sprint-duration-grid button { min-height: 112px; padding: 8px 4px; display: grid; align-content: center; gap: 6px; background: #f4f1e9; border-color: var(--line); border-radius: 18px; }
+.sprint-duration-grid button:nth-child(2) { color: #a93621; background: #f6ebe6; border-color: #dfb6ac; }
+.sprint-duration-grid strong { font-size: 22px; }
+.sprint-duration-grid small, .sprint-custom-start small { font-size: 11px; color: #5b635b; }
+.sprint-custom-start { margin-top: 12px; padding: 12px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; border: 1px solid var(--line); border-radius: 16px; background: #f4f1e9; }
+.sprint-custom-start small { display: block; }
+.sprint-custom-start > div { display: flex; align-items: center; gap: 8px; }
+#sprint-minutes { width: min(96px, 22vw); min-height: 48px; padding: 0 10px; text-align: right; font: inherit; font-weight: 750; }
 #sprint-status:empty { display: none; }
 #sprint-controls { display: flex; justify-content: center; flex-wrap: wrap; align-items: center; gap: .4rem; margin-bottom: .5rem; }
 #sprint-clock { font-variant-numeric: tabular-nums; font-weight: 600; }
