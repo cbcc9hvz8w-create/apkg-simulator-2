@@ -173,6 +173,8 @@ select, input[inputmode] {
 #options-quick { padding: 12px; min-height: 184px; border-radius: 8px; }
 #options-quick h3 { padding: 0; border: 0; }
 #intervals-basic, #intervals-extra { display: grid; gap: 12px; }
+#relearn-control { margin-block: 12px 4px; }
+#relearn-help { color: #686b63; }
 #intervals-basic { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .interval-control { display: grid; grid-template-columns: max-content minmax(0, 1fr) min(102px, 38%); gap: 8px; align-items: center; }
 #options input, #options select { width: 100%; min-width: 0; min-height: 44px; padding: 8px 12px; border: 1px solid #dedbd1; border-radius: 12px; font: inherit; color: inherit; background: white; }

@@ -6,7 +6,7 @@ import { listPackages, loadReviewHistory, loadSession, saveArchive, savePackage,
 import {
   cardKind, cardSchedule, dailyBuckets, defaultDailyLimit, formatInterval, gradeInterval, grades, orderedCards,
   applyStudyReset, hiddenForToday, hideForToday, recordDailyAnswer, recordGrade,
-  remainingNewCount, resetStudy, restoreHidden, studyQueue, undoGrade,
+  remainingNewCount, resetStudy, restoreHidden, studyQueue, undoGrade, usesRelearnInterval,
 } from './practice.js';
 import { deckStudyOptions, saveDeckStudyOptions } from './deck-study-options.js';
 import { setupOriginalDeckSettings } from './original-deck-settings-dialog.js';
@@ -231,8 +231,9 @@ function update(preferredId) {
   }
   releaseMedia = showCard(frame, current, media, answer);
   const currentOptions = studyOptions.forDeck(current.deckId);
+  const relearning = usesRelearnInterval(current, state.progress[current.id]);
   for (const interval of grading.querySelectorAll('small')) {
-    interval.textContent = formatInterval(gradeInterval(currentOptions, interval.parentElement.dataset.grade));
+    interval.textContent = formatInterval(gradeInterval(currentOptions, interval.parentElement.dataset.grade, relearning));
   }
 }
 
@@ -349,11 +350,13 @@ function revealAnswer() {
 async function gradeCard(grade) {
   await run(async () => {
     if (!answer || !current || dialogOpen() || isStudyPaused() || frame.hasAttribute('data-preparing')) return;
-    const interval = gradeInterval(studyOptions.forDeck(current.deckId), grade);
+    const previous = state.progress[current.id];
+    const relearning = usesRelearnInterval(current, previous);
+    const interval = gradeInterval(studyOptions.forDeck(current.deckId), grade, relearning);
     const now = Date.now();
     const learning = Boolean(cardKind(current, state.progress));
-    const marked = recordGrade({ progress: state.progress, id: current.id, grade, now, interval, learning });
-    const daily = recordDailyAnswer(state.daily, current, state.progress[current.id], now);
+    const marked = recordGrade({ progress: state.progress, id: current.id, grade, now, interval, learning, relearning });
+    const daily = recordDailyAnswer(state.daily, current, previous, now);
     const reviewId = state.revision + 1;
     const event = { reviewId, cardId: current.id, ...marked.progress[current.id] };
     await persist(

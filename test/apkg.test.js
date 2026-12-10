@@ -24,8 +24,10 @@ test('reads Anki 25.09 preset values consistently from modern and legacy exports
     assert.deepEqual(compatibleDeckSettings(single), {
       intervals: { again: { amount: 60, unit: 'minute' }, good: { amount: 6, unit: 'day' }, easy: { amount: 8, unit: 'day' } },
       dailyLimits: { new: 17, review: 8000 },
+      relearnInterval: { amount: 60, unit: 'minute' },
     });
-    assert.deepEqual(compatibleDeckSettings(multiple), { intervals: {}, dailyLimits: { new: 123 } });
+    assert.deepEqual(compatibleDeckSettings(multiple), { intervals: {}, dailyLimits: { new: 123 },
+      relearnInterval: { amount: 10, unit: 'minute' } });
   }
 });
 

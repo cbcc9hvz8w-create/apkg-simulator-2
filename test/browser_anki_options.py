@@ -1,4 +1,5 @@
 """Read Anki preset settings, copy compatible fields and apply them in study."""
+from datetime import datetime, timedelta
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -38,6 +39,7 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(QuietServer, directory=ROOT /
         copy = original.get_by_role('button', name='対応する値を入力欄に反映')
         copy.click()
         expect(page.locator('#interval-again')).to_have_value('30')
+        expect(page.locator('#interval-relearn')).to_have_value('10')
         expect(page.locator('#limit-new')).to_have_value('123')
         expect(page.locator('#limit-review')).to_have_value('9999')
         page.locator('#options').get_by_role('button', name='閉じる').click()
@@ -52,6 +54,8 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(QuietServer, directory=ROOT /
         copy.click()
         expect(page.locator('#interval-again')).to_have_value('60')
         expect(page.locator('#interval-good')).to_have_value('6')
+        expect(page.locator('#interval-relearn')).to_have_value('60')
+        page.locator('#interval-relearn').fill('12')
         expect(page.locator('#limit-new')).to_have_value('17')
         expect(page.locator('#limit-review')).to_have_value('8000')
         page.get_by_role('button', name='設定を保存').click()
@@ -67,6 +71,35 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(QuietServer, directory=ROOT /
         expect(card).to_have_text('一段階の問題')
         page.get_by_role('button', name='答えを表示').click()
         expect(page.locator('[data-grade="good"] small')).to_have_text('6日後')
-        print(f'{engine}: {style} Anki APKG preset and deck limits matched and applied after saving.')
+        expect(page.locator('[data-grade="again"] small')).to_have_text('1時間後')
+        page.locator('[data-grade="good"]').click()
+        expect(page.locator('#status')).to_have_text('いま出題できるカードはありません。')
+        page.clock.set_fixed_time(datetime.now() + timedelta(days=7))
+        page.reload()
+        expect(card).to_have_text('一段階の問題')
+        page.get_by_role('button', name='答えを表示').click()
+        expect(page.locator('[data-grade="again"] small')).to_have_text('12分後')
+        page.locator('[data-grade="again"]').click()
+        expect(page.locator('#counts [data-kind="retry"]')).to_have_attribute('aria-current', 'true')
+        saved_attempt = page.evaluate("""() => new Promise((resolve, reject) => {
+          const open = indexedDB.open('apkg-simulator-next-v1');
+          open.onerror = () => reject(open.error);
+          open.onsuccess = () => {
+            const connection = open.result;
+            const transaction = connection.transaction(['settings', 'progress']);
+            transaction.onerror = () => reject(transaction.error);
+            const active = transaction.objectStore('settings').get('active');
+            active.onsuccess = () => {
+              const attempt = transaction.objectStore('progress').get(active.result);
+              attempt.onsuccess = () => resolve(Object.values(attempt.result.answers)[0]);
+            };
+            transaction.oncomplete = () => connection.close();
+          };
+        })""")
+        assert saved_attempt['relearning'] and saved_attempt['due'] - saved_attempt['answered'] == 12 * 60_000
+        page.reload()
+        page.get_by_role('button', name='答えを表示').click()
+        expect(page.locator('[data-grade="again"] small')).to_have_text('12分後')
+        print(f'{engine}: {style} Anki preset, saved limits, and distinct learning/relearning delays survived reload.')
         page.close()
     browser.close()

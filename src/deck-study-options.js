@@ -60,6 +60,9 @@ export function saveDeckStudyOptions(settings, scope, next, inherited) {
     const interval = next.intervals[grade];
     if (previous.amount !== interval.amount || previous.unit !== interval.unit) (own.intervals ??= {})[grade] = interval;
   }
+  const baseRelearn = inherited.relearnInterval;
+  const relearn = next.relearnInterval;
+  if (relearn?.amount !== baseRelearn?.amount || relearn?.unit !== baseRelearn?.unit) own.relearnInterval = relearn ?? null;
   for (const bucket of dailyBuckets) {
     if (next.dailyLimits[bucket] !== (inherited.dailyLimits?.[bucket] ?? defaultDailyLimit)) {
       (own.dailyLimits ??= {})[bucket] = next.dailyLimits[bucket];

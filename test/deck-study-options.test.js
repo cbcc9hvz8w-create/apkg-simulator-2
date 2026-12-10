@@ -45,3 +45,14 @@ test('a child limit counts descendants and stops only that branch when studying 
   assert.equal(independent.card.id, 14);
   assert.equal(independent.capReached, false);
 });
+
+
+test('a child may use its own Again delay instead of its inherited relearning interval', () => {
+  const relearnInterval = { amount: 12, unit: 'minute' };
+  const root = { relearnInterval };
+  const next = { intervals: defaultIntervals, dailyLimits: { new: 9999, review: 9999 }, order: 'original', relearnInterval: null };
+  const saved = saveDeckStudyOptions(root, child, next, root);
+  const options = deckStudyOptions(decks, saved);
+  assert.deepEqual(gradeInterval(options.forDeck(parent), 'again', true), relearnInterval);
+  assert.deepEqual(gradeInterval(options.forDeck(grandchild), 'again', true), defaultIntervals.again);
+});

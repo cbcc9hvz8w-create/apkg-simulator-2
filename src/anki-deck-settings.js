@@ -71,10 +71,8 @@ export function compatibleDeckSettings(preset) {
     const easy = parseInterval(String(preset.easy), 'day');
     if (good) intervals.good = good;
     if (easy) intervals.easy = easy;
-    if (preset.relearn.length === 1 && preset.learn[0] === preset.relearn[0]) {
-      const again = parseInterval(String(preset.learn[0]), 'minute');
-      if (again) intervals.again = again;
-    }
+    const again = parseInterval(String(preset.learn[0]), 'minute');
+    if (again) intervals.again = again;
   }
   const dailyLimits = {};
   for (const [bucket, raw] of [['new', preset.newLimit], ['review', preset.reviewLimit]]) {
@@ -82,5 +80,6 @@ export function compatibleDeckSettings(preset) {
     // Zero suspends new/review cards in Anki. In Simulator zero means unlimited.
     if (limit) dailyLimits[bucket] = limit;
   }
-  return { intervals, dailyLimits };
+  const relearnInterval = preset.relearn.length === 1 ? parseInterval(String(preset.relearn[0]), 'minute') : undefined;
+  return { intervals, dailyLimits, relearnInterval };
 }

@@ -15,6 +15,12 @@ export function setupOriginalDeckSettings(dialog) {
       input.setCustomValidity('');
       dialog.querySelector(`#unit-${grade}`).value = unit;
     }
+    if (compatible.relearnInterval) {
+      const input = dialog.querySelector('#interval-relearn');
+      input.value = compatible.relearnInterval.amount;
+      input.setCustomValidity('');
+      dialog.querySelector('#unit-relearn').value = compatible.relearnInterval.unit;
+    }
     for (const [bucket, limit] of Object.entries(compatible.dailyLimits)) {
       const input = dialog.querySelector(`#limit-${bucket}`);
       input.value = limit;
@@ -28,7 +34,7 @@ export function setupOriginalDeckSettings(dialog) {
     details.hidden = !preset;
     if (!preset) return;
     compatible = compatibleDeckSettings(preset);
-    apply.hidden = !Object.keys(compatible.intervals).length && !Object.keys(compatible.dailyLimits).length;
+    apply.hidden = !compatible.relearnInterval && !Object.keys(compatible.intervals).length && !Object.keys(compatible.dailyLimits).length;
     name.textContent = preset.name;
     const minutes = values => values.map(amount => `${Number(amount.toFixed(3))}分`).join('、') || 'なし';
     const count = value => Number.isFinite(value) ? `${value.toLocaleString('ja-JP')}枚` : '―';

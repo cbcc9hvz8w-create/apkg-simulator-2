@@ -4,7 +4,8 @@ const time = value => Number.isSafeInteger(value) && value >= 0 && value <= 8_64
 const record = value => value && typeof value === 'object' && !Array.isArray(value);
 const ids = value => Array.isArray(value) && value.every(cardId);
 const answer = value => record(value) && grades.has(value.grade) && time(value.answered) && time(value.due) &&
-  (value.earlyRetry === undefined || typeof value.earlyRetry === 'boolean');
+  (value.earlyRetry === undefined || typeof value.earlyRetry === 'boolean') &&
+  (value.relearning === undefined || typeof value.relearning === 'boolean');
 
 export function validateSnapshot(value, allowedCards) {
   if (!record(value) || value.format !== 1 || !record(value.progress) ||

@@ -8,13 +8,16 @@ export function setupStudyOptionsForm(form) {
   const order = form.querySelector('#order');
   const limits = Object.fromEntries(dailyBuckets.map(bucket => [bucket, form.querySelector(`#limit-${bucket}`)]));
   const intervalControls = new Map();
+  const relearn = form.querySelector('#interval-relearn');
+  const relearnUnit = form.querySelector('#unit-relearn');
   let current;
   let parent;
   let deckTitle;
 
   function clearValidity(event) { event.currentTarget.setCustomValidity(''); }
 
-  for (const input of Object.values(limits)) input.addEventListener('input', clearValidity);
+  for (const input of [...Object.values(limits), relearn]) input.addEventListener('input', clearValidity);
+  relearnUnit.addEventListener('change', () => relearn.setCustomValidity(''));
   for (const [grade, { label }] of Object.entries(grades)) {
     const row = document.createElement('div');
     row.className = 'interval-control';
@@ -52,12 +55,18 @@ export function setupStudyOptionsForm(form) {
   function fill(settings) {
     for (const grade of intervalControls.keys()) fillInterval(grade, gradeInterval(settings, grade));
     for (const bucket of dailyBuckets) fillLimit(bucket, settings.dailyLimits?.[bucket] ?? defaultDailyLimit);
+    relearn.setCustomValidity('');
+    relearn.value = settings.relearnInterval?.amount ?? '';
+    relearnUnit.value = settings.relearnInterval?.unit ?? 'minute';
     order.value = settings.order ?? 'original';
     name.value = settings.optionLabel ?? '';
   }
 
   function fillExamDefaults() {
     for (const grade of quickGrades) fillInterval(grade, grades[grade].interval);
+    relearn.setCustomValidity('');
+    relearn.value = '';
+    relearnUnit.value = 'minute';
     for (const bucket of dailyBuckets) fillLimit(bucket, defaultDailyLimit);
   }
 
@@ -115,8 +124,18 @@ export function setupStudyOptionsForm(form) {
         }
         dailyLimits[bucket] = limit;
       }
+      let relearnInterval = previous.relearnInterval;
+      if (action === 'exam') relearnInterval = null;
+      else if (!basicOnly) {
+        relearnInterval = relearn.value.trim() === '' ? null : parseInterval(relearn.value, relearnUnit.value);
+        if (relearnInterval === undefined) {
+          relearn.setCustomValidity('1以上の整数を入力するか、空欄にしてください。');
+          relearn.reportValidity();
+          return undefined;
+        }
+      }
       return {
-        intervals, dailyLimits, order: basicOnly ? previous.order ?? 'original' : order.value,
+        intervals, dailyLimits, relearnInterval, order: basicOnly ? previous.order ?? 'original' : order.value,
         orderSeed: previous.orderSeed, optionLabel: basicOnly ? previous.optionLabel : name.value.trim(),
       };
     },

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { cardKind, hiddenForToday, hideForToday, orderedCards, recordGrade, restoreHidden, studyQueue, undoGrade, parseInterval, formatInterval, recordDailyAnswer, resetStudy, applyStudyReset } from '../src/practice.js';
+import { cardKind, gradeInterval, usesRelearnInterval, hiddenForToday, hideForToday, orderedCards, recordGrade, restoreHidden, studyQueue, undoGrade, parseInterval, formatInterval, recordDailyAnswer, resetStudy, applyStudyReset } from '../src/practice.js';
 
 const now = new Date(2026, 11, 10, 12).getTime();
 const minute = 60_000;
@@ -172,4 +172,22 @@ test('short Hard stays in learning and leaves daily review slots available', () 
   const ordinaryHard = recordGrade({ progress: {}, id: review.id, grade: 'hard', now, interval });
   assert.equal(cardKind(review, ordinaryHard.progress), undefined);
   assert.equal(studyQueue([review], deck, ordinaryHard.progress, now).card, undefined);
+});
+
+
+test('learning and relearning use separate Again intervals across retries', () => {
+  const card = newCard(1);
+  const settings = { relearnInterval: parseInterval('12', 'minute') };
+  const grade = (grade, previous = {}) => {
+    const relearning = usesRelearnInterval(card, previous[1]);
+    return recordGrade({ progress: previous, id: 1, grade, now, relearning, interval: gradeInterval(settings, grade, relearning) }).progress;
+  };
+  const firstMiss = grade('again');
+  assert.equal(firstMiss[1].due - now, 30 * minute);
+  assert.equal(grade('again', firstMiss)[1].due - now, 30 * minute);
+  const graduated = grade('good', firstMiss);
+  const reviewMiss = grade('again', graduated);
+  assert.equal(reviewMiss[1].due - now, 12 * minute);
+  assert.equal(grade('again', reviewMiss)[1].due - now, 12 * minute);
+  assert.deepEqual(gradeInterval({}, 'again', true), gradeInterval({}, 'again'));
 });

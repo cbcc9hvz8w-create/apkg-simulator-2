@@ -13,7 +13,8 @@ export const grades = {
   easy: { label: '簡単', interval: { amount: 7, unit: 'day' } },
 };
 
-export function gradeInterval(settings, grade) {
+export function gradeInterval(settings, grade, relearning = false) {
+  if (grade === 'again' && relearning && settings.relearnInterval) return settings.relearnInterval;
   return settings.intervals?.[grade] ?? grades[grade].interval;
 }
 
@@ -61,14 +62,16 @@ export function restoreHidden(record, selected) {
   return ids.length ? { day: record.day, ids } : undefined;
 }
 
-export function recordGrade({ progress, id, grade, now, interval, learning = false }) {
+export function recordGrade({ progress, id, grade, now, interval, learning = false, relearning = false }) {
   const delay = interval.amount * durations[interval.unit];
   const due = interval.unit === 'day'
     ? advanceCalendarDay(studyDayStart(now), interval.amount)
     : now + delay;
   const earlyRetry = delay < DAY && (grade === 'again' || (grade === 'hard' && learning));
+  const attempt = { grade, answered: now, due, earlyRetry };
+  if (relearning && (grade === 'again' || earlyRetry)) attempt.relearning = true;
   return {
-    progress: { ...progress, [id]: { grade, answered: now, due, earlyRetry } },
+    progress: { ...progress, [id]: attempt },
     undo: { id, previous: progress[id] },
   };
 }
@@ -157,6 +160,11 @@ function earlyRetry(progress) {
 function isRetry(card, attempt) {
   if (attempt) return attempt.grade === 'again' || earlyRetry(attempt);
   return card.original.type === 1 || card.original.type === 3;
+}
+
+export function usesRelearnInterval(card, attempt) {
+  if (attempt && !isRetry(card, attempt)) return true;
+  return attempt?.relearning ?? (card.original.type === 2 || card.original.type === 3);
 }
 
 function scheduling(card, collection, attempt) {
