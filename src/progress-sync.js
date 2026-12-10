@@ -1,10 +1,16 @@
+import { apiBase } from './sync-location.js';
 import { setupPackageSync } from './package-sync.js';
 import { createSyncKey, isSyncKey, syncKeyId } from '../sync/access-key.mjs';
 import { planProgressSync } from '../sync/plan.mjs';
 import { hasProgress, validateSnapshot } from '../sync/snapshot.mjs';
 import { readSyncSnapshot, saveSyncCheckpoint } from './storage.js';
 
-const api = '/api/sync/v1';
+const storageKey = 'apkg-sync-id-v1';
+
+export function hasSavedSyncId() {
+  try { return isSyncKey(localStorage.getItem(storageKey)); }
+  catch { return false; }
+}
 
 function canonical(value) {
   if (Array.isArray(value)) return value.map(canonical);
@@ -25,7 +31,7 @@ async function call(path, options) {
   const request = new AbortController();
   const timeout = setTimeout(() => request.abort(), 12_000);
   try {
-    const response = await fetch(api + path, { ...options, credentials: 'same-origin', cache: 'no-store', signal: request.signal });
+    const response = await fetch(apiBase + path, { ...options, credentials: 'omit', cache: 'no-store', signal: request.signal });
     if (response.status === 401) return { keyRequired: true };
     if (response.status === 409) return { conflict: true };
     if (response.status === 413) throw new Error('学習記録が同期できる容量を超えています。');
@@ -95,7 +101,6 @@ export function setupProgressSync(dialog, runSync, canAutoSync, packageActions) 
   const create = panel.querySelector('#progress-sync-create-key');
   const copy = panel.querySelector('#progress-sync-copy-key');
   const save = panel.querySelector('#progress-sync-save-key');
-  const storageKey = 'apkg-sync-id-v1';
   const autoStorageKey = 'apkg-auto-sync-v1';
   const automatic = panel.querySelector('#progress-sync-auto');
   const messages = {
@@ -108,7 +113,7 @@ export function setupProgressSync(dialog, runSync, canAutoSync, packageActions) 
     'no-deck': '先にAPKGを読み込むか、下の「APKGと画像の同期」から受け取ってください。',
     'key-required': '同期IDを作るか、もう一方の端末で作った同期IDを保存してください。',
   };
-  if (!document.querySelector('meta[name="apkg-cloud-sync"][content="enabled"]')) return () => {};
+  if (!apiBase) return () => {};
   button.hidden = false;
   let key;
   let timer;

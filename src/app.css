@@ -565,3 +565,8 @@ select, input[inputmode] {
 
 .library-subdeck { display: grid; grid-template-columns: minmax(0, 1fr) 44px; }
 .library-subdeck > details { grid-column: 1 / -1; }
+
+#migration-notice { width: min(calc(100% - 2rem), 760px); margin: 8px auto 0; padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; background: white; }
+body[data-migrating="true"][data-view="library"] { grid-template-rows: auto auto 1fr auto; }
+body[data-view="study"] #migration-notice { display: none; }
+#origin-migration { margin-top: .7rem; }

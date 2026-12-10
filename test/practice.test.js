@@ -208,3 +208,24 @@ test('sibling bury follows Anki queue priority and excludes the current card and
   assert.deepEqual(burySiblings({ ...parameters, current: intraday }), [1, 2, 3, 4]);
   assert.deepEqual(burySiblings({ ...parameters, current: review, hiddenToday: hideForToday(undefined, 2, now) }), [1]);
 });
+
+
+test('new/review ordering mixes equal groups across answers and keeps due learning first', () => {
+  const short = { id: 11, original: { type: 1, queue: 1, due: now / 1000 } };
+  const review = id => ({ id, original: { type: 2, queue: 2, due: 0 } });
+  const cards = [newCard(1), newCard(2), review(3), review(4)];
+  const queue = (reviewMix, progress = {}, daily, list = cards, newLimit = 0) =>
+    studyQueue(list, deck, progress, now, now, { reviewMix, new: newLimit }, daily);
+  assert.equal(queue('new-first').card.id, 1);
+  assert.equal(queue('review-first').card.id, 3);
+  assert.equal(queue('new-first', {}, undefined, [...cards, short]).card.id, 11);
+  assert.equal(queue('mix').card.id, 3);
+
+  let daily = recordDailyAnswer(undefined, cards[2], undefined, now);
+  let { progress } = recordGrade({ progress: {}, id: 3, grade: 'good', now, interval: parseInterval('5', 'day') });
+  assert.equal(queue('mix', progress, daily).card.id, 1);
+  daily = recordDailyAnswer(daily, cards[0], undefined, now);
+  ({ progress } = recordGrade({ progress, id: 1, grade: 'good', now, interval: parseInterval('5', 'day') }));
+  assert.equal(queue('mix', progress, daily).card.id, 4);
+  assert.equal(queue('new-first', progress, daily, cards, 1).card.id, 4);
+});

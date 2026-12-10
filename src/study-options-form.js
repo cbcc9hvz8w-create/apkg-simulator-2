@@ -6,6 +6,7 @@ export function setupStudyOptionsForm(form) {
   const choice = form.querySelector('#options-preset-choice');
   const name = form.querySelector('#options-name');
   const order = form.querySelector('#order');
+  const reviewMix = form.querySelector('#new-review-mix');
   const limits = Object.fromEntries(dailyBuckets.map(bucket => [bucket, form.querySelector(`#limit-${bucket}`)]));
   const siblingControls = Object.fromEntries(siblingQueues.map(queue => [queue, form.querySelector(`#bury-${queue}`)]));
   const intervalControls = new Map();
@@ -61,6 +62,7 @@ export function setupStudyOptionsForm(form) {
     relearnUnit.value = settings.relearnInterval?.unit ?? 'minute';
     for (const [queue, input] of Object.entries(siblingControls)) input.checked = settings.burySiblings?.[queue] ?? false;
     order.value = settings.order ?? 'original';
+    reviewMix.value = settings.reviewMix ?? 'deck';
     name.value = settings.optionLabel ?? '';
   }
 
@@ -145,6 +147,7 @@ export function setupStudyOptionsForm(form) {
         : Object.fromEntries(Object.entries(siblingControls).map(([queue, input]) => [queue, input.checked]));
       return {
         intervals, dailyLimits, relearnInterval, burySiblings, order: basicOnly ? previous.order ?? 'original' : order.value,
+        reviewMix: basicOnly ? previous.reviewMix ?? 'deck' : reviewMix.value,
         orderSeed: previous.orderSeed, optionLabel: basicOnly ? previous.optionLabel : name.value.trim(),
       };
     },

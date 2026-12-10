@@ -238,11 +238,13 @@ function dailyLimitCheck(cards, today, limits, perDeck, reserve = false) {
   };
 }
 
-export function studyQueue(cards, collection, progress, now, importedAt, limits = {}, daily, perDeck, hiddenToday, countToday = false, limitCards = cards) {
+export function studyQueue(cards, collection, progress, now, importedAt, queueOptions = {}, daily, perDeck, hiddenToday, countToday = false, limitCards = cards) {
   const today = dailyState(daily, now);
   const nextDay = advanceCalendarDay(today.day, 1);
-  const isBlocked = dailyLimitCheck(limitCards, today, limits, perDeck);
-  const isProjectedBlocked = countToday ? dailyLimitCheck(limitCards, today, limits, perDeck, true) : undefined;
+  const reviewMix = queueOptions.reviewMix ?? 'deck';
+  const isBlocked = dailyLimitCheck(limitCards, today, queueOptions, perDeck);
+  const isProjectedBlocked = countToday || reviewMix === 'mix'
+    ? dailyLimitCheck(limitCards, today, queueOptions, perDeck, true) : undefined;
   const available = { new: 0, review: 0 };
   const hidden = new Set(hiddenForToday(hiddenToday, now));
   let hiddenCount = 0;
@@ -251,6 +253,9 @@ export function studyQueue(cards, collection, progress, now, importedAt, limits 
   let correctCount = 0;
   let capReached = false;
   let dueCard;
+  let dueNew;
+  let dueReview;
+  let dueInterdayCount = 0;
   let dueRetryCard;
   let dueRetryAt = Infinity;
   let earlyCard;
@@ -283,6 +288,11 @@ export function studyQueue(cards, collection, progress, now, importedAt, limits 
         dueRetryCard = card;
       }
       dueCard ??= card;
+      if (bucket === 'new') dueNew ??= card;
+      else if (!intraday) {
+        dueReview ??= card;
+        if (!bucket) dueInterdayCount++;
+      }
     } else {
       // Imported cards use Anki's default learn-ahead window. Local short retries
       // remain available after other cards run out, for last-minute practice.
@@ -294,7 +304,19 @@ export function studyQueue(cards, collection, progress, now, importedAt, limits 
       }
     }
   }
-  return { card: dueRetryCard ?? dueCard ?? earlyCard, newCount, retryCount, correctCount, nextDue, capReached, hiddenCount, available };
+  let next = dueCard;
+  if (reviewMix === 'new-first') next = dueNew ?? dueReview;
+  else if (reviewMix === 'review-first') next = dueReview ?? dueNew;
+  else if (reviewMix === 'mix' && dueNew && dueReview) {
+    const ids = new Set(cards.map(card => card.id));
+    const seenNew = today.new.filter(id => ids.has(id)).length;
+    const seenReview = today.review.filter(id => ids.has(id)).length;
+    // Compare how far each group has progressed so the mix survives reopening the deck.
+    const newPosition = (seenNew + 1) / (seenNew + available.new + 1);
+    const reviewPosition = (seenReview + 1) / (seenReview + available.review + dueInterdayCount + 1);
+    next = newPosition < reviewPosition ? dueNew : dueReview;
+  }
+  return { card: dueRetryCard ?? next ?? earlyCard, newCount, retryCount, correctCount, nextDue, capReached, hiddenCount, available };
 }
 
 export function cardKind(card, progress) {

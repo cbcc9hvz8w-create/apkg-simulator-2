@@ -1,3 +1,4 @@
+import { apiBase, canonicalAppUrl, isFormerSyncApp } from './sync-location.js';
 import { importApkg } from './import-apkg.js';
 import { packageMedia } from './zip-media.js';
 import { ArchiveReader } from './archive-reader.js';
@@ -24,7 +25,7 @@ import { formatRemaining, sprintBlocksStudy, sprintRemaining, startSprint, toggl
 import { setupAppUpdate } from './app-update.js';
 import { setupStudyCardInput } from './study-card-input.js';
 import { progressFile, readProgressFile } from './progress-file.js';
-import { setupProgressSync, synchronizeProgress } from './progress-sync.js';
+import { hasSavedSyncId, setupProgressSync, synchronizeProgress } from './progress-sync.js';
 import { setupViewportReport } from './viewport-report.js';
 import { setupCardTextScale } from './card-text-scale.js';
 import './app.css';
@@ -63,7 +64,7 @@ const studyAddButton = document.querySelector('#study-add');
 const studyEditButton = document.querySelector('#study-edit');
 const toolsDialog = document.querySelector('#study-tools-dialog');
 const librarySettings = document.querySelector('#library-settings');
-const cloudSyncEnabled = Boolean(document.querySelector('meta[name="apkg-cloud-sync"][content="enabled"]'));
+const cloudSyncEnabled = Boolean(apiBase);
 if (cloudSyncEnabled) librarySettings.disabled = false;
 const resumeStudy = document.querySelector('#library-resume');
 const filteredStudyBar = document.querySelector('#filtered-study-bar');
@@ -185,8 +186,9 @@ function update(preferredId) {
 
   const now = Date.now();
   const hiddenToday = state.settings.hiddenToday;
-  const queue = studyQueue(cards, state.collection, state.progress, now,
-    state.importedAt, studyOptions.forDeck(state.settings.scope).dailyLimits, state.daily, scopeLimits, hiddenToday, false, scopeCards);
+  const options = studyOptions.forDeck(state.settings.scope);
+  const queue = studyQueue(cards, state.collection, state.progress, now, state.importedAt,
+    { ...options.dailyLimits, reviewMix: options.reviewMix }, state.daily, scopeLimits, hiddenToday, false, scopeCards);
   const preferred = preferredId === undefined || hiddenForToday(hiddenToday, now).includes(preferredId)
     ? undefined : cards.find(card => card.id === preferredId);
   current = preferred ?? queue.card;
@@ -923,6 +925,7 @@ form.addEventListener('submit', event => {
     const next = studyOptionsForm.read(previous, action);
     if (!next) return;
     const orderChanged = (previous.order ?? 'original') !== next.order;
+    const mixChanged = (previous.reviewMix ?? 'deck') !== next.reviewMix;
     const capChanged = dailyBuckets.some(bucket =>
       (previous.dailyLimits?.[bucket] ?? defaultDailyLimit) !== next.dailyLimits[bucket]);
     if (orderChanged && next.order === 'shuffle') {
@@ -937,8 +940,9 @@ form.addEventListener('submit', event => {
       optionsStatus.textContent = action === 'exam'
         ? '不正解30分・正解5日・上限9999枚を保存しました。' : '不正解と正解の間隔を保存しました。';
     }
-    if (capChanged || orderChanged) answer = false;
-    update(capChanged || orderChanged ? undefined : current?.id);
+    const queueChanged = capChanged || orderChanged || mixChanged;
+    if (queueChanged) answer = false;
+    update(queueChanged ? undefined : current?.id);
     if (!studying) renderLibrary();
   }, optionsStatus);
 });
@@ -1092,6 +1096,17 @@ const scheduleProgressSync = setupProgressSync(toolsDialog, syncCurrentProgress,
 
 await run(async () => {
   state = await loadSession();
+  if (isFormerSyncApp) {
+    if (!state && !hasSavedSyncId() && !(await listPackages()).length) {
+      location.replace(canonicalAppUrl);
+      return;
+    }
+    document.querySelector('#migration-link').href = canonicalAppUrl;
+    document.querySelector('#migration-notice-link').href = canonicalAppUrl;
+    document.querySelector('#origin-migration').hidden = false;
+    document.body.dataset.migrating = 'true';
+    document.querySelector('#migration-notice').hidden = false;
+  }
   updateView(Boolean(state && studying));
   if (state) await startSession();
 });

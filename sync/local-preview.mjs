@@ -17,7 +17,7 @@ const database = {
 };
 const site = process.argv[2]
   ? (await import(pathToFileURL(process.argv[2]).href)).default
-  : createSyncSite(await loadSiteAssets());
+  : createSyncSite(await loadSiteAssets(), process.env.APKG_TEST_TRUSTED_ORIGIN);
 
 const bucket = localBucket();
 const fileTest = process.env.APKG_SYNC_FILE_TEST === '1';

@@ -6,6 +6,11 @@ export function json(body, status = 200) {
   return Response.json(body, { status, headers: privateHeaders });
 }
 
+export function trustedWriteOrigin(request, permittedOrigin) {
+  const origin = request.headers.get('Origin');
+  return origin !== null && (origin === new URL(request.url).origin || origin === permittedOrigin);
+}
+
 export async function authorizeSync(request, { requireId = true } = {}) {
   const credential = request.headers.get('Authorization')?.match(/^Bearer (.+)$/)?.[1];
   if (!isSyncKey(credential)) return { error: json({ code: 'sync_key_required' }, 401) };

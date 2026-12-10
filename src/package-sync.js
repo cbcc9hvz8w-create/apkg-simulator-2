@@ -1,9 +1,8 @@
+import { apiBase } from './sync-location.js';
 import { ArchiveReader } from './archive-reader.js';
 import { clearDownloadParts, loadDownloadPart, saveDownloadPart } from './storage.js';
 import { isSyncKey, syncKeyId } from '../sync/access-key.mjs';
 import { isPackageId, partCount, partSize, SYNC_PART_BYTES, validPackage } from '../sync/package-format.mjs';
-
-const endpoint = '/api/sync/v1/files';
 
 async function fileSession(key) {
   if (!isSyncKey(key)) throw new Error('先に同期IDを保存してください。');
@@ -12,8 +11,8 @@ async function fileSession(key) {
     const abort = new AbortController();
     const timeout = setTimeout(() => abort.abort(), 45_000);
     try {
-      const response = await fetch(endpoint + path, {
-        ...options, signal: abort.signal, cache: 'no-store',
+      const response = await fetch(apiBase + '/files' + path, {
+        ...options, signal: abort.signal, credentials: 'omit', cache: 'no-store',
         headers: { Authorization: `Bearer ${key}`, 'X-APKG-Sync-Account': account, ...headers },
       });
       if (response.status === 503) throw new Error('このサイトではAPKG本体の同期を利用できません。');

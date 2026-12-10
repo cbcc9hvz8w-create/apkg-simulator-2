@@ -1,10 +1,10 @@
 import { validateSnapshot } from './snapshot.mjs';
-import { authorizeSync, json, readJson } from './http.mjs';
+import { authorizeSync, json, readJson, trustedWriteOrigin } from './http.mjs';
 
 const path = /^\/api\/sync\/v1\/progress\/([a-f0-9]{64})$/;
 const maxBytes = 1024 * 1024;
 
-export async function syncProgress(request, database) {
+export async function syncProgress(request, database, permittedOrigin) {
   const url = new URL(request.url);
   const accountPath = url.pathname === '/api/sync/v1/account';
   const packageId = path.exec(url.pathname)?.[1];
@@ -20,7 +20,7 @@ export async function syncProgress(request, database) {
     return json(row ? { revision: row.revision, snapshot: JSON.parse(row.snapshot) } : { revision: 0, snapshot: null });
   }
   if (request.method !== 'PUT') return json({ code: 'method_not_allowed' }, 405);
-  if (request.headers.get('origin') !== url.origin) return json({ code: 'origin_mismatch' }, 403);
+  if (!trustedWriteOrigin(request, permittedOrigin)) return json({ code: 'origin_mismatch' }, 403);
   if (request.headers.get('content-type')?.split(';')[0] !== 'application/json') {
     return json({ code: 'invalid_content_type' }, 415);
   }

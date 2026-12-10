@@ -1,4 +1,4 @@
-import { authorizeSync, json, privateHeaders, readBytes, readJson } from './http.mjs';
+import { authorizeSync, json, privateHeaders, readBytes, readJson, trustedWriteOrigin } from './http.mjs';
 import { partCount, partSize, validPackage } from './package-format.mjs';
 
 const route = /^\/api\/sync\/v1\/files(?:\/([a-f0-9]{64})(?:\/(complete|parts\/(0|[1-9]\d{0,2})))?)?$/;
@@ -21,14 +21,14 @@ async function missingParts(bucket, base, size) {
   return missing;
 }
 
-export async function syncPackages(request, bucket) {
+export async function syncPackages(request, bucket, permittedOrigin) {
   const url = new URL(request.url);
   const matches = route.exec(url.pathname);
   if (!matches) return json({ code: 'not_found' }, 404);
   const { accountId, error } = await authorizeSync(request);
   if (error) return error;
   const method = request.method;
-  if (method !== 'GET' && request.headers.get('Origin') !== url.origin) {
+  if (method !== 'GET' && !trustedWriteOrigin(request, permittedOrigin)) {
     return json({ code: 'origin_mismatch' }, 403);
   }
 
