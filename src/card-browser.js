@@ -1,6 +1,7 @@
 import { cardLabel, plainText } from './card-label.js';
 
 import { cardSearch, normalizeSearch, sortBrowserCards } from './card-search.js';
+import { setupSavedCardSearches } from './saved-card-searches.js';
 
 const BATCH_SIZE = 50;
 const DUE_FORMAT = new Intl.DateTimeFormat('ja-JP', {
@@ -25,7 +26,7 @@ function statusLabel(item) {
   return item.isDue ? '期限' : '復習';
 }
 
-export function setupCardBrowser(dialog, { getCards, getSchedule, getDecks, renderPreview, onSave, onAdd, onStudy }) {
+export function setupCardBrowser(dialog, { getCards, getSchedule, getDecks, renderPreview, onSave, onAdd, onStudy, getSavedSearches, saveSearches }) {
   const title = dialog.querySelector('#browser-title');
   const search = dialog.querySelector('#card-search');
   const input = dialog.querySelector('#card-query');
@@ -61,6 +62,21 @@ export function setupCardBrowser(dialog, { getCards, getSchedule, getDecks, rend
   let returningToSearch = false;
   let tileLimit = BATCH_SIZE;
   let pending;
+
+  const savedSearches = setupSavedCardSearches(dialog.querySelector('#saved-card-searches'), {
+    read: getSavedSearches,
+    write: saveSearches,
+    capture() {
+      runSearch();
+      return { query: appliedQuery, deckFilter, sort: sort.value };
+    },
+    apply(condition) {
+      input.value = condition.query;
+      deckFilter = condition.deckFilter;
+      sort.value = condition.sort;
+      runSearch();
+    },
+  });
 
   function searchable(card) {
     let text = index.get(card.fields);
@@ -215,19 +231,23 @@ export function setupCardBrowser(dialog, { getCards, getSchedule, getDecks, rend
     showResults();
   });
 
-  dialog.querySelector('#card-search-form').addEventListener('submit', event => {
-    event.preventDefault();
+  function runSearch() {
     appliedQuery = input.value;
     tileLimit = BATCH_SIZE;
     showResults();
     results.parentElement.scrollTop = 0;
+  }
+
+  dialog.querySelector('#card-search-form').addEventListener('submit', event => {
+    event.preventDefault();
+    runSearch();
   });
   input.addEventListener('input', () => {
     study.disabled = !resultIds.length || input.value !== appliedQuery || Boolean(pending);
     studyStatus.textContent = '';
   });
   study.addEventListener('click', async () => {
-    if (pending || !resultIds.length || input.value !== appliedQuery) return;
+    if (pending || savedSearches.pending || !resultIds.length || input.value !== appliedQuery) return;
     pending = true;
     study.disabled = true;
     studyStatus.textContent = '';
@@ -284,14 +304,14 @@ export function setupCardBrowser(dialog, { getCards, getSchedule, getDecks, rend
     close.focus();
   });
   close.addEventListener('click', () => {
-    if (pending) return;
+    if (pending || savedSearches.pending) return;
     if (returningToSearch && !editor.hidden) openSearch();
     else dialog.close();
   });
   dialog.addEventListener('close', () => {
     if (!dialog.open) clearPreview();
   });
-  dialog.addEventListener('cancel', event => { if (pending) event.preventDefault(); });
+  dialog.addEventListener('cancel', event => { if (pending || savedSearches.pending) event.preventDefault(); });
 
   editor.addEventListener('submit', async event => {
     event.preventDefault();
@@ -320,6 +340,7 @@ export function setupCardBrowser(dialog, { getCards, getSchedule, getDecks, rend
     deckFilter = undefined;
     clearPreview();
     input.value = '';
+    savedSearches.reset();
     sort.value = 'original';
     returningToSearch = mode === 'search';
     if (returningToSearch) openSearch();

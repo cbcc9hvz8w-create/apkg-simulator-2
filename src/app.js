@@ -582,6 +582,22 @@ const openCardBrowser = setupCardBrowser(cardBrowser, {
     decks: [...state.collection.decks],
     selectedId: state.settings.scope ?? current?.deckId ?? cards[0]?.deckId,
   }),
+  getSavedSearches: () => state.settings.savedSearches?.[state.settings.scope ?? 'all'] ?? [],
+  async saveSearches(entries) {
+    if (busy) throw new Error('処理が完了してからもう一度お試しください。');
+    busy = true;
+    try {
+      const { scope, savedSearches, studyPosition } = state.settings;
+      const settings = { ...state.settings, savedSearches: { ...savedSearches, [scope ?? 'all']: entries } };
+      if (studyPosition?.revision === state.revision) {
+        settings.studyPosition = { ...studyPosition, revision: state.revision + 1 };
+      }
+      await persist({ settings });
+    } finally {
+      busy = false;
+      drainImport();
+    }
+  },
   async onStudy(ids) {
     if (busy) throw new Error('処理が完了してからもう一度お試しください。');
     busy = true;

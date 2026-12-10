@@ -326,6 +326,14 @@ select, input[inputmode] {
   font: inherit;
 }
 #card-query { min-height: 44px; }
+#saved-card-searches { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; grid-column: 1 / -1; min-width: 0; }
+#saved-card-searches :is(button, select) { min-height: 42px; padding-inline: 9px; }
+#saved-card-search { width: min(320px, 100%); flex: 1 1 10rem; }
+#saved-card-searches button:disabled { opacity: .45; }
+#card-search-name-row { display: flex; flex-wrap: wrap; gap: 6px; width: 100%; }
+#card-search-name { width: min(280px, 100%); min-width: 0; flex: 1 1 10rem; padding: .55rem; border: 1px solid var(--line); border-radius: .45rem; font: inherit; }
+#saved-card-search-status { width: 100%; margin: 0; color: #5b635b; font-size: 12px; }
+#saved-card-search-status:empty { display: none; }
 .browser-study-action { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
 .browser-study-action button { background: #a93621; color: #fff; border-color: transparent; font-weight: 700; }
 .browser-study-action button:disabled { color: #655d55; background: #eeebe2; }
