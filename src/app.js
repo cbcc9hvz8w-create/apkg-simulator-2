@@ -5,15 +5,20 @@ import { showCard } from './render.js';
 import { listPackages, loadSession, packageId, savePackage, saveProgress, selectPackage } from './storage.js';
 import {
   cardKind, formatInterval, gradeInterval, grades, orderedCards,
-  parseDailyLimit, parseInterval, recordDailyAnswer, recordGrade, studyQueue, undoGrade,
+  applyStudyReset, parseDailyLimit, parseInterval, recordDailyAnswer, recordGrade, remainingNewCount,
+  resetStudy, studyQueue, undoGrade,
 } from './practice.js';
 import { setupImageViewer } from './image-viewer.js';
+import { setupCardBrowser } from './card-browser.js';
+import { basicCard, editedCards, editNote } from './note-edits.js';
 import { listenForGamepad } from './gamepad.js';
 import { formatRemaining, sprintBlocksStudy, sprintRemaining, startSprint, toggleSprint } from './sprint.js';
 import './app.css';
 
 const file = document.querySelector('#file');
 const title = document.querySelector('#title');
+const totals = document.querySelector('#deck-card-totals');
+const flag = document.querySelector('#flag');
 const status = document.querySelector('#status');
 const frame = document.querySelector('#card');
 const counts = document.querySelector('#counts');
@@ -29,6 +34,7 @@ const toast = document.querySelector('#toast');
 const order = document.querySelector('#order');
 const packages = document.querySelector('#packages');
 const imageViewer = document.querySelector('#image-viewer');
+const cardBrowser = document.querySelector('#card-browser');
 const openImage = setupImageViewer(imageViewer);
 const showImage = document.querySelector('#show-image');
 const sprintDialog = document.querySelector('#sprint-dialog');
@@ -37,7 +43,7 @@ const sprintClock = document.querySelector('#sprint-clock');
 const pauseSprintButton = document.querySelector('#toggle-sprint');
 
 function dialogOpen() {
-  return options.open || imageViewer.open || sprintDialog.open;
+  return options.open || imageViewer.open || sprintDialog.open || cardBrowser.open;
 }
 
 let sqlite;
@@ -105,6 +111,13 @@ function update(preferredId) {
     ? '今日の上限に達しました。'
     : 'いま出題できるカードはありません。';
   renderCounts(queue, cardKind(current, state.progress));
+  totals.textContent = `${cards.length.toLocaleString('ja-JP')} / 新規 ${remainingNewCount(cards, state.progress).toLocaleString('ja-JP')}`;
+  totals.hidden = false;
+  flag.hidden = !current;
+  if (current) {
+    flag.value = String(state.settings.flags?.[current.id] ?? current.original.flag ?? 0);
+    flag.dataset.color = flag.value;
+  }
   showImage.hidden = true;
   updateSprint();
 
@@ -124,8 +137,18 @@ function update(preferredId) {
   }
 }
 
+function allSourceCards() {
+  return [...state.collection.cards, ...state.addedCards];
+}
+
+function readScope() {
+  const source = applyStudyReset(allSourceCards(), state.settings.resetIds);
+  const collection = { ...state.collection, cards: editedCards(source, state.edits) };
+  return orderedCards(collection, state.settings.scope, state.settings);
+}
+
 function setScope() {
-  cards = orderedCards(state.collection, state.settings.scope, state.settings);
+  cards = readScope();
   answer = false;
   update();
 }
@@ -263,11 +286,56 @@ function openOptions() {
   options.showModal();
 }
 
+const openCardBrowser = setupCardBrowser(cardBrowser, {
+  getCards: () => cards,
+  getDecks: () => ({
+    decks: [...state.collection.decks],
+    selectedId: state.settings.scope ?? current?.deckId ?? cards[0]?.deckId,
+  }),
+  async onAdd(deckId, fields) {
+    if (!state.collection.decks.has(deckId)) throw new Error('追加先のデッキを選んでください。');
+    const card = basicCard(applyStudyReset(allSourceCards(), state.settings.resetIds), deckId, fields);
+    await persist({ addedCards: [...state.addedCards, card] });
+    cards = readScope();
+    update(current?.id);
+  },
+  async onSave(cardId, fields) {
+    const allCards = editedCards(allSourceCards(), state.edits);
+    const edits = editNote(allCards, state.edits, cardId, fields);
+    await persist({ edits });
+    cards = readScope();
+    update(current?.id);
+  },
+});
+document.querySelector('#cards-button').addEventListener('click', () => {
+  if (!busy && state && !dialogOpen()) openCardBrowser();
+});
 document.querySelector('#settings').addEventListener('click', openOptions);
 for (const input of document.querySelectorAll('#daily-limits input')) {
   input.addEventListener('input', () => input.setCustomValidity(''));
 }
 document.querySelector('#close-options').addEventListener('click', () => options.close());
+flag.addEventListener('change', () => run(async () => {
+  if (!current) return;
+  const value = Number(flag.value);
+  const flags = { ...state.settings.flags };
+  if (value === (current.original.flag ?? 0)) delete flags[current.id];
+  else flags[current.id] = value;
+  try {
+    await persist({ settings: { ...state.settings, flags } });
+  } finally {
+    flag.value = String(state.settings.flags?.[current.id] ?? current.original.flag ?? 0);
+    flag.dataset.color = flag.value;
+  }
+}));
+document.querySelector('#reset-study').addEventListener('click', () => run(async () => {
+  if (!cards.length) return;
+  if (!window.confirm(`選択中のデッキの${cards.length}枚を新規に戻しますか？ この範囲の採点と出題予定が消えます。`)) return;
+  await persist(resetStudy(state, cards));
+  options.close();
+  setScope();
+}, optionsStatus));
+
 document.querySelector('#start-sprint').addEventListener('click', () => {
   if (busy || dialogOpen()) return;
   document.querySelector('#sprint-status').textContent = '';
@@ -327,7 +395,7 @@ form.addEventListener('submit', event => {
       settings.orderSeed = crypto.getRandomValues(new Uint32Array(1))[0];
     }
     await persist({ settings });
-    cards = orderedCards(state.collection, state.settings.scope, state.settings);
+    cards = readScope();
     options.close();
     if (capChanged) answer = false;
     update(capChanged ? undefined : current?.id);

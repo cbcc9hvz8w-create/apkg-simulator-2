@@ -114,7 +114,7 @@ export function readApkg(sql, input) {
       : Object.values(JSON.parse(col.decks)).map(deck => [deck.id, deck.name]));
 
     const cards = rows(db, `SELECT c.id, c.did, c.ord, c.type, c.queue, c.due, c.ivl,
-      c.odue, c.odid, c.reps, c.lapses, c.flags, n.flds, n.mid
+      c.odue, c.odid, c.reps, c.lapses, c.flags, n.flds, n.mid, n.id AS note_id, n.tags
       FROM cards c JOIN notes n ON c.nid = n.id ORDER BY c.id`).map(row => {
       const model = models.get(row.mid);
       const template = model?.templates[model.cloze ? 0 : row.ord];
@@ -122,7 +122,9 @@ export function readApkg(sql, input) {
       const values = row.flds.split('\x1f');
       return {
         id: row.id,
+        noteId: row.note_id,
         deckId: row.did,
+        tags: row.tags.trim().split(/\s+/).filter(Boolean),
         ordinal: row.ord,
         fields: Object.fromEntries(Object.entries(model.fields).map(([index, name]) => [name, values[index] ?? ''])),
         template,

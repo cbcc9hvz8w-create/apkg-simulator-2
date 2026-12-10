@@ -175,3 +175,39 @@ export function cardKind(card, progress) {
   if (progress[card.id]?.grade === 'again') return 'retry';
   return undefined;
 }
+
+export function remainingNewCount(cards, progress) {
+  return cards.filter(card => card.original.queue !== -1 && isNew(card, progress)).length;
+}
+
+export function applyStudyReset(cards, resetIds) {
+  if (!resetIds?.length) return cards;
+  const reset = new Set(resetIds);
+  return cards.map(card => reset.has(card.id)
+    ? {
+      ...card,
+      original: {
+        ...card.original, type: 0, queue: 0, reps: 0, lapses: 0,
+        due: card.original.type === 0 ? card.original.due : card.id,
+      },
+    }
+    : card);
+}
+
+export function resetStudy(state, cards) {
+  const selected = new Set(cards.map(card => card.id));
+  const progress = { ...state.progress };
+  for (const id of selected) delete progress[id];
+  const daily = state.daily && {
+    ...state.daily,
+    new: state.daily.new.filter(id => !selected.has(id)),
+    review: state.daily.review.filter(id => !selected.has(id)),
+  };
+  const resetIds = [...new Set([...(state.settings.resetIds ?? []), ...selected])];
+  return {
+    settings: { ...state.settings, resetIds },
+    progress,
+    daily,
+    undo: selected.has(state.undo?.id) ? undefined : state.undo,
+  };
+}

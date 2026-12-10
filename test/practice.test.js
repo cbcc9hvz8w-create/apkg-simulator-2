@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { orderedCards, recordGrade, studyQueue, undoGrade, parseInterval, formatInterval, recordDailyAnswer } from '../src/practice.js';
+import { orderedCards, recordGrade, studyQueue, undoGrade, parseInterval, formatInterval, recordDailyAnswer, resetStudy, applyStudyReset } from '../src/practice.js';
 
 const now = new Date(2026, 11, 10, 12).getTime();
 const minute = 60_000;
@@ -56,4 +56,25 @@ test('daily new cap does not hide a short retry and resets the next study day', 
   assert.ok(blocked.capReached);
   assert.equal(studyQueue(cards, deck, correct.progress, blocked.nextDue, 0, limits, seen).card.id, 2);
   assert.equal(studyQueue(cards, deck, correct.progress, now, 0, { ...limits, new: 0 }, seen).card.id, 2);
+});
+
+
+test('reset converts the selected cards while retaining flags and other decks', () => {
+  const imported = { id: 8, deckId: 2, original: { type: 2, queue: -1, due: 18, flag: 4 } };
+  const existingNew = newCard(7, 2);
+  const state = {
+    settings: { flags: { 8: 2 } },
+    progress: { 8: { grade: 'good' }, 20: { grade: 'again' } },
+    daily: { day: now, new: [7], review: [8, 20] },
+    undo: { id: 8 },
+  };
+  const result = resetStudy(state, [imported, existingNew]);
+  assert.deepEqual(result.progress, { 20: { grade: 'again' } });
+  assert.deepEqual(result.daily.review, [20]);
+  assert.equal(result.undo, undefined);
+  assert.equal(result.settings.flags[8], 2);
+  const reset = applyStudyReset([imported, existingNew], result.settings.resetIds);
+  assert.equal(reset[0].original.queue, 0);
+  assert.equal(reset[0].original.flag, 4);
+  assert.equal(reset[1].original.due, existingNew.original.due);
 });
