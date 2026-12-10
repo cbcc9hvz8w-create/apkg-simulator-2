@@ -135,3 +135,11 @@ test('reset converts the selected cards while retaining flags and other decks', 
   assert.equal(reset[0].original.flag, 4);
   assert.equal(reset[1].original.due, existingNew.original.due);
 });
+
+test('a filtered queue uses daily limits and answers from its whole deck', () => {
+  const daily = recordDailyAnswer(undefined, deck.cards[0], undefined, now);
+  const { progress } = recordGrade({ progress: {}, id: 1, grade: 'good', now, interval: parseInterval('5', 'day') });
+  const queue = studyQueue([deck.cards[1]], deck, progress, now, now, { new: 1 }, daily, undefined, undefined, false, deck.cards);
+  assert.equal(queue.capReached, true);
+  assert.equal(queue.card, undefined);
+});

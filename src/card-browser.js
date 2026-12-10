@@ -25,7 +25,7 @@ function statusLabel(item) {
   return item.isDue ? '期限' : '復習';
 }
 
-export function setupCardBrowser(dialog, { getCards, getSchedule, getDecks, renderPreview, onSave, onAdd }) {
+export function setupCardBrowser(dialog, { getCards, getSchedule, getDecks, renderPreview, onSave, onAdd, onStudy }) {
   const title = dialog.querySelector('#browser-title');
   const search = dialog.querySelector('#card-search');
   const input = dialog.querySelector('#card-query');
@@ -33,6 +33,8 @@ export function setupCardBrowser(dialog, { getCards, getSchedule, getDecks, rend
   const matches = dialog.querySelector('#card-matches');
   const results = dialog.querySelector('#card-results');
   const more = dialog.querySelector('#more-cards');
+  const study = dialog.querySelector('#study-search-results');
+  const studyStatus = dialog.querySelector('#browser-study-status');
   const editor = dialog.querySelector('#card-edit');
   const fields = dialog.querySelector('#card-fields');
   const addDeck = dialog.querySelector('#add-deck');
@@ -54,6 +56,7 @@ export function setupCardBrowser(dialog, { getCards, getSchedule, getDecks, rend
   let disposePreview;
   let deckFilter;
   let appliedQuery;
+  let resultIds = [];
   let adding = false;
   let returningToSearch = false;
   let tileLimit = BATCH_SIZE;
@@ -152,6 +155,8 @@ export function setupCardBrowser(dialog, { getCards, getSchedule, getDecks, rend
       button.append(text, status, due, interval);
       return button;
     });
+    resultIds = items.map(item => item.card.id);
+    study.disabled = !resultIds.length || input.value !== appliedQuery || Boolean(pending);
     matches.textContent = `${items.length.toLocaleString('ja-JP')}枚`;
     more.hidden = items.length <= tileLimit;
     results.replaceChildren(...entries);
@@ -216,6 +221,24 @@ export function setupCardBrowser(dialog, { getCards, getSchedule, getDecks, rend
     tileLimit = BATCH_SIZE;
     showResults();
     results.parentElement.scrollTop = 0;
+  });
+  input.addEventListener('input', () => {
+    study.disabled = !resultIds.length || input.value !== appliedQuery || Boolean(pending);
+    studyStatus.textContent = '';
+  });
+  study.addEventListener('click', async () => {
+    if (pending || !resultIds.length || input.value !== appliedQuery) return;
+    pending = true;
+    study.disabled = true;
+    studyStatus.textContent = '';
+    try {
+      await onStudy(resultIds);
+    } catch (error) {
+      studyStatus.textContent = error instanceof Error ? error.message : '演習を開始できませんでした。';
+    } finally {
+      pending = false;
+      study.disabled = !resultIds.length || input.value !== appliedQuery;
+    }
   });
   sort.addEventListener('change', () => {
     tileLimit = BATCH_SIZE;
@@ -293,6 +316,7 @@ export function setupCardBrowser(dialog, { getCards, getSchedule, getDecks, rend
     if (dialog.open) return;
     tileLimit = BATCH_SIZE;
     appliedQuery = '';
+    studyStatus.textContent = '';
     deckFilter = undefined;
     clearPreview();
     input.value = '';

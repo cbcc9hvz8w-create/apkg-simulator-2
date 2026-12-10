@@ -204,11 +204,11 @@ function dailyLimitCheck(cards, today, limits, perDeck, reserve = false) {
   };
 }
 
-export function studyQueue(cards, collection, progress, now, importedAt, limits = {}, daily, perDeck, hiddenToday, countToday = false) {
+export function studyQueue(cards, collection, progress, now, importedAt, limits = {}, daily, perDeck, hiddenToday, countToday = false, limitCards = cards) {
   const today = dailyState(daily, now);
   const nextDay = advanceCalendarDay(today.day, 1);
-  const isBlocked = dailyLimitCheck(cards, today, limits, perDeck);
-  const isProjectedBlocked = countToday ? dailyLimitCheck(cards, today, limits, perDeck, true) : undefined;
+  const isBlocked = dailyLimitCheck(limitCards, today, limits, perDeck);
+  const isProjectedBlocked = countToday ? dailyLimitCheck(limitCards, today, limits, perDeck, true) : undefined;
   const available = { new: 0, review: 0 };
   const hidden = new Set(hiddenForToday(hiddenToday, now));
   let hiddenCount = 0;

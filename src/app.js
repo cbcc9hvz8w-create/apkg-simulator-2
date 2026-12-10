@@ -60,6 +60,7 @@ const studyEditButton = document.querySelector('#study-edit');
 const toolsDialog = document.querySelector('#study-tools-dialog');
 const librarySettings = document.querySelector('#library-settings');
 const resumeStudy = document.querySelector('#library-resume');
+const filteredStudyBar = document.querySelector('#filtered-study-bar');
 const openHistory = setupHistoryDialog(historyDialog, loadReviewHistory);
 const openImage = setupImageViewer(imageViewer);
 const showImage = document.querySelector('#show-image');
@@ -94,6 +95,7 @@ function dialogOpen() {
 let media;
 let state;
 let cards = [];
+let scopeCards = [];
 let studyOptions;
 let scopeLimits;
 let current;
@@ -175,10 +177,12 @@ function update(preferredId) {
   const now = Date.now();
   const hiddenToday = state.settings.hiddenToday;
   const queue = studyQueue(cards, state.collection, state.progress, now,
-    state.importedAt, studyOptions.forDeck(state.settings.scope).dailyLimits, state.daily, scopeLimits, hiddenToday);
+    state.importedAt, studyOptions.forDeck(state.settings.scope).dailyLimits, state.daily, scopeLimits, hiddenToday, false, scopeCards);
   const preferred = preferredId === undefined || hiddenForToday(hiddenToday, now).includes(preferredId)
     ? undefined : cards.find(card => card.id === preferredId);
   current = preferred ?? queue.card;
+  const filtered = Boolean(state.settings.filteredStudy);
+  filteredStudyBar.hidden = !filtered;
   frame.hidden = !current;
   studyEditButton.disabled = !current;
   controls.hidden = false;
@@ -188,7 +192,8 @@ function update(preferredId) {
   restoreHiddenButton.textContent = `非表示カードを表示（${queue.hiddenCount.toLocaleString('ja-JP')}枚）`;
   status.textContent = current ? '' : queue.capReached
     ? '今日の上限に達しました。'
-    : queue.hiddenCount ? '今日だけ非表示にしたカードを出し直せます。' : 'いま出題できるカードはありません。';
+    : queue.hiddenCount ? '今日だけ非表示にしたカードを出し直せます。'
+      : filtered ? '検索結果にいま出題できるカードはありません。' : 'いま出題できるカードはありません。';
   renderCounts(queue, cardKind(current, state.progress));
   totals.textContent = `${cards.length.toLocaleString('ja-JP')} / 新規 ${remainingNewCount(cards, state.progress).toLocaleString('ja-JP')}`;
   totals.hidden = false;
@@ -230,7 +235,11 @@ function readScope() {
   const selected = state.settings.scope;
   studyOptions = deckStudyOptions(collection.decks, state.settings);
   scopeLimits = studyOptions.limitsInScope(selected);
-  return orderedCards(collection, selected, studyOptions.forDeck(selected));
+  scopeCards = orderedCards(collection, selected, studyOptions.forDeck(selected));
+  const ids = state.settings.filteredStudy;
+  if (!ids) return scopeCards;
+  const byId = new Map(scopeCards.map(card => [card.id, card]));
+  return ids.map(id => byId.get(id)).filter(Boolean);
 }
 
 function setScope(useSavedPosition = false) {
@@ -402,9 +411,9 @@ function undo() {
 undoButton.addEventListener('click', undo);
 hideTodayButton.addEventListener('click', hideCurrentForToday);
 restoreHiddenButton.addEventListener('click', restoreHiddenInScope);
-async function selectScope(id) {
-  if (id !== state.settings.scope) {
-    await persist({ settings: { ...state.settings, scope: id } });
+async function selectScope(id, preserveFilter = false) {
+  if (id !== state.settings.scope || (!preserveFilter && state.settings.filteredStudy)) {
+    await persist({ settings: { ...state.settings, scope: id, filteredStudy: undefined } });
     setScope();
   }
   scope.value = state.settings.scope ?? '';
@@ -438,7 +447,7 @@ const libraryRows = setupDeckLibrary(library, selected => run(async () => {
   if (busy) return;
   let selected = false;
   await run(async () => {
-    await selectScope(id);
+    await selectScope(id, true);
     selected = true;
   }, library.querySelector('[data-deck-status]'));
   if (selected) openOptions();
@@ -464,7 +473,7 @@ function renderLibrary() {
   const packageTitle = document.querySelector('#library-package-title');
   packageTitle.textContent = state.filename;
   packageTitle.hidden = availablePackages.length < 2;
-  resumeStudy.hidden = !Object.keys(state.progress).length && !state.settings.scope && !state.settings.studyPosition;
+  resumeStudy.hidden = !Object.keys(state.progress).length && !state.settings.scope && !state.settings.studyPosition && !state.settings.filteredStudy;
   packageTitle.parentElement.hidden = packageTitle.hidden && resumeStudy.hidden;
   const entry = deckListState();
   const collection = { ...entry.collection, cards: entry.cards };
@@ -485,6 +494,9 @@ libraryPackages.addEventListener('click', event => {
   if (id) run(() => openPackage(id));
 });
 resumeStudy.addEventListener('click', () => { if (state && !busy) resumeFromLibrary(true); });
+document.querySelector('#clear-filtered-study').addEventListener('click', () => run(async () => {
+  if (studying && !dialogOpen()) await selectScope(state.settings.scope);
+}));
 document.querySelector('#back-to-library').addEventListener('click', leaveStudy);
 document.querySelector('#study-home').addEventListener('click', leaveStudy);
 document.querySelector('#pause-exit').addEventListener('click', leaveStudy);
@@ -532,7 +544,7 @@ function currentScopeTitle() {
   const { decks } = state.collection;
   const selected = decks.get(state.settings.scope);
   if (selected) return selected;
-  const roots = new Set(cards.map(card => decks.get(card.deckId)?.split('::')[0]).filter(Boolean));
+  const roots = new Set(scopeCards.map(card => decks.get(card.deckId)?.split('::')[0]).filter(Boolean));
   return roots.size === 1 ? roots.values().next().value : 'すべてのデッキ（共通設定）';
 }
 
@@ -545,7 +557,7 @@ function openOptions() {
   document.querySelector('#options-deck').textContent = title;
   const size = state.byteSize ?? state.archive?.size;
   const sizeLabel = size >= 1024 ** 2 ? `${Math.round(size / 1024 ** 2)} MB` : size ? `${Math.round(size / 1024)} KB` : '';
-  document.querySelector('#options-meta').textContent = [`${cards.length.toLocaleString('ja-JP')}枚`, sizeLabel, state.collection.format].filter(Boolean).join(' · ');
+  document.querySelector('#options-meta').textContent = [`${scopeCards.length.toLocaleString('ja-JP')}枚`, sizeLabel, state.collection.format].filter(Boolean).join(' · ');
   showOriginalDeckSettings(state.collection.originalDeckSettings?.get(selected));
   inheritOptions.hidden = !studyOptions.hasOverride(selected);
   studyOptionsForm.show({ active, inherited: studyOptions.inherited(selected), title, scoped: selected !== undefined });
@@ -554,7 +566,7 @@ function openOptions() {
 }
 
 const openCardBrowser = setupCardBrowser(cardBrowser, {
-  getCards: () => cards,
+  getCards: () => scopeCards,
   getSchedule: () => {
     const now = Date.now();
     const { collection, importedAt, progress, settings } = state;
@@ -570,6 +582,18 @@ const openCardBrowser = setupCardBrowser(cardBrowser, {
     decks: [...state.collection.decks],
     selectedId: state.settings.scope ?? current?.deckId ?? cards[0]?.deckId,
   }),
+  async onStudy(ids) {
+    if (busy) throw new Error('処理が完了してからもう一度お試しください。');
+    busy = true;
+    try {
+      await persist({ settings: { ...state.settings, filteredStudy: ids, studyPosition: undefined } });
+      cardBrowser.close();
+      setScope();
+    } finally {
+      busy = false;
+      drainImport();
+    }
+  },
   async onAdd(deckId, fields) {
     if (!state.collection.decks.has(deckId)) throw new Error('追加先のデッキを選んでください。');
     const card = basicCard(applyStudyReset(allSourceCards(), state.settings.resetIds), deckId, fields);
@@ -610,7 +634,7 @@ document.querySelector('#cards-button').addEventListener('click', () => {
 });
 function openScopeHistory() {
   if (busy || !state) return;
-  openHistory({ id: state.id, cards, progress: state.progress, title: currentScopeTitle() });
+  openHistory({ id: state.id, cards: scopeCards, progress: state.progress, title: currentScopeTitle() });
 }
 document.querySelector('#history-button').addEventListener('click', () => {
   if (!dialogOpen()) openScopeHistory();
@@ -640,9 +664,9 @@ flag.addEventListener('change', () => run(async () => {
   }
 }));
 document.querySelector('#reset-study').addEventListener('click', () => run(async () => {
-  if (!cards.length) return;
-  if (!window.confirm(`選択中のデッキの${cards.length}枚を新規に戻しますか？ この範囲の採点と出題予定が消えます。`)) return;
-  await persist(resetStudy(state, cards), { reset: new Set(cards.map(card => card.id)) });
+  if (!scopeCards.length) return;
+  if (!window.confirm(`選択中のデッキの${scopeCards.length}枚を新規に戻しますか？ この範囲の採点と出題予定が消えます。`)) return;
+  await persist(resetStudy(state, scopeCards), { reset: new Set(scopeCards.map(card => card.id)) });
   options.close();
   setScope();
   if (!studying) renderLibrary();

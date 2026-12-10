@@ -56,6 +56,8 @@ body[data-view="study"] main { display: flex; flex-direction: column; }
 #study-nav > div { display: flex; align-items: center; gap: 8px; }
 #study-nav button { min-height: 38px; padding: 7px 10px; border: 0; color: #a93621; font-size: 14px; font-weight: 750; line-height: 1.1; }
 #study-nav button:disabled { opacity: .4; }
+#filtered-study-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 10px; padding: 4px 10px; background: #f6ebe6; color: #8d331f; font-size: .875rem; }
+#filtered-study-bar button { min-height: 36px; }
 #status, #update-status { color: #5b635b; margin: .4rem 0; }
 #status:empty, #update-status:empty { display: none; }
 main > :is(#status, #update-status) { max-width: 960px; margin-inline: auto; padding-inline: 1rem; }
@@ -324,6 +326,12 @@ select, input[inputmode] {
   font: inherit;
 }
 #card-query { min-height: 44px; }
+.browser-study-action { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
+.browser-study-action button { background: #a93621; color: #fff; border-color: transparent; font-weight: 700; }
+.browser-study-action button:disabled { color: #655d55; background: #eeebe2; }
+.browser-study-action small, #browser-study-status { color: #5b635b; font-size: 12px; }
+#browser-study-status { width: 100%; margin: 0; }
+#browser-study-status:empty { display: none; }
 .card-search-help { grid-column: 1 / -1; color: #5b635b; font-size: 12px; }
 #card-matches { color: #5b635b; margin: 0; font-size: 12px; white-space: nowrap; }
 .card-browser-grid {

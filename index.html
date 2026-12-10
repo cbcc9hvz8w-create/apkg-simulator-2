@@ -50,6 +50,10 @@
           <button id="cards-button" type="button" aria-label="カードを探す">ブラウザ</button>
         </div>
       </nav>
+      <div id="filtered-study-bar" hidden>
+        <span>検索結果を演習中</span>
+        <button id="clear-filtered-study" type="button">通常演習に戻る</button>
+      </div>
       <div id="card-stage">
         <iframe id="card" title="カード" sandbox="allow-same-origin" hidden></iframe>
         <p id="card-loading" role="status">画像を準備しています。</p>
@@ -306,6 +310,11 @@
           <option value="interval">間隔</option>
         </select>
         <p id="card-matches" role="status"></p>
+        <div class="browser-study-action">
+          <button id="study-search-results" type="button" disabled>検索結果を演習</button>
+          <small>選んだカードの採点と復習予定は元のデッキに保存されます。</small>
+          <p id="browser-study-status" role="status"></p>
+        </div>
         <small class="card-search-help">deck: デッキ名、tag: タグ、is:new 新規、is:due 期限、is:learning 習得中、flag:1〜7、先頭に - で除外</small>
       </form>
       <div class="card-browser-grid">
