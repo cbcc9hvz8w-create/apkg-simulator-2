@@ -362,12 +362,16 @@
           <section class="options-card" aria-labelledby="fsrs-heading">
             <h3 id="fsrs-heading">FSRS</h3>
             <label class="options-field toggle-field">
-              <span>FSRSで間隔を計算<small>取り込んだAnkiのパラメータを使います。採点間隔にはAnkiと同じばらつきを加えます。復習日の負荷分散は未対応です。</small></span>
+              <span>FSRSで間隔を計算<small>取り込んだAnkiのパラメータを使います。採点間隔にはAnkiと同じばらつきを加えます。</small></span>
               <input type="checkbox" id="options-fsrs">
             </label>
             <label class="options-field">
               <span>目標保持率（％）</span>
               <input type="number" id="options-fsrs-retention" min="1" max="99" step="any" placeholder="Ankiの元設定">
+            </label>
+            <label class="options-field toggle-field">
+              <span>復習日の負荷分散<small>同じプリセットの復習予定と、APKGから取り込んだ曜日設定を使います。</small></span>
+              <input type="checkbox" id="options-fsrs-load-balance">
             </label>
           </section>
           <section class="options-card" aria-labelledby="extra-interval-heading">

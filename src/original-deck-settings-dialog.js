@@ -80,7 +80,10 @@ export function setupOriginalDeckSettings(dialog) {
     const days = value => Number.isFinite(value) ? `${value}日` : '―';
     const seconds = value => Number.isFinite(value) ? `${Number(value.toFixed(3))}秒` : '―';
     const percent = value => `${Number((value * 100).toFixed(2))}％`;
-    const { fsrs } = preset;
+    const { fsrs, easyDays } = preset;
+    const weekdayNames = ['月', '火', '水', '木', '金', '土', '日'];
+    const lightDays = easyDays?.flatMap((level, index) =>
+      level === 1 ? [] : [`${weekdayNames[index]}曜 ${level === 0 ? '最小限' : '少なめ'}`]);
     const toggle = value => typeof value === 'boolean' ? (value ? 'オン' : 'オフ') : '―';
     rows.replaceChildren(...[
       ['習得ステップ', minutes(preset.learn)], ['再習得ステップ', minutes(preset.relearn)],
@@ -93,6 +96,7 @@ export function setupOriginalDeckSettings(dialog) {
         ['最長復習間隔', days(fsrs.maximumInterval)],
         ...(fsrs.version ? [['FSRSのパラメータ', `FSRS-${fsrs.version}（${fsrs.weights.length}個）`]] : []),
       ] : []),
+      ...(lightDays?.length ? [['曜日ごとの復習量', lightDays.join('、')]] : []),
       ...(timer ? [
         ['回答時間を表示', toggle(timer.showTimer)],
         ['解答表示時にタイマーを停止', toggle(timer.stopTimerOnAnswer)],

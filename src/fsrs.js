@@ -1,4 +1,5 @@
 import { FSRSAlgorithm, Rating } from 'ts-fsrs';
+import { balanceReviewDays } from './fsrs-load-balance.js';
 import { ankiIntervalRandom, spreadLearningSeconds, spreadReviewDays } from './anki-interval-spread.js';
 
 const ratings = { again: Rating.Again, hard: Rating.Hard, good: Rating.Good, easy: Rating.Easy };
@@ -98,7 +99,7 @@ function configuredSteps(settings, preset, relearning) {
   return (source ?? (relearning ? [10] : [1, 10])).map(minutes => Math.floor(minutes * 60));
 }
 
-export function planFsrsGrade({ settings, originalPreset, card, attempt, grade, phase, elapsed, rollover, previousDays }) {
+export function planFsrsGrade({ settings, originalPreset, card, attempt, grade, phase, elapsed, rollover, previousDays, loadBalance }) {
   const modelConfig = { ...originalPreset?.fsrs };
   if (typeof settings.fsrsRetention === 'number') modelConfig.deckRetention = settings.fsrsRetention;
   const model = modelFor(modelConfig);
@@ -116,7 +117,11 @@ export function planFsrsGrade({ settings, originalPreset, card, attempt, grade, 
     fsrsMemory, fsrsReps: Math.min(fsrsReps + 1, 0xffffffff),
     fsrsRecall: storedRecall(desiredRetention(modelConfig), model.parameters.w[20]),
   };
-  const within = (days, minimum = 1) => spreadReviewDays(days, Math.min(minimum, maximum), maximum, random.fraction);
+  const within = (days, minimum = 1) => {
+    const min = Math.min(minimum, maximum);
+    return balanceReviewDays(days, min, maximum, random.fraction, loadBalance)
+      ?? spreadReviewDays(days, min, maximum, random.fraction);
+  };
 
   function reviewInterval() {
     if (phase !== 'review') {

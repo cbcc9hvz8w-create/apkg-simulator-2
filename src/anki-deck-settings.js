@@ -72,6 +72,11 @@ function fsrsSettings({ desiredRetention, historicalRetention, weights4, weights
   };
 }
 
+function easyDaysOf(values) {
+  return Array.isArray(values) && values.length === 7 && values.every(value => Number.isFinite(value) && value >= 0 && value <= 1)
+    ? values.map(value => value === 0 || value === 1 ? value : 0.5) : undefined;
+}
+
 function settingsForDecks(decks, presets) {
   const result = new Map();
   for (const [deckId, { preset, newLimit, reviewLimit, desiredRetention }] of decks) {
@@ -82,10 +87,10 @@ function settingsForDecks(decks, presets) {
       ...(settings.fsrs ?? { desiredRetention: 0.9, historicalRetention: 0.9, maximumInterval: settings.maximumInterval ?? 36500 }),
       deckRetention: override,
     };
-    const { maximumInterval, ...deckSettings } = settings;
+    const { maximumInterval, easyDays, ...deckSettings } = settings;
     result.set(deckId, {
-      ...deckSettings, newLimit: newLimit ?? settings.newLimit, reviewLimit: reviewLimit ?? settings.reviewLimit,
-      ...(fsrs && { fsrs }),
+      ...deckSettings, ankiPresetId: preset, newLimit: newLimit ?? settings.newLimit, reviewLimit: reviewLimit ?? settings.reviewLimit,
+      ...(fsrs && { fsrs }), ...(easyDays && { easyDays }),
     });
   }
   return result;
@@ -108,6 +113,7 @@ export function modernDeckSettings(decks, presets) {
     });
     return {
       maximumInterval, ...(fsrs && { fsrs }),
+      easyDays: easyDaysOf(packedFloats(fields, 4)),
       name: row.name, learn: steps(fields, 1), relearn: steps(fields, 2),
       newLimit: numeric(fields, 9) ?? 0, reviewLimit: numeric(fields, 10) ?? 0,
       good: numeric(fields, 18), easy: numeric(fields, 19),
@@ -142,6 +148,7 @@ export function legacyDeckSettings(decks, presets) {
     });
     return {
       maximumInterval, ...(fsrs && { fsrs }),
+      easyDays: easyDaysOf(row.easyDaysPercentages),
       name: row.name, learn: validSteps(row.new?.delays), relearn: validSteps(row.lapse?.delays),
       newLimit: row.new?.perDay, reviewLimit: row.rev?.perDay, good: row.new?.ints?.[0], easy: row.new?.ints?.[1],
       initialEase: initialEaseFactor(row.new?.initialFactor),

@@ -22,6 +22,7 @@ export function setupStudyOptionsForm(form, { selectPreset, saveDailyLimit }) {
   const newCardsIgnoreReviewLimit = form.querySelector('#new-ignore-review-limit');
   const siblingControls = Object.fromEntries(siblingQueues.map(queue => [queue, form.querySelector(`#bury-${queue}`)]));
   const fsrs = form.querySelector('#options-fsrs');
+  const fsrsLoadBalance = form.querySelector('#options-fsrs-load-balance');
   const fsrsRetention = form.querySelector('#options-fsrs-retention');
   const timerControls = {
     showTimer: form.querySelector('#show-answer-timer'),
@@ -127,7 +128,10 @@ export function setupStudyOptionsForm(form, { selectPreset, saveDailyLimit }) {
       reviewOrder.querySelector(`option[value="${value}"]`).textContent = labels[index];
     });
   }
-  fsrs.addEventListener('change', updateReviewOrderLabels);
+  fsrs.addEventListener('change', () => {
+    updateReviewOrderLabels();
+    fsrsLoadBalance.disabled = !fsrs.checked;
+  });
 
   function fill(settings) {
     fillGrades(settings, intervalControls.keys());
@@ -144,6 +148,8 @@ export function setupStudyOptionsForm(form, { selectPreset, saveDailyLimit }) {
     newSort.value = settings.newSort ?? 'gather-order';
     name.value = settings.optionLabel ?? '';
     fsrs.checked = Boolean(settings.fsrsEnabled);
+    fsrsLoadBalance.checked = Boolean(settings.fsrsLoadBalance);
+    fsrsLoadBalance.disabled = !fsrs.checked;
     updateReviewOrderLabels();
     fsrsRetention.value = typeof settings.fsrsRetention === 'number'
       ? Number((settings.fsrsRetention * 100).toFixed(5)) : '';
@@ -263,6 +269,8 @@ export function setupStudyOptionsForm(form, { selectPreset, saveDailyLimit }) {
       return {
         fsrsEnabled: action === 'exam' ? (previous.fsrsEnabled === undefined ? undefined : false) : basicOnly ? previous.fsrsEnabled : fsrs.checked || (previous.fsrsEnabled === undefined ? undefined : false),
         fsrsRetention: basicOnly ? previous.fsrsRetention : fsrsRetention.value === '' ? undefined : fsrsRetention.valueAsNumber / 100,
+        fsrsLoadBalance: basicOnly ? previous.fsrsLoadBalance
+          : fsrsLoadBalance.checked || (previous.fsrsLoadBalance === undefined ? undefined : false),
         intervals, ...daily, ...timing, learningSteps, relearnInterval, relearningSteps, burySiblings,
         applyParentLimits: basicOnly ? previous.applyParentLimits : applyParentLimits.checked || undefined,
         newCardsIgnoreReviewLimit: basicOnly ? previous.newCardsIgnoreReviewLimit

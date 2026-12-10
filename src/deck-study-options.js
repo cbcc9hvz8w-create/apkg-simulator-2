@@ -204,6 +204,7 @@ function presetValues(settings, name) {
     optionLabel: name,
     ...(settings.fsrsEnabled !== undefined && { fsrsEnabled: settings.fsrsEnabled }),
     ...(settings.fsrsRetention !== undefined && { fsrsRetention: settings.fsrsRetention }),
+    ...(settings.fsrsLoadBalance !== undefined && { fsrsLoadBalance: settings.fsrsLoadBalance }),
     ...Object.fromEntries(answerTimerKeys.filter(key => settings[key] !== undefined).map(key => [key, settings[key]])),
     intervals: Object.fromEntries(Object.keys(grades).map(grade => [grade, gradeInterval(settings, grade)])),
     learningSteps: settings.learningSteps ?? null,
@@ -254,6 +255,7 @@ export function saveDeckStudyOptions(settings, scope, next, inherited, keepDaily
   if (scope === undefined) return { ...settings, ...next, ...(keepDailyLimits && { dailyLimits: settings.dailyLimits }) };
   const own = {};
   if (Boolean(next.fsrsEnabled) !== Boolean(inherited.fsrsEnabled)) own.fsrsEnabled = Boolean(next.fsrsEnabled);
+  if (Boolean(next.fsrsLoadBalance) !== Boolean(inherited.fsrsLoadBalance)) own.fsrsLoadBalance = Boolean(next.fsrsLoadBalance);
   if ((next.fsrsRetention ?? null) !== (inherited.fsrsRetention ?? null)) own.fsrsRetention = next.fsrsRetention ?? null;
   for (const key of answerTimerKeys) {
     if ((next[key] ?? answerTimerDefaults[key]) !== (inherited[key] ?? answerTimerDefaults[key])) own[key] = next[key];

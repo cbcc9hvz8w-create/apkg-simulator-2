@@ -6,7 +6,7 @@ import { ArchiveReader } from './archive-reader.js';
 import { cardMediaFaces, followCardLinks, openCardLink, showCard } from './render.js';
 import { listPackages, loadReplacementMedia, loadReviewHistory, loadSession, removePackage, saveArchive, saveMediaEdits, savePackage, saveProgress, saveSyncSnapshot, selectPackage } from './storage.js';
 import {
-  burySiblings, cardKind, cardSchedule, formatInterval, gradePlan, grades, orderedCards,
+  burySiblings, cardKind, cardSchedule, fsrsReviewWorkload, formatInterval, gradePlan, grades, orderedCards,
   applyCardSuspensions, applyStudyReset, hiddenForToday, hideForToday, recordDailyAnswer, recordGrade,
   remainingNewCount, resetStudy, restoreHidden, setCardSuspensions, studyDayStart, studyQueue, undoGrade,
 } from './practice.js';
@@ -278,9 +278,11 @@ function update(preferredId) {
     return;
   }
   releaseMedia = showCard(frame, current, media, answer);
+  const loadBalance = answer && currentOptions?.fsrsEnabled && currentOptions.fsrsLoadBalance
+    ? reviewWorkload(current, now) : undefined;
   for (const interval of grading.querySelectorAll('small')) {
     const grade = interval.parentElement.dataset.grade;
-    interval.textContent = formatInterval(gradePlan(currentOptions, current, state.progress[current.id], grade, now, state.collection.originalDeckSettings?.get(current.deckId)).interval);
+    interval.textContent = formatInterval(gradePlan(currentOptions, current, state.progress[current.id], grade, now, state.collection.originalDeckSettings?.get(current.deckId), loadBalance).interval);
   }
 }
 
@@ -290,6 +292,13 @@ function allSourceCards() {
 
 function studySourceCards() {
   return applyCardSuspensions(applyStudyReset(allSourceCards(), state.settings.resetIds), state.settings.suspensions);
+}
+
+function reviewWorkload(card, now) {
+  return fsrsReviewWorkload({
+    collection: state.collection, cards: studySourceCards(), current: card, now,
+    progress: state.progress, settingsForDeck: studyOptions.forDeck,
+  });
 }
 
 function readScope() {
@@ -489,7 +498,9 @@ async function gradeCard(grade) {
     const options = studyOptions.forDeck(current.deckId);
     const now = Date.now();
     const learning = Boolean(cardKind(current, state.progress));
-    const plan = gradePlan(options, current, previous, grade, now, state.collection.originalDeckSettings?.get(current.deckId));
+    const loadBalance = options.fsrsEnabled && options.fsrsLoadBalance ? reviewWorkload(current, now) : undefined;
+    const plan = gradePlan(options, current, previous, grade, now,
+      state.collection.originalDeckSettings?.get(current.deckId), loadBalance);
     const initialEase = state.collection.originalDeckSettings?.get(current.deckId)?.initialEase;
     const marked = recordGrade({ progress: state.progress, id: current.id, grade, now, learning, card: current, initialEase, ...plan });
     const interdayMix = studyOptions.forDeck(state.settings.scope).interdayMix ?? 'deck';

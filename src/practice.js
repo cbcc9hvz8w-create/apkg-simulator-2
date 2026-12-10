@@ -1,3 +1,4 @@
+import { loadBalanceDays } from './fsrs-load-balance.js';
 import { fsrsRelativeRecall, planFsrsGrade } from './fsrs.js';
 import { maxLearningSteps } from '../sync/study-options.mjs';
 
@@ -78,7 +79,7 @@ export function studyDayStart(now) {
   return date.getTime();
 }
 
-export function gradePlan(settings, card, attempt, grade, now, originalPreset) {
+export function gradePlan(settings, card, attempt, grade, now, originalPreset, loadBalance) {
   if (settings.fsrsEnabled) {
     const phase = !attempt && card.original.type === 0 ? 'new'
       : isRetry(card, attempt) ? usesRelearnInterval(card, attempt) ? 'relearning' : 'learning' : 'review';
@@ -87,7 +88,7 @@ export function gradePlan(settings, card, attempt, grade, now, originalPreset) {
     const elapsed = lastReview ? Math.max(0, Math.round((day - studyDayStart(lastReview)) / DAY)) : 0;
     return planFsrsGrade({ settings, originalPreset, card, attempt, grade, phase, elapsed,
       rollover: (advanceCalendarDay(day, 1) - now) / 1000,
-      previousDays: Math.round(scheduledReviewInterval(card, attempt) / DAY),
+      previousDays: Math.round(scheduledReviewInterval(card, attempt) / DAY), loadBalance,
     });
   }
   const relearning = usesRelearnInterval(card, attempt);
@@ -112,6 +113,43 @@ export function gradePlan(settings, card, attempt, grade, now, originalPreset) {
     ? { amount: 1 + Math.floor((delay - rollover) / DAY), unit: 'day' }
     : { amount: delay / MINUTE, unit: 'minute' };
   return { interval, learningStep, relearning };
+}
+
+export function fsrsReviewWorkload({ collection, cards, current, now, progress, settingsForDeck }) {
+  const options = settingsForDeck(current.deckId);
+  if (!options.fsrsEnabled || !options.fsrsLoadBalance) return undefined;
+  const day = studyDayStart(now);
+  const created = studyDayStart(collection.createdAt * 1000);
+  const todayIndex = Math.round((day - created) / DAY);
+  const group = deckId => {
+    const presetId = settingsForDeck(deckId).studyPresetId;
+    const ankiId = collection.originalDeckSettings?.get(deckId)?.ankiPresetId;
+    return presetId ? `simulator:${presetId}` : ankiId !== undefined ? `anki:${ankiId}` : `deck:${deckId}`;
+  };
+  const target = group(current.deckId);
+  const groups = new Map();
+  const scheduled = new Map();
+  for (const card of cards) {
+    const attempt = progress[card.id];
+    if (attempt && earlyRetry(attempt)) continue;
+    const offset = attempt ? Math.round((studyDayStart(attempt.due) - day) / DAY) : card.original.due - todayIndex;
+    if (!Number.isInteger(offset) || offset < 0 || offset >= loadBalanceDays) continue;
+    if (!groups.has(card.deckId)) groups.set(card.deckId, group(card.deckId));
+    if (groups.get(card.deckId) !== target) continue;
+    if (!scheduled.has(offset)) scheduled.set(offset, { count: 0, notes: new Set() });
+    const entry = scheduled.get(offset);
+    entry.count++;
+    entry.notes.add(card.noteId);
+  }
+  if (!scheduled.size) return undefined;
+  const preset = collection.originalDeckSettings?.get(current.deckId);
+  return {
+    scheduled,
+    weekdays: Array.from({ length: loadBalanceDays }, (_, offset) =>
+      (new Date(advanceCalendarDay(day, offset)).getDay() + 6) % 7),
+    sibling: options.burySiblings?.review ? current.noteId : undefined,
+    easyDays: preset?.easyDays,
+  };
 }
 
 export function hiddenForToday(record, now) {

@@ -22,7 +22,7 @@ export function ankiIntervalRandom(cardId, repetitions) {
   return { fraction: (first >>> 9) / 2 ** 23, first, second };
 }
 
-export function spreadReviewDays(days, minimum, maximum, fraction) {
+export function reviewDayBounds(days, minimum, maximum) {
   const clamp = value => Math.max(minimum, Math.min(value, maximum));
   const interval = round32(clamp(days));
   let delta = 0;
@@ -35,6 +35,11 @@ export function spreadReviewDays(days, minimum, maximum, fraction) {
   const lower = clamp(Math.round(round32(interval - delta)));
   let upper = clamp(Math.round(round32(interval + delta)));
   if (upper === lower && upper > 2 && upper < maximum) upper++;
+  return [lower, upper];
+}
+
+export function spreadReviewDays(days, minimum, maximum, fraction) {
+  const [lower, upper] = reviewDayBounds(days, minimum, maximum);
   return Math.min(upper, Math.floor(round32(lower + round32(fraction * (upper - lower + 1)))));
 }
 

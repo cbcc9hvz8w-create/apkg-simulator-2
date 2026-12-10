@@ -281,7 +281,8 @@ test('older clients cannot download or overwrite FSRS settings and saved memory'
       ...base, deckOptions: { fsrsEnabled: true, fsrsRetention: 0.92 },
       progress: { 42: { grade: 'good', answered: 1, due: 86400000, fsrsMemory: { stability: 3.5, difficulty: 5 } } },
     };
-    const request = (version, input) => syncProgress(new Request(path + (version ? '&fsrs=' + version : ''), {
+    const request = (version, input, loadBalance = false) => syncProgress(new Request(
+      path + (version ? '&fsrs=' + version : '') + (loadBalance ? '&loadBalance=1' : ''), {
       method: input ? 'PUT' : 'GET', headers, body: input ? JSON.stringify(input) : undefined,
     }), database);
     assert.equal((await request(0, { revision: 0, snapshot })).status, 426);
@@ -296,6 +297,11 @@ test('older clients cannot download or overwrite FSRS settings and saved memory'
     assert.equal((await request(1)).status, 426);
     assert.equal((await request(1, { revision: 2, snapshot })).status, 426);
     assert.deepEqual(await (await request(2)).json(), { revision: 2, snapshot: withReps });
+    const balanced = { ...withReps, deckOptions: { ...withReps.deckOptions, fsrsLoadBalance: true } };
+    assert.equal((await request(2, { revision: 2, snapshot: balanced })).status, 426);
+    assert.equal((await request(2, { revision: 2, snapshot: balanced }, true)).status, 200);
+    assert.equal((await request(2)).status, 426);
+    assert.deepEqual(await (await request(2, undefined, true)).json(), { revision: 3, snapshot: balanced });
     const invalid = structuredClone(withReps);
     invalid.progress[42].fsrsReps = -1;
     assert.equal((await request(2, { revision: 2, snapshot: invalid })).status, 422);

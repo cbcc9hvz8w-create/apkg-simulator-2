@@ -1,0 +1,14 @@
+{
+  "now": 1796929942,
+  "today": 90,
+  "balanced": {
+    "hard": 21,
+    "good": 30,
+    "easy": 45
+  },
+  "unbalanced": {
+    "hard": 20,
+    "good": 27,
+    "easy": 43
+  }
+}

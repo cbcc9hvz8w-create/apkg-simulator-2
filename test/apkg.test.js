@@ -7,7 +7,7 @@ import { readApkg, unpackEntry } from '../src/apkg.js';
 import { packageMedia } from '../src/zip-media.js';
 import { packageId } from '../src/package-id.js';
 import { compatibleDeckSettings } from '../src/anki-deck-settings.js';
-import { gradePlan, orderedCards, recordDailyAnswer, recordGrade, cardSchedule, studyDayStart, studyQueue } from '../src/practice.js';
+import { fsrsReviewWorkload, gradePlan, orderedCards, recordDailyAnswer, recordGrade, cardSchedule, studyDayStart, studyQueue } from '../src/practice.js';
 
 const sql = await initSqlite();
 const fixture = name => readFileSync(new URL(`fixtures/${name}.apkg`, import.meta.url));
@@ -18,8 +18,10 @@ test('reads Anki 25.09 preset values consistently from modern and legacy exports
   for (const style of ['modern', 'legacy']) {
     const deck = await read(`options-${style}`);
     const presets = [...deck.originalDeckSettings.values()];
-    const single = presets.find(preset => preset.name === '一段階');
-    const multiple = presets.find(preset => preset.name === '複数ステップ');
+    const { ankiPresetId: singleId, easyDays: singleDays, ...single } = presets.find(preset => preset.name === '一段階');
+    const { ankiPresetId: multipleId, easyDays: multipleDays, ...multiple } = presets.find(preset => preset.name === '複数ステップ');
+    assert.notEqual(singleId, multipleId);
+    for (const weekdays of [singleDays, multipleDays]) if (weekdays) assert.deepEqual(weekdays, Array(7).fill(1));
     const burySiblings = { new: false, review: false, interday: false };
     assert.deepEqual(single, { name: '一段階', learn: [60], relearn: [60], newLimit: 17, reviewLimit: 8000, good: 6, easy: 8, initialEase: 2500, answerTimer: { showTimer: false, stopTimerOnAnswer: false, maximumAnswerSeconds: 60, secondsToShowQuestion: 2, questionAction: 1 }, newGather: 'deck', newSort: 'template', reviewMix: 'mix', interdayMix: 'mix', reviewOrder: 'due', burySiblings });
     assert.deepEqual(multiple, { name: '複数ステップ', learn: [3, 30], relearn: [10], newLimit: 123, reviewLimit: 0, good: 4, easy: 9, initialEase: 2500, answerTimer: { showTimer: true, stopTimerOnAnswer: true, maximumAnswerSeconds: 2, secondsToShowQuestion: 2.5, questionAction: 0 }, newGather: 'deck', newSort: 'template', reviewMix: 'mix', interdayMix: 'mix', reviewOrder: 'due', burySiblings });
@@ -130,6 +132,39 @@ test('matches Anki 25.09 FSRS review orders for both package formats', async () 
         progress[card.id] = { grade: 'good', answered: now, due: now + 86400_000 };
       }
       assert.deepEqual(names, expected, `${style} ${reviewOrder}`);
+    }
+  }
+});
+
+test('matches Anki 25.09 FSRS load balancing within the imported preset', async () => {
+  const reference = JSON.parse(readFileSync(new URL('fixtures/anki-fsrs-balance.json', import.meta.url)));
+  const now = reference.now * 1000;
+  for (const style of ['modern', 'legacy']) {
+    const collection = await read(`fsrs-balance-${style}`);
+    const card = collection.cards.find(card => card.fields.Front === '分散を調べる問題');
+    const preset = collection.originalDeckSettings.get(card.deckId);
+    assert.deepEqual(preset.easyDays, [1, 0.5, 1, 0, 1, 0.5, 0]);
+    const shared = collection.cards.find(other => other.fields.Front.startsWith('共有の予定 '));
+    const separate = collection.cards.find(other => other.fields.Front.startsWith('独立した予定 '));
+    assert.equal(collection.originalDeckSettings.get(shared.deckId).ankiPresetId, preset.ankiPresetId);
+    assert.notEqual(collection.originalDeckSettings.get(separate.deckId).ankiPresetId, preset.ankiPresetId);
+    for (const [fsrsLoadBalance, expected] of [[true, reference.balanced], [false, reference.unbalanced]]) {
+      const settings = { fsrsEnabled: true, fsrsLoadBalance, burySiblings: { review: true } };
+      const workload = fsrsReviewWorkload({
+        collection, cards: collection.cards, current: card, now, progress: {}, settingsForDeck: () => settings,
+      });
+      if (workload) {
+        const sharedCount = collection.cards.filter(other =>
+          collection.originalDeckSettings.get(other.deckId).ankiPresetId === preset.ankiPresetId).length;
+        assert.equal([...workload.scheduled.values()].reduce((sum, day) => sum + day.count, 0), sharedCount);
+        assert.ok(workload.scheduled.get(20).notes.has(card.noteId));
+      } else {
+        assert.equal(fsrsLoadBalance, false);
+      }
+      for (const [rating, expectedDays] of Object.entries(expected)) {
+        const plan = gradePlan(settings, card, undefined, rating, now, preset, workload);
+        assert.deepEqual(plan.interval, { amount: expectedDays, unit: 'day' }, `${style} ${rating}`);
+      }
     }
   }
 });

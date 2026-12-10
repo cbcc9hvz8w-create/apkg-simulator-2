@@ -1,5 +1,5 @@
 import { usesFsrs, usesFsrsReps, usesStepFormat, validateSnapshot } from './snapshot.mjs';
-import { hasAnswerTimerOptions, hasDailyLimitOverrides, hasInterdayMix, hasNewCardOrdering, hasTemporaryLimits, reviewOrderVersion } from './study-options.mjs';
+import { hasAnswerTimerOptions, hasFsrsLoadBalance, hasDailyLimitOverrides, hasInterdayMix, hasNewCardOrdering, hasTemporaryLimits, reviewOrderVersion } from './study-options.mjs';
 import { authorizeSync, json, readJson, trustedWriteOrigin } from './http.mjs';
 
 const path = /^\/api\/sync\/v1\/progress\/([a-f0-9]{64})$/;
@@ -16,6 +16,7 @@ export async function syncProgress(request, database, permittedOrigin) {
 
   const withCards = url.searchParams.get('cards') === '1';
   const withTagEdits = withCards && url.searchParams.get('tagEdits') === '1';
+  const withFsrsLoadBalance = url.searchParams.get('loadBalance') === '1';
   const withFsrsReps = url.searchParams.get('fsrs') === '2';
   const withFsrs = withFsrsReps || url.searchParams.get('fsrs') === '1';
   const withLapseCount = url.searchParams.get('lapseCount') === '1';
@@ -35,7 +36,8 @@ export async function syncProgress(request, database, permittedOrigin) {
   const withParentLimits = withSharedReviewLimit || limitVersion === '2';
   const withTemporaryLimits = withParentLimits || limitVersion === '1';
   const withLearning = withRelearning || steps === '1';
-  const requiresUpdate = snapshot => (!withFsrsReps && usesFsrsReps(snapshot)) || (!withFsrs && usesFsrs(snapshot)) || (!withCards && snapshot.cardChanges) ||
+  const requiresUpdate = snapshot => (!withFsrsLoadBalance && hasFsrsLoadBalance(snapshot.deckOptions)) ||
+    (!withFsrsReps && usesFsrsReps(snapshot)) || (!withFsrs && usesFsrs(snapshot)) || (!withCards && snapshot.cardChanges) ||
     (!withTagEdits && snapshot.cardChanges?.tagEdits !== undefined) ||
     (!withLapseCount && (Object.values(snapshot.progress).some(attempt => attempt.lapses !== undefined) ||
       snapshot.reviews.some(entry => entry.lapses !== undefined))) ||
@@ -81,7 +83,7 @@ export async function syncProgress(request, database, permittedOrigin) {
   // Older clients must not overwrite features they cannot restore.
   if (requiresUpdate(snapshot)) return json({ code: 'client_update_required' }, 426);
   if (!withOptions) delete snapshot.deckOptions;
-  if (revision > 0 && (!withCards || !withTagEdits || !withLapseCount || !withFsrsReps || !withOptions || !withRelearning || !withDeckLimitOverrides ||
+  if (revision > 0 && (!withCards || !withTagEdits || !withLapseCount || !withFsrsLoadBalance || !withFsrsReps || !withOptions || !withRelearning || !withDeckLimitOverrides ||
       !withSuspensions || !withInterday || !withPresets || !withAnswerTimer || !withNewCardOrder || supportedReviewOrder < 4)) {
     const previous = await load();
     if (previous?.revision !== revision) return json({ code: 'stale_revision' }, 409);
