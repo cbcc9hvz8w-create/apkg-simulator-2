@@ -16,14 +16,14 @@ test('shared hosts keep accounts separate and reject a stale sync write', async 
     };
     const origin = 'https://example.test';
     const url = origin + '/api/sync/v1/progress/' + 'a'.repeat(64);
-    async function request(key, body, from = origin, withOptions = false) {
+    async function request(key, body, from = origin, withOptions = false, withCards = false) {
       const headers = { origin: from };
       if (key) {
         headers.Authorization = `Bearer ${key}`;
         headers['X-APKG-Sync-Account'] = await syncKeyId(key);
       }
       if (body) headers['content-type'] = 'application/json';
-      return syncProgress(new Request(url + (withOptions ? '?deckOptions=1' : ''), {
+      return syncProgress(new Request(url + '?' + new URLSearchParams({ deckOptions: withOptions ? '1' : '0', cards: withCards ? '1' : '0' }), {
         method: body ? 'PUT' : 'GET', headers, body: body ? JSON.stringify(body) : undefined,
       }), database);
     }
@@ -63,6 +63,27 @@ test('shared hosts keep accounts separate and reject a stale sync write', async 
     assert.equal((await request(firstKey, { revision: 4, snapshot: { ...first, deckOptions: {} } }, origin, true)).status, 200);
     assert.deepEqual(await (await request(firstKey, undefined, origin, true)).json(), {
       revision: 5, snapshot: { ...first, deckOptions: {} },
+    });
+
+    const card = { id: -1, deckId: 1, position: 4, fields: { Front: '追加した問題', Back: '解答' } };
+    const withChanges = {
+      ...first,
+      deckOptions: {},
+      progress: { ...first.progress, [-1]: first.progress[42] },
+      cardChanges: { edits: { 42: { Front: '編集した問題', Back: '解答' } }, added: [card] },
+    };
+    assert.equal((await request(firstKey, { revision: 5, snapshot: withChanges }, origin, true)).status, 426);
+    const duplicate = { ...withChanges, cardChanges: { ...withChanges.cardChanges, added: [card, card] } };
+    assert.equal((await request(firstKey, { revision: 5, snapshot: duplicate }, origin, true, true)).status, 422);
+    const missing = { ...withChanges, cardChanges: { ...withChanges.cardChanges, added: [] } };
+    assert.equal((await request(firstKey, { revision: 5, snapshot: missing }, origin, true, true)).status, 422);
+    assert.deepEqual(await (await request(firstKey, { revision: 5, snapshot: withChanges }, origin, true, true)).json(), {
+      revision: 6,
+    });
+    assert.equal((await request(firstKey, undefined, origin, true)).status, 426);
+    assert.equal((await request(firstKey, { revision: 6, snapshot: first }, origin, true)).status, 426);
+    assert.deepEqual(await (await request(firstKey, undefined, origin, true, true)).json(), {
+      revision: 6, snapshot: withChanges,
     });
   } finally {
     sqlite.close();

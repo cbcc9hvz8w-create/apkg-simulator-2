@@ -301,7 +301,8 @@ async function startSession() {
 
 async function persist(changes, historyChange) {
   const next = { ...state, ...changes };
-  const syncChanged = historyChange || ['flags', 'hiddenToday', 'resetIds', ...studyOptionKeys]
+  const syncChanged = historyChange || next.edits !== state.edits || next.addedCards !== state.addedCards ||
+    ['flags', 'hiddenToday', 'resetIds', ...studyOptionKeys]
     .some(key => next.settings[key] !== state.settings[key]);
   await saveProgress(next, historyChange);
   state = { ...next, revision: next.revision + 1 };

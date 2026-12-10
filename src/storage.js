@@ -1,3 +1,4 @@
+import { makeBasicCard, readCardChanges } from '../sync/card-changes.mjs';
 import { displayDeckNames } from './deck-names.js';
 import { readStudyOptions, replaceStudyOptions } from '../sync/study-options.mjs';
 import { hasProgress } from '../sync/snapshot.mjs';
@@ -263,7 +264,7 @@ function learningSnapshot(progress, history) {
   };
 }
 
-export async function readSyncSnapshot(id, { withOptions = false } = {}) {
+export async function readSyncSnapshot(id, { withOptions = false, withCards = false } = {}) {
   const db = await database();
   try {
     const lookup = db.transaction(['progress', 'reviewHistory', 'settings']);
@@ -272,13 +273,15 @@ export async function readSyncSnapshot(id, { withOptions = false } = {}) {
       result(lookup.objectStore('reviewHistory').index('packageId').getAll(id)),
       result(lookup.objectStore('settings').get(['syncCheckpoint', id])),
     ]);
-    if (progress?.addedCards?.length || Object.keys(progress?.edits ?? {}).length) {
-      throw new Error('このデッキには端末内の追加・編集があります。現在の同期ではそのデータを扱えません。');
+    const cardChanges = readCardChanges(progress);
+    if (!withCards && cardChanges) {
+      throw new Error('カードを追加・編集したデッキを移すには、同期IDを使ってください。');
     }
     const settings = progress?.settings ?? {};
     const snapshot = learningSnapshot(progress, history);
     const deckOptions = withOptions ? readStudyOptions(settings) : undefined;
     if (deckOptions) snapshot.deckOptions = deckOptions;
+    if (cardChanges) snapshot.cardChanges = cardChanges;
     return {
       revision: progress?.revision ?? 0,
       checkpoint: checkpoint ?? settings.syncCheckpoint,
@@ -358,6 +361,10 @@ export function saveSyncSnapshot(id, expectedRevision, checkpoint, snapshot) {
         next.answers = snapshot.progress;
         next.daily = snapshot.daily ?? undefined;
         next.undo = undefined;
+        if (checkpoint && snapshot.cardChanges) {
+          next.addedCards = snapshot.cardChanges.added.map(makeBasicCard);
+          next.edits = snapshot.cardChanges.edits;
+        }
         settings.flags = snapshot.flags;
         settings.resetIds = snapshot.resetIds;
         settings.hiddenToday = snapshot.hiddenToday ?? undefined;

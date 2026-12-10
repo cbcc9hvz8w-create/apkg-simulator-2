@@ -29,10 +29,19 @@ test('merges different cards, preserves the remote IDs, and keeps both daily ans
   assert.deepEqual(combined.daily.new.toSorted(), [1, 2, 3]);
 });
 
-test('rejects same-card changes, earlier history deletion, or differing options', () => {
+test('rejects same-card changes, earlier history deletion, or differing options or card edits', () => {
   const local = withAnswer(2, 2, localAnswer);
   const remote = withAnswer(3, 2, remoteAnswer);
   assert.equal(mergeIndependentReviews(base, local, withAnswer(2, 2, remoteAnswer)), undefined);
   assert.equal(mergeIndependentReviews(base, { ...local, reviews: local.reviews.slice(1) }, remote), undefined);
   assert.equal(mergeIndependentReviews(base, local, { ...remote, deckOptions: { reviewMix: 'mix' } }), undefined);
+});
+
+test('preserves card changes when concurrent grades are merged', () => {
+  const cardChanges = { edits: { 1: { Front: 'edited' } }, added: [] };
+  const local = withAnswer(2, 2, localAnswer);
+  const remote = withAnswer(3, 2, remoteAnswer);
+  assert.equal(mergeIndependentReviews(base, local, { ...remote, cardChanges }), undefined);
+  const combined = mergeIndependentReviews({ ...base, cardChanges }, { ...local, cardChanges }, { ...remote, cardChanges });
+  assert.deepEqual(combined.cardChanges, cardChanges);
 });

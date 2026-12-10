@@ -1,3 +1,4 @@
+import { makeBasicCard } from '../sync/card-changes.mjs';
 import { clozeNumbers } from './cloze.mjs';
 
 export function editedCards(cards, edits) {
@@ -47,16 +48,5 @@ export function basicCard(cards, deckId, values) {
   const id = cards.reduce((minimum, card) => Math.min(minimum, card.id, card.noteId ?? card.id), 0) - 1;
   const position = cards.reduce((last, card) =>
     card.original.type === 0 ? Math.max(last, card.original.due) : last, 0) + 1;
-  return {
-    id,
-    noteId: id,
-    deckId,
-    tags: [],
-    ordinal: 0,
-    fields: { Front: textAsHtml(values.Front), Back: textAsHtml(values.Back) },
-    template: { question: '{{Front}}', answer: '{{FrontSide}}<hr id="answer">{{Back}}' },
-    css: '',
-    cloze: false,
-    original: { type: 0, queue: 0, due: position, flag: 0 },
-  };
+  return makeBasicCard({ id, deckId, position, fields: { Front: textAsHtml(values.Front), Back: textAsHtml(values.Back) } });
 }

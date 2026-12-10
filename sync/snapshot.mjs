@@ -1,3 +1,4 @@
+import { validateCardChanges } from './card-changes.mjs';
 import { validateStudyOptions } from './study-options.mjs';
 
 const grades = new Set(['again', 'hard', 'good', 'easy']);
@@ -13,7 +14,10 @@ export function validateSnapshot(value, allowedCards, allowedDecks) {
   if (!record(value) || value.format !== 1 || !record(value.progress) ||
       !record(value.flags) || !ids(value.resetIds) || !Array.isArray(value.reviews) ||
       (value.deckOptions !== undefined && !validateStudyOptions(value.deckOptions, allowedDecks))) return false;
-  const known = id => cardId(id) && (!allowedCards || allowedCards.has(id));
+  const changes = value.cardChanges;
+  if (changes !== undefined && !validateCardChanges(changes, allowedCards, allowedDecks)) return false;
+  const added = new Set(changes?.added.map(card => card.id) ?? []);
+  const known = id => cardId(id) && (id < 0 ? added.has(id) : !allowedCards || allowedCards.has(id));
   const knownList = list => ids(list) && list.every(known);
   const validDaily = value.daily === null || (record(value.daily) && time(value.daily.day) &&
     knownList(value.daily.new) && knownList(value.daily.review));

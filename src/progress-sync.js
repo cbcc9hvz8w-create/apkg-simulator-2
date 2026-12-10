@@ -41,13 +41,13 @@ async function call(path, options) {
 export async function synchronizeProgress(id, collection, key, applyDownload, { downloadOnly = false } = {}) {
   if (!isSyncKey(key)) return 'key-required';
   const account = await syncKeyId(key);
-  const local = await readSyncSnapshot(id, { withOptions: true });
+  const local = await readSyncSnapshot(id, { withOptions: true, withCards: true });
   if (local.checkpoint && local.checkpoint.account !== account) return 'account-changed';
-  const allowedCards = new Set(collection.cards.map(card => card.id));
+  const allowedCards = new Map(collection.cards.map(card => [card.id, card]));
   const allowedDecks = new Set(collection.decks.keys());
   if (!validateSnapshot(local.snapshot, allowedCards, allowedDecks)) throw new Error('この端末の学習記録の形式を確認できませんでした。');
 
-  const route = '/progress/' + encodeURIComponent(id) + '?deckOptions=1';
+  const route = '/progress/' + encodeURIComponent(id) + '?deckOptions=1&cards=1';
   const accountHeader = { Authorization: `Bearer ${key}`, 'X-APKG-Sync-Account': account };
   const remote = await call(route, { headers: accountHeader });
   if (remote.keyRequired) return 'key-required';
@@ -58,7 +58,7 @@ export async function synchronizeProgress(id, collection, key, applyDownload, { 
   }
 
   // An explicit reset is still a change once the deck has been synchronized.
-  const localHash = hasProgress(local.snapshot) || local.snapshot.deckOptions || local.checkpoint ? await snapshotHash(local.snapshot) : null;
+  const localHash = hasProgress(local.snapshot) || local.snapshot.deckOptions || local.snapshot.cardChanges || local.checkpoint ? await snapshotHash(local.snapshot) : null;
   const remoteHash = await snapshotHash(remote.snapshot);
   const plan = planProgressSync({ hash: localHash }, { revision: remote.revision, hash: remoteHash }, local.checkpoint);
   let snapshot = local.snapshot;
