@@ -26,7 +26,7 @@ function statusLabel(item) {
   return item.isDue ? '期限' : '復習';
 }
 
-export function setupCardBrowser(dialog, { getCards, getSchedule, getDecks, renderPreview, onSave, onAdd, onStudy, getSavedSearches, saveSearches }) {
+export function setupCardBrowser(dialog, { getCards, getSchedule, getDecks, renderPreview, onSave, onAdd, onStudy, onReset, getSavedSearches, saveSearches }) {
   const title = dialog.querySelector('#browser-title');
   const search = dialog.querySelector('#card-search');
   const input = dialog.querySelector('#card-query');
@@ -37,6 +37,7 @@ export function setupCardBrowser(dialog, { getCards, getSchedule, getDecks, rend
   const study = dialog.querySelector('#study-search-results');
   const select = dialog.querySelector('#select-study-cards');
   const studySelected = dialog.querySelector('#study-selected-cards');
+  const resetSelected = dialog.querySelector('#reset-selected-cards');
   const studyStatus = dialog.querySelector('#browser-study-status');
   const editor = dialog.querySelector('#card-edit');
   const fields = dialog.querySelector('#card-fields');
@@ -119,6 +120,8 @@ export function setupCardBrowser(dialog, { getCards, getSchedule, getDecks, rend
     study.disabled = Boolean(blocked) || !resultIds.length;
     studySelected.hidden = !selecting;
     studySelected.disabled = Boolean(blocked) || !selectedIds.size;
+    resetSelected.hidden = !selecting;
+    resetSelected.disabled = studySelected.disabled;
     studySelected.textContent = `選んだカードを演習（${selectedIds.size.toLocaleString('ja-JP')}枚）`;
     select.textContent = selecting ? '選択を終了' : 'カードを選択';
     search.toggleAttribute('data-selecting', selecting);
@@ -309,6 +312,26 @@ export function setupCardBrowser(dialog, { getCards, getSchedule, getDecks, rend
   }
   study.addEventListener('click', () => beginStudy(resultIds, false));
   studySelected.addEventListener('click', () => beginStudy(resultIds.filter(id => selectedIds.has(id)), true));
+  resetSelected.addEventListener('click', async () => {
+    if (resetSelected.disabled || savedSearches.pending) return;
+    const ids = resultIds.filter(id => selectedIds.has(id));
+    if (!ids.length || !window.confirm(`選んだ${ids.length.toLocaleString('ja-JP')}枚を新規に戻しますか？ 過去の回答履歴は残ります。`)) return;
+    pending = true;
+    updateStudyActions();
+    studyStatus.textContent = '';
+    try {
+      await onReset(ids);
+      selectedIds.clear();
+      showResults();
+      studyStatus.textContent = `${ids.length.toLocaleString('ja-JP')}枚を新規に戻しました。`;
+    } catch (error) {
+      studyStatus.textContent = error instanceof Error ? error.message : '新規カードに戻せませんでした。';
+    } finally {
+      pending = false;
+      updateStudyActions();
+      if (!selectedIds.size) select.focus();
+    }
+  });
   sort.addEventListener('change', () => {
     tileLimit = BATCH_SIZE;
     showResults();

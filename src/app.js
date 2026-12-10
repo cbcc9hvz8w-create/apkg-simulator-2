@@ -757,6 +757,24 @@ const openCardBrowser = setupCardBrowser(cardBrowser, {
       drainImport();
     }
   },
+  async onReset(ids) {
+    if (busy) throw new Error('処理が完了してからもう一度お試しください。');
+    const selected = new Set(ids);
+    const target = scopeCards.filter(card => selected.has(card.id));
+    if (target.length !== selected.size) throw new Error('対象のカードが変わりました。選び直してください。');
+    busy = true;
+    try {
+      await persist(resetStudy(state, target));
+      const currentId = current?.id;
+      if (selected.has(currentId)) answer = false;
+      else if (currentId !== undefined) savedScroll = { cardId: currentId, top: frame.contentWindow?.scrollY ?? 0 };
+      cards = readScope();
+      update(currentId);
+    } finally {
+      busy = false;
+      drainImport();
+    }
+  },
   async onAdd(deckId, fields) {
     if (!state.collection.decks.has(deckId)) throw new Error('追加先のデッキを選んでください。');
     const card = basicCard(applyStudyReset(allSourceCards(), state.settings.resetIds), deckId, fields);
