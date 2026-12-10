@@ -22,6 +22,7 @@ import { setupGamepadSettings } from './gamepad-settings.js';
 import { formatRemaining, sprintBlocksStudy, sprintRemaining, startSprint, toggleSprint } from './sprint.js';
 import { setupAppUpdate } from './app-update.js';
 import { setupStudyCardInput } from './study-card-input.js';
+import { progressFile, readProgressFile } from './progress-file.js';
 import { setupProgressSync, synchronizeProgress } from './progress-sync.js';
 import { setupViewportReport } from './viewport-report.js';
 import { setupCardTextScale } from './card-text-scale.js';
@@ -681,8 +682,51 @@ studyAddButton.addEventListener('click', () => {
 studyEditButton.addEventListener('click', () => {
   if (!busy && current && !dialogOpen()) openCardBrowser('edit', current);
 });
+const progressFileTools = document.querySelector('#progress-file-tools');
+const progressFileStatus = document.querySelector('#progress-file-status');
+const progressFileInput = document.querySelector('#progress-file-load');
+const progressFileDownload = document.querySelector('#progress-file-download');
+
+function resetProgressFileDownload() {
+  const previousUrl = progressFileDownload.getAttribute('href');
+  if (previousUrl) URL.revokeObjectURL(previousUrl);
+  progressFileDownload.removeAttribute('href');
+  progressFileDownload.hidden = true;
+}
+
+document.querySelector('#progress-file-save').addEventListener('click', () => run(async () => {
+  if (!state || studying) return;
+  resetProgressFileDownload();
+  const blob = await progressFile(state);
+  if (!toolsDialog.open) return;
+  progressFileDownload.href = URL.createObjectURL(blob);
+  progressFileDownload.download = state.filename.replace(/\.apkg$/i, '') + ' - 学習記録.json';
+  progressFileDownload.hidden = false;
+  progressFileStatus.textContent = '学習記録を保存できます。';
+}, progressFileStatus));
+
+progressFileInput.addEventListener('change', () => {
+  const chosen = progressFileInput.files[0];
+  progressFileInput.value = '';
+  if (!chosen) return;
+  void run(async () => {
+    if (!state || studying) return;
+    const snapshot = await readProgressFile(chosen, state);
+    await saveSyncSnapshot(state.id, state.revision, null, snapshot);
+    state = await loadSession();
+    setScope();
+    renderLibrary();
+    progressFileStatus.textContent = '学習記録を読み込みました。';
+  }, progressFileStatus);
+});
+
+toolsDialog.addEventListener('close', resetProgressFileDownload);
+
 function openTools(title) {
   if (busy || dialogOpen()) return;
+  progressFileTools.hidden = !state || studying;
+  progressFileTools.open = false;
+  progressFileStatus.textContent = '';
   toolsDialog.querySelector('#study-tools-title').textContent = title;
   toolsDialog.showModal();
 }

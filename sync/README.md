@@ -20,9 +20,12 @@ python test/browser_package_sync.py chromium /tmp/apkg-sync-worker/server/index.
 APKG_SYNC_TEST_MIB=381 python test/browser_package_sync.py webkit /tmp/apkg-sync-worker/server/index.js
 ```
 
+## 別のURLへ学習記録を移す
+
+デッキ一覧でAPKGを選び、歯車の「学習記録をファイルで移す」からJSONを保存する。移す先のアプリで元と同じAPKGを読み込み、同じメニューでJSONを開く。元のAPKGは別に必要。JSONには採点、期限、履歴、フラグ、当日の枚数と非表示が入る。同期IDは含まれない。移す先に学習記録や編集のあるAPKGは保護し、上書きを止める。
+
 ## 次に実装する範囲
 
 1. 既存のSites候補にWorkerとD1を接続し、サインイン不要の公開URLで、別々の同期IDのアクセスが分離されることを確認する。
 2. 両端末に別々の記録がある場合に、学習履歴を残して再開できる操作を追加する。端末で追加・編集したカードにも対応する。
 3. iPad・スマホ実機で大きいAPKGを送受信し、復元後の画像と進捗を確認する。
-4. GitHub Pagesにある端末内データの移行を検証する。別URLへ移る場合、既存の学習データが保存されているURLから本人が引き継げる操作を用意する。

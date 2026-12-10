@@ -1,3 +1,5 @@
+import { hasProgress } from '../sync/snapshot.mjs';
+
 const DB_NAME = 'apkg-simulator-next-v1';
 export const ARCHIVE_CHUNK_SIZE = 4 * 1024 * 1024;
 
@@ -247,6 +249,15 @@ export function saveProgress({ id, filename, collection, revision, progress, set
   });
 }
 
+function learningSnapshot(progress, history) {
+  const settings = progress?.settings ?? {};
+  return {
+    format: 1, progress: progress?.answers ?? {}, daily: progress?.daily ?? null,
+    flags: settings.flags ?? {}, resetIds: settings.resetIds ?? [], hiddenToday: settings.hiddenToday ?? null,
+    reviews: history.map(({ packageId: _package, ...entry }) => entry),
+  };
+}
+
 export async function readSyncSnapshot(id) {
   const db = await database();
   try {
@@ -259,15 +270,10 @@ export async function readSyncSnapshot(id) {
     if (progress?.addedCards?.length || Object.keys(progress?.edits ?? {}).length) {
       throw new Error('このデッキには端末内の追加・編集があります。現在の同期ではそのデータを扱えません。');
     }
-    const settings = progress?.settings ?? {};
     return {
       revision: progress?.revision ?? 0,
-      checkpoint: checkpoint ?? settings.syncCheckpoint,
-      snapshot: {
-        format: 1, progress: progress?.answers ?? {}, daily: progress?.daily ?? null,
-        flags: settings.flags ?? {}, resetIds: settings.resetIds ?? [], hiddenToday: settings.hiddenToday ?? null,
-        reviews: history.map(({ packageId: _package, ...entry }) => entry),
-      },
+      checkpoint: checkpoint ?? progress?.settings?.syncCheckpoint,
+      snapshot: learningSnapshot(progress, history),
     };
   } finally {
     db.close();
@@ -303,48 +309,66 @@ export function saveSyncSnapshot(id, expectedRevision, checkpoint, snapshot) {
         return;
       }
 
-      const meta = transaction.objectStore('settings');
+      const metadata = transaction.objectStore('settings');
       const key = ['syncCheckpoint', id];
-      const known = meta.get(key);
+      const known = metadata.get(key);
+      const reviews = transaction.objectStore('reviewHistory');
+      const history = reviews.index('packageId');
       known.onsuccess = () => {
         const prior = known.result ?? current?.settings?.syncCheckpoint;
-        if (prior && (prior.account !== checkpoint.account || prior.revision > checkpoint.revision)) {
-          reject(new Error('同期中に同期状態が変わりました。もう一度同期してください。'));
-          transaction.abort();
+        if (checkpoint) {
+          if (prior && (prior.account !== checkpoint.account || prior.revision > checkpoint.revision)) {
+            reject(new Error('同期中に同期状態が変わりました。もう一度同期してください。'));
+            transaction.abort();
+            return;
+          }
+          metadata.put(checkpoint, key);
+          apply();
           return;
         }
-        meta.put(checkpoint, key);
+
+        const count = history.count(id);
+        count.onsuccess = () => {
+          if (prior || count.result || hasProgress(learningSnapshot(current, [])) ||
+              current?.addedCards?.length || Object.keys(current?.edits ?? {}).length) {
+            reject(new Error('このAPKGには学習記録や編集があります。上書きはできません。'));
+            transaction.abort();
+            return;
+          }
+          apply();
+        };
       };
 
-      const settings = { ...current?.settings };
-      delete settings.syncCheckpoint;
-      const next = { ...current, settings, revision: expectedRevision + 1 };
-      next.answers = snapshot.progress;
-      next.daily = snapshot.daily ?? undefined;
-      next.undo = undefined;
-      settings.flags = snapshot.flags;
-      settings.resetIds = snapshot.resetIds;
-      settings.hiddenToday = snapshot.hiddenToday ?? undefined;
-      settings.studyPosition = undefined;
-      for (const entry of snapshot.reviews) next.revision = Math.max(next.revision, entry.reviewId + 1);
-      progress.put(next, id);
-      const catalog = transaction.objectStore('catalog');
-      const metadata = catalog.get(id);
-      metadata.onsuccess = () => {
-        const name = typeof metadata.result === 'string' ? metadata.result : metadata.result?.name;
-        if (name) catalog.put(name, id);
-      };
-      const reviews = transaction.objectStore('reviewHistory');
-      const existing = reviews.index('packageId').openKeyCursor(IDBKeyRange.only(id));
-      existing.onsuccess = () => {
-        const cursor = existing.result;
-        if (cursor) {
-          reviews.delete(cursor.primaryKey);
-          cursor.continue();
-        } else {
-          for (const entry of snapshot.reviews) reviews.add({ ...entry, packageId: id });
-        }
-      };
+      function apply() {
+        const settings = { ...current?.settings };
+        delete settings.syncCheckpoint;
+        const next = { ...current, settings, revision: expectedRevision + 1 };
+        next.answers = snapshot.progress;
+        next.daily = snapshot.daily ?? undefined;
+        next.undo = undefined;
+        settings.flags = snapshot.flags;
+        settings.resetIds = snapshot.resetIds;
+        settings.hiddenToday = snapshot.hiddenToday ?? undefined;
+        settings.studyPosition = undefined;
+        for (const entry of snapshot.reviews) next.revision = Math.max(next.revision, entry.reviewId + 1);
+        progress.put(next, id);
+        const catalog = transaction.objectStore('catalog');
+        const metadata = catalog.get(id);
+        metadata.onsuccess = () => {
+          const name = typeof metadata.result === 'string' ? metadata.result : metadata.result?.name;
+          if (name) catalog.put(name, id);
+        };
+        const existing = history.openKeyCursor(IDBKeyRange.only(id));
+        existing.onsuccess = () => {
+          const cursor = existing.result;
+          if (cursor) {
+            reviews.delete(cursor.primaryKey);
+            cursor.continue();
+          } else {
+            for (const entry of snapshot.reviews) reviews.add({ ...entry, packageId: id });
+          }
+        };
+      }
     };
   });
 }
