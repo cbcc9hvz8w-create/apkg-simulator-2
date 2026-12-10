@@ -42,7 +42,7 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(QuietServer, directory=ROOT /
     expect(page.locator('#options-deck')).to_contain_text('::B')
     page.locator('#interval-again').fill('60')
     page.locator('#interval-good').fill('2')
-    page.get_by_role('textbox', name='新規カードの上限').fill('1')
+    page.get_by_role('textbox', name='新規カードの上限', exact=True).fill('1')
     page.get_by_role('button', name='設定を保存').click()
     expect(page.locator('#options')).to_be_hidden()
     page.reload()

@@ -188,7 +188,7 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(QuietServer, directory=ROOT /
     capped.locator('#file').set_input_files(ROOT / 'test/fixtures/modern.apkg')
     start_from_library(capped)
     click_study_tool(capped, '演習設定')
-    limit = capped.get_by_role('textbox', name='新規カードの上限')
+    limit = capped.get_by_role('textbox', name='新規カードの上限', exact=True)
     expect(limit).to_have_value('9999')
     limit.fill('1')
     capped.get_by_role('button', name='設定を保存').click()

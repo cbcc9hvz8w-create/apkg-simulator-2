@@ -55,7 +55,7 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(QuietServer, directory=ROOT /
         dialog.get_by_role('button', name='閉じる', exact=True).tap()
         menu.click()
 
-        limit = dialog.get_by_role('textbox', name='新規カードの上限')
+        limit = dialog.get_by_role('textbox', name='新規カードの上限', exact=True)
         hard = dialog.locator('#interval-hard')
         limit.fill('invalid')
         hard.fill('invalid')
