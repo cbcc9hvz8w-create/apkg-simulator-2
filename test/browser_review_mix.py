@@ -42,12 +42,11 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(QuietServer, directory=ROOT /
         page.get_by_role('button', name='対応する値を入力欄に反映').click()
         expect(display_order).to_have_value('review-first')
         display_order.select_option(mode)
-        # Finish each graded card in one answer so the check isolates display order.
-        page.locator('#interval-good').fill('1d')
         page.get_by_role('button', name='設定を保存', exact=True).click()
         expect(page.locator('#options')).to_be_hidden()
         reveal = page.get_by_role('button', name='答えを表示', exact=True)
-        good = page.locator('[data-grade="good"]')
+        # Graduate each card in one answer to isolate display order from learning steps.
+        easy = page.locator('[data-grade="easy"]')
         for index, title in enumerate(['期限の来た習得中', *expected]):
             expect(card).to_have_text(title)
             if index == 2:
@@ -57,7 +56,7 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(QuietServer, directory=ROOT /
                 expect(display_order).to_have_value(mode)
                 page.locator('#options').get_by_role('button', name='閉じる').click()
             reveal.click()
-            good.click()
+            easy.click()
         expect(page.locator('#status')).to_have_text('いま出題できるカードはありません。')
         print(f'{engine}: {mode} matched the five-card Anki 25.09 order, including after reload.')
         page.close()
