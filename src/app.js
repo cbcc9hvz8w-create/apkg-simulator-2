@@ -2,7 +2,7 @@ import { importApkg } from './import-apkg.js';
 import { packageMedia } from './zip-media.js';
 import { ArchiveReader } from './archive-reader.js';
 import { showCard } from './render.js';
-import { listPackages, loadReviewHistory, loadSession, saveArchive, savePackage, saveProgress, selectPackage } from './storage.js';
+import { listPackages, loadReviewHistory, loadSession, saveArchive, savePackage, saveProgress, saveSyncSnapshot, selectPackage } from './storage.js';
 import {
   cardKind, cardSchedule, dailyBuckets, defaultDailyLimit, formatInterval, gradeInterval, grades, orderedCards,
   applyStudyReset, hiddenForToday, hideForToday, recordDailyAnswer, recordGrade,
@@ -280,12 +280,15 @@ async function startSession() {
     else setPauseMarker(false);
   }
   if (!studying) renderLibrary();
+  scheduleProgressSync();
 }
 
 async function persist(changes, historyChange) {
   const next = { ...state, ...changes };
+  const syncChanged = historyChange || ['flags', 'hiddenToday', 'resetIds'].some(key => next.settings[key] !== state.settings[key]);
   await saveProgress(next, historyChange);
   state = { ...next, revision: next.revision + 1 };
+  if (syncChanged) scheduleProgressSync();
 }
 
 async function run(action, errors = status) {
@@ -573,6 +576,7 @@ function leaveStudy() {
     updateView(false);
     update();
     renderLibrary();
+    scheduleProgressSync();
   });
 }
 document.querySelector('#decks-button').addEventListener('click', () => {
@@ -930,22 +934,25 @@ listenForGamepad({
 });
 document.addEventListener('visibilitychange', () => { if (state && !current && !document.hidden) update(); });
 
-setupProgressSync(toolsDialog, async key => {
+const scheduleProgressSync = setupProgressSync(toolsDialog, async (key, background) => {
   if (busy || !state) return undefined;
-  busy = true;
-  try {
-    const outcome = await synchronizeProgress(state.id, state.collection.cards, key);
-    if (['uploaded', 'downloaded', 'unchanged'].includes(outcome)) state = await loadSession();
-    if (outcome === 'downloaded') {
+  const id = state.id;
+  return synchronizeProgress(id, state.collection.cards, key, async (revision, checkpoint, snapshot) => {
+    if (busy || state?.id !== id || (background && (studying || dialogOpen() || document.hidden))) return false;
+    busy = true;
+    try {
+      await saveSyncSnapshot(id, revision, checkpoint, snapshot);
+      state = await loadSession();
       setScope();
       if (!studying) renderLibrary();
+      return true;
+    } finally {
+      busy = false;
+      drainImport();
     }
-    return outcome;
-  } finally {
-    busy = false;
-    drainImport();
-  }
-});
+  });
+}, () => Boolean(state && !busy && !dialogOpen()));
+
 
 await run(async () => {
   state = await loadSession();

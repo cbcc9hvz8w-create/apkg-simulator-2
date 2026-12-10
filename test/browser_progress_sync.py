@@ -1,7 +1,10 @@
 """Synchronize two empty browser profiles using the same APKG and a shared app-specific sync ID."""
+import json
+import os
 from pathlib import Path
 from subprocess import PIPE, Popen
 import sys
+from urllib.request import Request, urlopen
 
 from playwright.sync_api import expect, sync_playwright
 from browser_helpers import start_from_library
@@ -49,6 +52,29 @@ def sync(page, message):
     page.locator('#study-tools-dialog').get_by_role('button', name='閉じる', exact=True).click()
 
 
+def enable_auto(page):
+    open_sync_panel(page)
+    expect(page.locator('#progress-sync-status')).to_have_text('同期する変更はありません。')
+    page.get_by_role('checkbox', name='この端末で自動同期').check()
+    page.locator('#study-tools-dialog').get_by_role('button', name='閉じる', exact=True).click()
+
+
+def writes_state(url, action=None):
+    path = url + 'test/sync-writes'
+    request = Request(path + ('?' + action if action else ''), method='POST' if action else 'GET')
+    with urlopen(request, timeout=2) as response:
+        return json.load(response)
+
+
+def await_writes(page, url, field, count):
+    for _ in range(50):
+        if writes_state(url)[field] >= count:
+            return
+        page.wait_for_timeout(100)
+    status = page.locator('#progress-sync-status').text_content()
+    raise AssertionError(f'Expected {count} {field} writes: {status}')
+
+
 def grade(page, name, expected_question):
     face = page.frame_locator('#card').locator('body')
     expect(face).to_contain_text(expected_question)
@@ -58,7 +84,7 @@ def grade(page, name, expected_question):
 
 
 command = ['node', str(ROOT / 'sync/local-preview.mjs'), *sys.argv[2:]]
-with Popen(command, stdout=PIPE, text=True) as server:
+with Popen(command, stdout=PIPE, text=True, env={**os.environ, 'APKG_SYNC_TEST_GATE': '1'}) as server:
     try:
         url = server.stdout.readline().strip()
         assert url.startswith('http://127.0.0.1:')
@@ -93,6 +119,37 @@ with Popen(command, stdout=PIPE, text=True) as server:
             second.locator('#study-tools').click()
             second.get_by_role('button', name='学習履歴', exact=True).click()
             expect(second.locator('#history-list li').first).to_contain_text('不正解')
+            left, right = [opened(browser, url) for _ in range(2)]
+            shared = configure_key(left)
+            configure_key(right, shared)
+            enable_auto(right)
+            # A foreground study card must not disappear when a remote copy is found.
+            start_from_library(right)
+            expect(right.frame_locator('#card').locator('body')).to_contain_text('検証問題 1')
+
+            left.bring_to_front()
+            enable_auto(left)
+            start_from_library(left)
+            writes_state(url, 'start')
+            grade(left, 'good', '検証問題 1')
+            await_writes(left, url, 'pending', 1)
+            # Hold the request at the server while the second answer is saved.
+            grade(left, 'good', '検証問題 2')
+            writes_state(url, 'release')
+            await_writes(left, url, 'completed', 1)
+            await_writes(left, url, 'pending', 1)
+            writes_state(url, 'release')
+            await_writes(left, url, 'completed', 2)
+            expect(left.frame_locator('#card').locator('body')).to_contain_text('検証問題 3')
+
+            right.bring_to_front()
+            right.reload()
+            expect(right.frame_locator('#card').locator('body')).to_contain_text('検証問題 1')
+            right.locator('#study-home').click()
+            expect(right.locator('#library button[data-scope=""]')).to_contain_text('新規 1')
+            start_from_library(right)
+            expect(right.frame_locator('#card').locator('body')).to_contain_text('検証問題 3')
+            print(f'{engine}: automatic synchronization preserved a second grade during a network write and updated the other device from its library.')
             print(f'{engine}: progress and review history synchronized; conflicts, unauthenticated visits and separate accounts were isolated.')
             browser.close()
     finally:

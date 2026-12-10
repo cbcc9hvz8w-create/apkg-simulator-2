@@ -18,10 +18,23 @@ const site = process.argv[2]
   ? (await import(pathToFileURL(process.argv[2]).href)).default
   : createSyncSite(await loadSiteAssets());
 
+const testGate = process.env.APKG_SYNC_TEST_GATE === '1';
+let gateWrites = false;
+const waitingWrites = [];
+let completedWrites = 0;
+
 const server = createServer(async (incoming, outgoing) => {
   try {
     const origin = `http://127.0.0.1:${server.address().port}`;
     const url = new URL(incoming.url, origin);
+    if (testGate && url.pathname === '/test/sync-writes') {
+      if (incoming.method === 'POST' && url.searchParams.has('start')) gateWrites = true;
+      if (incoming.method === 'POST' && url.searchParams.has('release')) waitingWrites.shift()?.();
+      outgoing.writeHead(200, { 'Content-Type': 'application/json' });
+      return outgoing.end(JSON.stringify({ pending: waitingWrites.length, completed: completedWrites }));
+    }
+    const gated = testGate && gateWrites && incoming.method === 'PUT' && url.pathname.startsWith('/api/sync/v1/progress/');
+    if (gated) await new Promise(resolve => waitingWrites.push(resolve));
     const headers = new Headers(incoming.headers);
     const put = incoming.method === 'PUT';
     const request = new Request(url, {
@@ -29,6 +42,7 @@ const server = createServer(async (incoming, outgoing) => {
       ...(put ? { body: Readable.toWeb(incoming), duplex: 'half' } : {}),
     });
     const response = await site.fetch(request, { DB: database });
+    if (gated && response.ok) completedWrites++;
     outgoing.writeHead(response.status, Object.fromEntries(response.headers));
     return outgoing.end(Buffer.from(await response.arrayBuffer()));
   } catch {

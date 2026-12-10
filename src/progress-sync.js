@@ -1,7 +1,7 @@
 import { createSyncKey, isSyncKey, syncKeyId } from '../sync/access-key.mjs';
 import { planProgressSync } from '../sync/plan.mjs';
 import { hasProgress, validateSnapshot } from '../sync/snapshot.mjs';
-import { readSyncSnapshot, saveSyncSnapshot } from './storage.js';
+import { readSyncSnapshot, saveSyncCheckpoint } from './storage.js';
 
 const api = '/api/sync/v1';
 
@@ -21,15 +21,24 @@ async function snapshotHash(snapshot) {
 }
 
 async function call(path, options) {
-  const response = await fetch(api + path, { ...options, credentials: 'same-origin', cache: 'no-store' });
-  if (response.status === 401) return { keyRequired: true };
-  if (response.status === 409) return { conflict: true };
-  if (response.status === 413) throw new Error('学習記録が同期できる容量を超えています。');
-  if (!response.ok) throw new Error('同期先と通信できませんでした。');
-  return response.json();
+  const request = new AbortController();
+  const timeout = setTimeout(() => request.abort(), 12_000);
+  try {
+    const response = await fetch(api + path, { ...options, credentials: 'same-origin', cache: 'no-store', signal: request.signal });
+    if (response.status === 401) return { keyRequired: true };
+    if (response.status === 409) return { conflict: true };
+    if (response.status === 413) throw new Error('学習記録が同期できる容量を超えています。');
+    if (!response.ok) throw new Error('同期先と通信できませんでした。');
+    return await response.json();
+  } catch (error) {
+    if (request.signal.aborted) throw new Error('同期先から時間内に応答がありませんでした。');
+    throw error;
+  } finally {
+    clearTimeout(timeout);
+  }
 }
 
-export async function synchronizeProgress(id, cards, key) {
+export async function synchronizeProgress(id, cards, key, applyDownload) {
   if (!isSyncKey(key)) return 'key-required';
   const account = await syncKeyId(key);
   const local = await readSyncSnapshot(id);
@@ -61,22 +70,22 @@ export async function synchronizeProgress(id, cards, key) {
     if (saved.keyRequired) return 'key-required';
     if (saved.conflict) return 'conflict';
     if (saved.revision !== remote.revision + 1) throw new Error('同期先の版を確認できませんでした。');
-    await saveSyncSnapshot(id, local.revision, { account, revision: saved.revision, hash: localHash });
+    await saveSyncCheckpoint(id, { account, revision: saved.revision, hash: localHash });
     return 'uploaded';
   }
 
   if (plan === 'download') {
-    await saveSyncSnapshot(id, local.revision, { account, revision: remote.revision, hash: remoteHash }, remote.snapshot);
-    return 'downloaded';
+    const applied = await applyDownload(local.revision, { account, revision: remote.revision, hash: remoteHash }, remote.snapshot);
+    return applied ? 'downloaded' : 'download-pending';
   }
 
   if (remote.revision && remote.revision !== local.checkpoint?.revision) {
-    await saveSyncSnapshot(id, local.revision, { account, revision: remote.revision, hash: remoteHash });
+    await saveSyncCheckpoint(id, { account, revision: remote.revision, hash: remoteHash });
   }
   return 'unchanged';
 }
 
-export function setupProgressSync(dialog, runSync) {
+export function setupProgressSync(dialog, runSync, canAutoSync) {
   const button = dialog.querySelector('#progress-sync');
   const panel = dialog.querySelector('#progress-sync-panel');
   const status = dialog.querySelector('#progress-sync-status');
@@ -85,20 +94,30 @@ export function setupProgressSync(dialog, runSync) {
   const copy = panel.querySelector('#progress-sync-copy-key');
   const save = panel.querySelector('#progress-sync-save-key');
   const storageKey = 'apkg-sync-id-v1';
+  const autoStorageKey = 'apkg-auto-sync-v1';
+  const automatic = panel.querySelector('#progress-sync-auto');
   const messages = {
     uploaded: 'この端末の学習記録を同期しました。',
     downloaded: '別の端末の学習記録を反映しました。',
     unchanged: '同期する変更はありません。',
     conflict: '両方の端末に別の変更があります。学習記録を上書きせず、同期を止めました。',
+    'download-pending': '別の端末に新しい学習記録があります。デッキ一覧に戻ると取り込みます。',
     'account-changed': 'このデッキを同期したときと異なる同期IDです。',
     'key-required': '同期IDを作るか、もう一方の端末で作った同期IDを保存してください。',
   };
-  if (!document.querySelector('meta[name="apkg-cloud-sync"][content="enabled"]')) return;
+  if (!document.querySelector('meta[name="apkg-cloud-sync"][content="enabled"]')) return () => {};
   button.hidden = false;
   let key;
-  try { key = localStorage.getItem(storageKey); }
+  let timer;
+  let pending = false;
+  let rerun = false;
+  try {
+    key = localStorage.getItem(storageKey);
+    automatic.checked = Boolean(key && localStorage.getItem(autoStorageKey) === 'on');
+  }
   catch { /* The browser may deny persistent storage. */ }
   field.value = key ?? '';
+  automatic.disabled = !isSyncKey(key);
 
   function saveKey(next) {
     if (!isSyncKey(next)) {
@@ -106,8 +125,14 @@ export function setupProgressSync(dialog, runSync) {
       return;
     }
     try {
+      if (key !== next) {
+        localStorage.removeItem(autoStorageKey);
+        automatic.checked = false;
+        clearTimeout(timer);
+      }
       localStorage.setItem(storageKey, next);
       key = next;
+      automatic.disabled = false;
       field.type = 'password';
       field.value = next;
       status.textContent = '同期IDを保存しました。';
@@ -139,7 +164,61 @@ export function setupProgressSync(dialog, runSync) {
   });
   field.addEventListener('blur', () => { field.type = 'password'; });
 
-  button.addEventListener('click', async () => {
+  function schedule() {
+    if (!automatic.checked || !isSyncKey(key)) return;
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      if (!automatic.checked || document.hidden || !navigator.onLine) return;
+      if (pending) {
+        rerun = true;
+        return;
+      }
+      if (!canAutoSync()) return;
+      run(true);
+    }, 1500);
+  }
+
+  automatic.addEventListener('change', () => {
+    try {
+      if (automatic.checked) {
+        localStorage.setItem(autoStorageKey, 'on');
+        schedule();
+      } else {
+        localStorage.removeItem(autoStorageKey);
+        clearTimeout(timer);
+      }
+    } catch {
+      automatic.checked = false;
+      status.textContent = '自動同期の設定を保存できませんでした。';
+    }
+  });
+
+  async function run(background) {
+    if (pending) {
+      rerun = true;
+      return;
+    }
+    pending = true;
+    create.disabled = true;
+    save.disabled = true;
+    if (!background) status.textContent = '同期しています。';
+    try {
+      const result = await runSync(key, background);
+      if (result) status.textContent = messages[result];
+    } catch (error) {
+      status.textContent = error instanceof Error && error.name !== 'TimeoutError' ? error.message : '同期できませんでした。';
+    } finally {
+      pending = false;
+      create.disabled = false;
+      save.disabled = false;
+      if (rerun) {
+        rerun = false;
+        schedule();
+      }
+    }
+  }
+
+  button.addEventListener('click', () => {
     panel.hidden = false;
     if (!isSyncKey(key)) {
       status.textContent = messages['key-required'];
@@ -149,15 +228,11 @@ export function setupProgressSync(dialog, runSync) {
       status.textContent = '入力した同期IDを保存してから同期してください。';
       return;
     }
-    button.disabled = true;
-    status.textContent = '同期しています。';
-    try {
-      const result = await runSync(key);
-      status.textContent = messages[result] ?? 'ほかの処理が終わってから同期してください。';
-    } catch (error) {
-      status.textContent = error instanceof Error ? error.message : '同期できませんでした。';
-    } finally {
-      button.disabled = false;
-    }
+    if (!pending) run(false);
   });
+
+  window.addEventListener('online', schedule);
+  document.addEventListener('close', schedule, true);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) schedule(); });
+  return schedule;
 }

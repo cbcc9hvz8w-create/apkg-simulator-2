@@ -224,10 +224,11 @@ export function saveProgress({ id, filename, collection, revision, progress, set
 export async function readSyncSnapshot(id) {
   const db = await database();
   try {
-    const lookup = db.transaction(['progress', 'reviewHistory']);
-    const [progress, history] = await Promise.all([
+    const lookup = db.transaction(['progress', 'reviewHistory', 'settings']);
+    const [progress, history, checkpoint] = await Promise.all([
       result(lookup.objectStore('progress').get(id)),
       result(lookup.objectStore('reviewHistory').index('packageId').getAll(id)),
+      result(lookup.objectStore('settings').get(['syncCheckpoint', id])),
     ]);
     if (progress?.addedCards?.length || Object.keys(progress?.edits ?? {}).length) {
       throw new Error('このデッキには端末内の追加・編集があります。現在の同期ではそのデータを扱えません。');
@@ -235,7 +236,7 @@ export async function readSyncSnapshot(id) {
     const settings = progress?.settings ?? {};
     return {
       revision: progress?.revision ?? 0,
-      checkpoint: settings.syncCheckpoint,
+      checkpoint: checkpoint ?? settings.syncCheckpoint,
       snapshot: {
         format: 1, progress: progress?.answers ?? {}, daily: progress?.daily ?? null,
         flags: settings.flags ?? {}, resetIds: settings.resetIds ?? [], hiddenToday: settings.hiddenToday ?? null,
@@ -247,9 +248,25 @@ export async function readSyncSnapshot(id) {
   }
 }
 
+export function saveSyncCheckpoint(id, checkpoint) {
+  return write(['settings'], (transaction, reject) => {
+    const settings = transaction.objectStore('settings');
+    const key = ['syncCheckpoint', id];
+    const lookup = settings.get(key);
+    lookup.onsuccess = () => {
+      const previous = lookup.result;
+      if (previous && previous.account !== checkpoint.account) {
+        reject(new Error('このデッキを同期したときと異なる同期IDです。'));
+        transaction.abort();
+        return;
+      }
+      if (!previous || previous.revision < checkpoint.revision) settings.put(checkpoint, key);
+    };
+  });
+}
+
 export function saveSyncSnapshot(id, expectedRevision, checkpoint, snapshot) {
-  const stores = snapshot ? ['progress', 'reviewHistory', 'catalog'] : ['progress'];
-  return write(stores, (transaction, reject) => {
+  return write(['progress', 'reviewHistory', 'catalog', 'settings'], (transaction, reject) => {
     const progress = transaction.objectStore('progress');
     const lookup = progress.get(id);
     lookup.onsuccess = () => {
@@ -260,16 +277,22 @@ export function saveSyncSnapshot(id, expectedRevision, checkpoint, snapshot) {
         return;
       }
 
-      const settings = { ...current?.settings, syncCheckpoint: checkpoint };
-      const next = { ...current, settings, revision: expectedRevision + 1 };
-      if (!snapshot) {
-        if (settings.studyPosition?.revision === expectedRevision) {
-          settings.studyPosition = { ...settings.studyPosition, revision: next.revision };
+      const meta = transaction.objectStore('settings');
+      const key = ['syncCheckpoint', id];
+      const known = meta.get(key);
+      known.onsuccess = () => {
+        const prior = known.result ?? current?.settings?.syncCheckpoint;
+        if (prior && (prior.account !== checkpoint.account || prior.revision > checkpoint.revision)) {
+          reject(new Error('同期中に同期状態が変わりました。もう一度同期してください。'));
+          transaction.abort();
+          return;
         }
-        progress.put(next, id);
-        return;
-      }
+        meta.put(checkpoint, key);
+      };
 
+      const settings = { ...current?.settings };
+      delete settings.syncCheckpoint;
+      const next = { ...current, settings, revision: expectedRevision + 1 };
       next.answers = snapshot.progress;
       next.daily = snapshot.daily ?? undefined;
       next.undo = undefined;
