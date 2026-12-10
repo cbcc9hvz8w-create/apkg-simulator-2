@@ -9,8 +9,8 @@
   <meta name="apple-mobile-web-app-title" content="APKG 新版">
   <meta name="theme-color" content="#f4f5f7">
   <title>APKG Simulator 新版</title>
-  <script type="module" crossorigin src="./assets/index-yztbA_-k.js"></script>
-  <link rel="stylesheet" crossorigin href="./assets/index-Cxs36Itq.css">
+  <script type="module" crossorigin src="./assets/index-D3EQR_Ll.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-CfZnkPlq.css">
 </head>
 <body>
   <header id="library-toolbar">
@@ -208,9 +208,8 @@
       <section class="options-card" id="options-quick" aria-labelledby="interval-heading">
         <h3 id="interval-heading">次の出題までの間隔</h3>
         <div id="intervals-basic"></div>
-        <p id="interval-format-help">30m、4.5h、5dのように入力できます。習得ステップを複数使うときは、不正解の欄に「3m 30m」のように入力します。</p>
         <div class="quick-actions">
-          <p>「不正解」の間隔は新規カードと復習カードの両方に適用します。復習だけ別にする場合は、下の「復習で不正解」を設定して「保存」を押します。</p>
+          <p id="interval-format-help">30m、4.5h、5dで指定できます。復習で不正解の間隔は「忘却時」で設定します。</p>
           <button class="option-primary" type="submit" name="save" value="intervals" formnovalidate>間隔を保存</button>
         </div>
         <p id="options-status" role="status"></p>
@@ -228,82 +227,107 @@
             <option value="shuffle">ランダム</option>
           </select>
         </label>
-        <label class="options-stacked">新規カード表示のタイミング
-          <select id="new-review-mix">
-            <option value="deck">デッキの出題順</option>
-            <option value="new-first">復習の前</option>
-            <option value="review-first">復習の後</option>
-            <option value="mix">復習と混ぜる</option>
-          </select>
-        </label>
-        <label class="options-stacked">日をまたぐ習得中カード
-          <select id="interday-mix">
-            <option value="deck">デッキの出題順</option>
-            <option value="before">復習の前</option>
-            <option value="after">復習の後</option>
-            <option value="mix">復習と混ぜる</option>
-          </select>
-        </label>
-        <label class="options-stacked">復習カードを並べる順序
-          <select id="review-order">
-            <option value="deck">デッキの出題順</option>
-            <option value="due">期限が早い順</option>
-            <option value="due-then-deck">期限が早い順・同じ期限ならデッキ順</option>
-            <option value="deck-then-due">デッキ順・各デッキ内は期限が早い順</option>
-            <option value="short-interval">復習間隔が短い順</option>
-            <option value="long-interval">復習間隔が長い順</option>
-            <option value="random">ランダム</option>
-          </select>
-        </label>
         <button id="options-exam-defaults" type="submit" name="save" value="exam" formnovalidate>不正解30分・正解5日・上限9999枚を適用</button>
         <label class="options-stacked options-name">プリセット名
           <input id="options-name" type="text" maxlength="80">
         </label>
-        <details id="anki-preset" hidden>
-          <summary>Ankiの元設定</summary>
-          <p id="anki-preset-name"></p>
-          <dl></dl>
-          <p>習得・再習得ステップ、1〜9999枚の上限、新規・復習カードの表示順、兄弟カードの非表示を入力欄に反映できます。</p>
-          <button type="button">対応する値を入力欄に反映</button>
+        <details id="options-subdecks" hidden>
+          <summary>サブデッキごとの設定</summary>
+          <ul></ul>
         </details>
       </section>
       <div class="options-columns">
-        <section class="options-card" id="daily-limits" aria-labelledby="daily-limits-heading">
-          <h3 id="daily-limits-heading">1日の上限</h3>
-          <label><span>新規カード/日<small>0は無制限</small></span><span><input id="limit-new" inputmode="numeric" aria-label="新規カードの上限"> 枚</span></label>
-          <label><span>復習カード/日<small>0は無制限</small></span><span><input id="limit-review" inputmode="numeric" aria-label="復習カードの上限"> 枚</span></label>
-          <fieldset id="daily-limits-today">
-            <legend>今日だけ</legend>
-            <p id="daily-limits-today-help">空欄なら通常の上限を使います。午前4時に通常の上限へ戻ります。</p>
-            <label><span>新規カード</span><span><input id="limit-new-today" inputmode="numeric" aria-label="今日だけの新規カードの上限" aria-describedby="daily-limits-today-help"> 枚</span></label>
-            <label><span>復習カード</span><span><input id="limit-review-today" inputmode="numeric" aria-label="今日だけの復習カードの上限" aria-describedby="daily-limits-today-help"> 枚</span></label>
-          </fieldset>
-          <label id="new-ignore-review-limit-label">
-            <input type="checkbox" id="new-ignore-review-limit" aria-label="復習の上限に関係なく新規カードを出す" aria-describedby="new-ignore-review-limit-help">
-            <span>復習の上限に関係なく新規カードを出す<small id="new-ignore-review-limit-help">オフにすると、復習と新規で復習の枠を共有します。このAPKG内で共通です。</small></span>
+        <div class="options-column">
+          <section class="options-card" id="daily-limits" aria-labelledby="daily-limits-heading">
+            <h3 id="daily-limits-heading">1日の上限</h3>
+            <label><span>新規カード/日<small>0は無制限</small></span><span><input id="limit-new" inputmode="numeric" aria-label="新規カードの上限"> 枚</span></label>
+            <label><span>復習カード/日<small>0は無制限</small></span><span><input id="limit-review" inputmode="numeric" aria-label="復習カードの上限"> 枚</span></label>
+            <fieldset id="daily-limits-today">
+              <legend>今日だけ</legend>
+              <p id="daily-limits-today-help">空欄なら通常の上限を使います。午前4時に通常の上限へ戻ります。</p>
+              <label><span>新規カード</span><span><input id="limit-new-today" inputmode="numeric" aria-label="今日だけの新規カードの上限" aria-describedby="daily-limits-today-help"> 枚</span></label>
+              <label><span>復習カード</span><span><input id="limit-review-today" inputmode="numeric" aria-label="今日だけの復習カードの上限" aria-describedby="daily-limits-today-help"> 枚</span></label>
+            </fieldset>
+            <label id="new-ignore-review-limit-label">
+              <input type="checkbox" id="new-ignore-review-limit" aria-label="復習の上限に関係なく新規カードを出す" aria-describedby="new-ignore-review-limit-help">
+              <span>復習の上限に関係なく新規カードを出す<small id="new-ignore-review-limit-help">オフにすると、復習と新規で復習の枠を共有します。このAPKG内で共通です。</small></span>
+            </label>
+            <label id="apply-parent-limits-label">
+              <input type="checkbox" id="apply-parent-limits" aria-label="上限をメインデッキから適用" aria-describedby="apply-parent-limits-help">
+              <span>上限をメインデッキから適用<small id="apply-parent-limits-help">このAPKG内で共通です。サブデッキを個別に開いても、親デッキ全体の残り枚数を使います。</small></span>
+            </label>
+          </section>
+          <section class="options-card" aria-labelledby="new-card-options-heading">
+            <h3 id="new-card-options-heading">新規カード</h3>
+            <label class="options-field">
+              <span>習得ステップ<small>例は1m 10m 1d（分・時間・日）です。</small></span>
+              <input id="learning-steps-copy" aria-label="習得ステップ">
+            </label>
+            <label class="options-field">
+              <span>卒業間隔</span>
+              <input id="graduating-interval-copy" aria-label="卒業間隔">
+            </label>
+            <div id="intervals-new"></div>
+          </section>
+          <section class="options-card" aria-labelledby="forgotten-options-heading">
+            <h3 id="forgotten-options-heading">忘却時</h3>
+            <div class="interval-control" id="relearn-control">
+              <label for="interval-relearn">復習で不正解</label>
+              <input id="interval-relearn" aria-describedby="relearn-help interval-format-help">
+              <select id="unit-relearn" aria-label="再習得の単位"><option value="minute">分</option><option value="hour">時間</option><option value="day">日</option></select>
+            </div>
+            <small id="relearn-help">「3m 30m」のように複数の再習得ステップを入力できます。空欄なら上の「不正解」の最初の間隔を使います。</small>
+          </section>
+          <section class="options-card" aria-labelledby="display-options-heading">
+            <h3 id="display-options-heading">表示順序</h3>
+          <label class="options-field">新規カード表示のタイミング
+            <select id="new-review-mix">
+              <option value="deck">デッキの出題順</option>
+              <option value="new-first">復習の前</option>
+              <option value="review-first">復習の後</option>
+              <option value="mix">復習と混ぜる</option>
+            </select>
           </label>
-          <label id="apply-parent-limits-label">
-            <input type="checkbox" id="apply-parent-limits" aria-label="上限をメインデッキから適用" aria-describedby="apply-parent-limits-help">
-            <span>上限をメインデッキから適用<small id="apply-parent-limits-help">このAPKG内で共通です。サブデッキを個別に開いても、親デッキ全体の残り枚数を使います。</small></span>
+          <label class="options-field">日をまたぐ習得中カード
+            <select id="interday-mix">
+              <option value="deck">デッキの出題順</option>
+              <option value="before">復習の前</option>
+              <option value="after">復習の後</option>
+              <option value="mix">復習と混ぜる</option>
+            </select>
           </label>
-        </section>
-        <section class="options-card" aria-labelledby="extra-interval-heading">
-          <h3 id="extra-interval-heading">その他の間隔</h3>
-          <div id="intervals-extra"></div>
-          <div class="interval-control" id="relearn-control">
-            <label for="interval-relearn">復習で不正解</label>
-            <input id="interval-relearn" aria-describedby="relearn-help interval-format-help">
-            <select id="unit-relearn" aria-label="再習得の単位"><option value="minute">分</option><option value="hour">時間</option><option value="day">日</option></select>
-          </div>
-          <small id="relearn-help">「3m 30m」のように複数の再習得ステップを入力できます。空欄なら上の「不正解」の最初の間隔を使います。</small>
-        </section>
-        <section class="options-card" id="sibling-settings" aria-labelledby="siblings-heading">
-          <h3 id="siblings-heading">兄弟カードの非表示</h3>
-          <p>同じノートから作ったカードを、その日に続けて出さないようにします。</p>
-          <label><input type="checkbox" id="bury-new">兄弟関係の新規カードを同じ日に表示しない</label>
-          <label><input type="checkbox" id="bury-review">兄弟関係の復習カードを同じ日に表示しない</label>
-          <label><input type="checkbox" id="bury-interday">日をまたぐ習得中の兄弟カードを同じ日に表示しない</label>
-        </section>
+          <label class="options-field">復習カードを並べる順序
+            <select id="review-order">
+              <option value="deck">デッキの出題順</option>
+              <option value="due">期限が早い順</option>
+              <option value="due-then-deck">期限が早い順・同じ期限ならデッキ順</option>
+              <option value="deck-then-due">デッキ順・各デッキ内は期限が早い順</option>
+              <option value="short-interval">復習間隔が短い順</option>
+              <option value="long-interval">復習間隔が長い順</option>
+              <option value="random">ランダム</option>
+            </select>
+          </label>
+          </section>
+        </div>
+        <div class="options-column">
+          <section class="options-card" id="sibling-settings" aria-labelledby="siblings-heading">
+            <h3 id="siblings-heading">兄弟カードの非表示</h3>
+            <label><input type="checkbox" id="bury-new">新規カードを同じ日に表示しない</label>
+            <label><input type="checkbox" id="bury-review">復習カードを同じ日に表示しない</label>
+            <label><input type="checkbox" id="bury-interday">日をまたぐ習得中カードを同じ日に表示しない</label>
+          </section>
+          <section class="options-card" aria-labelledby="extra-interval-heading">
+            <h3 id="extra-interval-heading">詳細設定（SM-2）</h3>
+            <div id="intervals-extra"></div>
+          </section>
+          <details id="anki-preset" hidden>
+            <summary>Ankiの元設定</summary>
+            <p id="anki-preset-name"></p>
+            <dl></dl>
+            <p>習得・再習得ステップ、1〜9999枚の上限、新規・復習カードの表示順、兄弟カードの非表示を入力欄に反映できます。</p>
+            <button type="button">対応する値を入力欄に反映</button>
+          </details>
+        </div>
       </div>
       <div class="browser-actions">
         <button id="options-statistics" type="button">統計</button>
