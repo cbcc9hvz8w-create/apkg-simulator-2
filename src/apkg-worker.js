@@ -5,7 +5,7 @@ import { packageId } from './package-id.js';
 
 import { writeApkg } from './apkg-export.js';
 import { ArchiveReader } from './archive-reader.js';
-import { loadReplacementMedia } from './storage.js';
+import { loadReplacementMedia, loadReviewHistory } from './storage.js';
 
 self.addEventListener('message', async ({ data }) => {
   if (data.archive) return exportFromArchive(data);
@@ -26,7 +26,7 @@ self.addEventListener('message', async ({ data }) => {
 });
 
 async function exportFromArchive(data) {
-  const { id, archive, mediaIndex, replacedMedia, edits, tagEdits, deckNames, addedCards } = data;
+  const { id, archive, mediaIndex, replacedMedia, edits, tagEdits, deckNames, addedCards, attempts } = data;
   try {
     const replacements = new Map();
     for (const name of replacedMedia) {
@@ -37,7 +37,19 @@ async function exportFromArchive(data) {
     }
     const sqlite = await initSqlite({ locateFile: () => wasmUrl });
     const source = archive.id ? new ArchiveReader(archive) : archive;
-    const blob = await writeApkg(sqlite, source, { packageId: id, edits, tagEdits, deckNames, addedCards, replacements },
+    const schedules = new Map(attempts.map(attempt => [attempt.id, { ...attempt, events: [] }]));
+    if (schedules.size) {
+      for (const event of await loadReviewHistory(id)) {
+        const schedule = schedules.get(event.cardId);
+        if (schedule && event.answered <= schedule.latest.answered) schedule.events.push(event);
+      }
+      for (const schedule of schedules.values()) {
+        schedule.events.sort((a, b) => a.answered - b.answered || a.reviewId - b.reviewId);
+      }
+    }
+    const blob = await writeApkg(sqlite, source, {
+      packageId: id, edits, tagEdits, deckNames, addedCards, replacements, schedules: [...schedules.values()],
+    },
       (done, total) => self.postMessage({ progress: Math.floor(done / total * 100) }));
     self.postMessage({ blob });
   } catch (error) {

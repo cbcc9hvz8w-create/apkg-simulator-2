@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import initSqlite from '@sqlite.org/sqlite-wasm';
 import { readApkg, unpackEntry } from '../src/apkg.js';
+import { writeApkg } from '../src/apkg-export.js';
 import { packageMedia } from '../src/zip-media.js';
 import { packageId } from '../src/package-id.js';
 import { compatibleDeckSettings } from '../src/anki-deck-settings.js';
@@ -13,6 +14,30 @@ const sql = await initSqlite();
 const fixture = name => readFileSync(new URL(`fixtures/${name}.apkg`, import.meta.url));
 const archive = name => new Blob([fixture(name)]);
 const read = name => readApkg(sql, archive(name));
+
+test('exports FSRS attempts without changing the memory or next due time', async () => {
+  const now = studyDayStart(Date.now()) + 8 * 3600_000;
+  for (const format of ['modern', 'legacy']) {
+    const file = archive(`fsrs-reference-${format}`);
+    const collection = await readApkg(sql, file);
+    const card = collection.cards.find(card => card.fields.Front === '新規');
+    const config = { fsrsEnabled: true };
+    const plan = gradePlan(config, card, undefined, 'again', now, collection.originalDeckSettings.get(card.deckId));
+    const latest = recordGrade({ progress: {}, id: card.id, grade: 'again', now, card, ...plan }).progress[card.id];
+    const output = await writeApkg(sql, file, { schedules: [{ id: card.id, latest, events: [{ ...latest, answerMs: 200 }],
+      config: { learningSteps: [3, 30] } }] });
+    const restored = (await readApkg(sql, output)).cards.find(item => item.id === card.id).original;
+    assert.equal(restored.due, Math.floor(latest.due / 1000));
+    assert.equal(restored.queue, 1);
+    assert.equal(restored.remainingSteps, 2);
+    assert.equal(restored.easeFactor, 0);
+    assert.equal(restored.reps, 1);
+    assert.deepEqual(restored.memoryState, {
+      ...latest.fsrsMemory, desiredRetention: latest.fsrsRecall.retention, decay: latest.fsrsRecall.decay,
+      lastReviewSeconds: Math.floor(now / 1000),
+    });
+  }
+});
 
 test('reads Anki 25.09 preset values consistently from modern and legacy exports', async () => {
   for (const style of ['modern', 'legacy']) {

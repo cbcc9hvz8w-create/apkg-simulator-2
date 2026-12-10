@@ -1,5 +1,6 @@
 """Edit, export, and reopen an APKG using Anki 25.09."""
 from contextlib import closing
+from datetime import datetime, timedelta
 from functools import partial
 from hashlib import sha256
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -44,6 +45,19 @@ def snapshot(collection):
     )
 
 
+def save_apkg(page, source, output, *, schedule=False):
+    page.locator('#library-settings').click()
+    page.locator('#apkg-export-tools summary').click()
+    page.locator('#include-apkg-schedule').set_checked(schedule)
+    page.locator('#prepare-apkg-export').click()
+    expect(page.locator('#apkg-export-status')).to_have_text('APKGを保存できます。', timeout=20000)
+    with page.expect_download() as event:
+        page.locator('#download-apkg-export').click()
+    assert event.value.suggested_filename == f'{source.stem} - 書き出し.apkg'
+    event.value.save_as(output)
+    page.locator('#study-tools-dialog').get_by_role('button', name='閉じる', exact=True).click()
+
+
 assert buildinfo.version == '25.09', buildinfo.version
 with TemporaryDirectory() as temp, ThreadingHTTPServer(
     ('127.0.0.1', 0), partial(QuietServer, directory=ROOT / 'dist'),
@@ -70,6 +84,7 @@ with TemporaryDirectory() as temp, ThreadingHTTPServer(
     for source in (legacy, modern):
         original = sha256(source.read_bytes()).digest()
         page = browser.new_page(viewport={'width': 1280, 'height': 960}, has_touch=True, accept_downloads=True,
+                                timezone_id='Asia/Tokyo',
                                 ignore_https_errors=engine == 'chromium')
         page.set_default_timeout(10000)
         page.goto(url)
@@ -112,15 +127,8 @@ with TemporaryDirectory() as temp, ThreadingHTTPServer(
         page.get_by_role('button', name='名前を保存', exact=True).click()
         expect(page.locator('#rename-deck-dialog')).to_be_hidden()
         page.locator('#close-options').click()
-        page.locator('#library-settings').click()
-        page.locator('#apkg-export-tools summary').click()
-        page.locator('#prepare-apkg-export').click()
-        expect(page.locator('#apkg-export-status')).to_have_text('APKGを保存できます。', timeout=20000)
-        with page.expect_download() as event:
-            page.locator('#download-apkg-export').click()
         output = directory / f'{source.stem}-exported.apkg'
-        assert event.value.suggested_filename == f'{source.stem} - 書き出し.apkg'
-        event.value.save_as(output)
+        save_apkg(page, source, output)
         assert sha256(source.read_bytes()).digest() == original
         with closing(Collection(str(directory / f'{source.stem}-before.anki2'))) as before, closing(
             Collection(str(directory / f'{source.stem}-after.anki2'))
@@ -157,5 +165,48 @@ with TemporaryDirectory() as temp, ThreadingHTTPServer(
             assert '新規追加 &lt;問題&gt;' in rendered.question_text and back in rendered.answer_text
             load(after, output)
             assert snapshot(after) == (exported_notes, exported_cards, exported_log, exported_media)
+
+        now = datetime.now().astimezone().replace(hour=12, minute=0, second=0, microsecond=0)
+        page.clock.set_fixed_time(now)
+        start_from_library(page)
+        expect(page.locator('#study-tools')).to_be_visible()
+        click_study_tool(page, '演習設定')
+        page.locator('#interval-again').fill('30m')
+        page.locator('#interval-good').fill('5d')
+        page.get_by_role('button', name='設定を保存', exact=True).click()
+        expect(page.locator('#options')).to_be_hidden()
+        rendered_card = page.frame_locator('#card').locator('body')
+        expect(rendered_card).to_contain_text('書き出し確認')
+        page.locator('#reveal').click()
+        again = page.locator('[data-grade="again"]')
+        expect(again.locator('small')).to_have_text('30分後')
+        again.click()
+        for index in range(1, 4):
+            page.clock.set_fixed_time(now + timedelta(seconds=index * 10))
+            page.locator('#reveal').click()
+            good = page.locator('[data-grade="good"]')
+            if '新規追加' in rendered_card.inner_text():
+                expect(good.locator('small')).to_have_text('5日後')
+                good.click()
+                break
+            good.click()
+        else:
+            raise AssertionError('Newly added card was absent during study')
+        page.locator('#back-to-library').click()
+        schedule_output = directory / f'{source.stem}-exported-with-schedule.apkg'
+        save_apkg(page, source, schedule_output, schedule=True)
+        with closing(Collection(str(directory / f'{source.stem}-scheduled.anki2'))) as scheduled:
+            load(scheduled, schedule_output)
+            first_id = scheduled.db.scalar("SELECT c.id FROM cards c JOIN notes n ON n.id=c.nid WHERE n.flds LIKE '書き出し確認%'")
+            first = scheduled.get_card(first_id)
+            assert (first.type, first.queue, first.due, first.reps) == (1, 1, int(now.timestamp()) + 1800, 1)
+            assert scheduled.db.first('SELECT ease,ivl,lastIvl,type FROM revlog WHERE cid=?', first_id) == [1, -1800, 0, 0]
+            added = scheduled.get_card(added_id)
+            assert (added.type, added.queue, added.ivl, added.due, added.reps) == (2, 2, 5, scheduled.sched.today + 5, 1)
+            assert scheduled.db.first('SELECT ease,ivl,lastIvl,type FROM revlog WHERE cid=?', added_id) == [3, 5, 0, 0]
+            before_repeat = snapshot(scheduled)
+            load(scheduled, schedule_output)
+            assert snapshot(scheduled) == before_repeat
+        assert sha256(source.read_bytes()).digest() == original
         page.close()
-        print(f'{engine}: {source.stem} APKG downloaded and verified in Anki {buildinfo.version}.')
+        print(f'{engine}: {source.stem} APKG contents, optional schedule, and history verified in Anki {buildinfo.version}.')

@@ -3,6 +3,7 @@ import { BlobReader, BlobWriter, ZipWriter } from '@zip.js/zip.js';
 import { openCollection, standaloneSqlite, unpackEntry } from './apkg.js';
 import { readFields, fieldText } from './anki-protobuf.js';
 import { openZip } from './zip-media.js';
+import { writeSchedules } from './apkg-export-schedules.js';
 
 const encoder = new TextEncoder();
 const collectionNames = ['collection.anki21b', 'collection.anki21', 'collection.anki2'];
@@ -115,7 +116,8 @@ function addBasicNotetype(db, card, modern, now) {
 }
 
 function addCards(db, packageId, cards, modern, now) {
-  if (!cards.length) return;
+  const ids = new Map();
+  if (!cards.length) return ids;
   const notetypeId = addBasicNotetype(db, cards[0], modern, now);
   const lastNote = query(db, 'SELECT max(id) AS id FROM notes')[0].id;
   const lastCard = query(db, 'SELECT max(id) AS id FROM cards')[0].id;
@@ -123,6 +125,7 @@ function addCards(db, packageId, cards, modern, now) {
   let position = query(db, 'SELECT max(due) AS position FROM cards WHERE type=0 AND odid=0')[0].position ?? 0;
   for (const card of cards) {
     id++;
+    ids.set(card.id, id);
     position++;
     const guid = Array.from(sha1(encoder.encode(`${packageId}:${card.id}`)).subarray(0, 10),
       byte => byte.toString(16).padStart(2, '0')).join('');
@@ -136,6 +139,7 @@ function addCards(db, packageId, cards, modern, now) {
       bind: [id, id, card.deckId, now, position],
     });
   }
+  return ids;
 }
 
 function updateNotes(db, edits, tagEdits, modern, now) {
@@ -191,14 +195,14 @@ function updateDeckNames(db, names, modern, now) {
 }
 
 export async function writeApkg(sqlite, source, {
-  packageId, edits = {}, tagEdits = {}, deckNames = {}, addedCards = [], replacements = new Map(),
+  packageId, edits = {}, tagEdits = {}, deckNames = {}, addedCards = [], schedules = [], replacements = new Map(),
 } = {}, onProgress) {
   const zip = await openZip(source);
   try {
     const collection = collectionNames.find(name => zip.names.has(name));
     if (!collection) throw new Error('元のAPKGにAnkiのカードデータがありません。');
     let database;
-    if (addedCards.length || [edits, tagEdits, deckNames].some(values => Object.keys(values).length)) {
+    if (addedCards.length || schedules.length || [edits, tagEdits, deckNames].some(values => Object.keys(values).length)) {
       const bytes = await zip.read(collection);
       const db = openCollection(sqlite, standaloneSqlite(unpackEntry(bytes)), true);
       try {
@@ -207,7 +211,8 @@ export async function writeApkg(sqlite, source, {
         db.transaction(() => {
           updateNotes(db, edits, tagEdits, modern, now);
           updateDeckNames(db, deckNames, modern, now);
-          addCards(db, packageId, addedCards, modern, now);
+          const addedIds = addCards(db, packageId, addedCards, modern, now);
+          writeSchedules(db, schedules, addedIds, now);
           db.exec({ sql: 'UPDATE col SET mod=?', bind: [Date.now()] });
         });
         const serialized = sqlite.capi.sqlite3_js_db_export(db.pointer);

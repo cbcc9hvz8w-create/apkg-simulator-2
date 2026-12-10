@@ -1088,6 +1088,7 @@ const apkgExportTools = document.querySelector('#apkg-export-tools');
 const apkgExportStatus = document.querySelector('#apkg-export-status');
 const apkgExportDownload = document.querySelector('#download-apkg-export');
 const apkgExportPrepare = document.querySelector('#prepare-apkg-export');
+const apkgExportSchedule = document.querySelector('#include-apkg-schedule');
 
 function resetApkgExportDownload() {
   const previousUrl = apkgExportDownload.getAttribute('href');
@@ -1100,9 +1101,10 @@ apkgExportPrepare.addEventListener('click', () => run(async () => {
   if (!state || studying) return;
   resetApkgExportDownload();
   apkgExportPrepare.disabled = true;
+  apkgExportSchedule.disabled = true;
   apkgExportStatus.textContent = 'APKGを書き出しています。';
   try {
-    const blob = await exportApkg(state, percent => {
+    const blob = await exportApkg(state, apkgExportSchedule.checked, percent => {
       apkgExportStatus.textContent = `APKGを書き出しています（${percent}％）。`;
     });
     if (!toolsDialog.open) return;
@@ -1112,8 +1114,13 @@ apkgExportPrepare.addEventListener('click', () => run(async () => {
     apkgExportStatus.textContent = 'APKGを保存できます。';
   } finally {
     apkgExportPrepare.disabled = false;
+    apkgExportSchedule.disabled = false;
   }
 }, apkgExportStatus));
+apkgExportSchedule.addEventListener('change', () => {
+  resetApkgExportDownload();
+  apkgExportStatus.textContent = '';
+});
 
 function resetProgressFileDownload() {
   const previousUrl = progressFileDownload.getAttribute('href');
