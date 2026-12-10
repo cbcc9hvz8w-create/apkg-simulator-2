@@ -20,7 +20,7 @@ export async function syncProgress(request, database, permittedOrigin) {
   const withRelearning = steps === '2';
   const withSuspensions = url.searchParams.get('suspensions') === '1';
   const orderVersion = withOptions ? url.searchParams.get('reviewOrder') : null;
-  const supportedReviewOrder = orderVersion === '2' ? 2 : orderVersion === '1' ? 1 : 0;
+  const supportedReviewOrder = ['1', '2', '3'].includes(orderVersion) ? Number(orderVersion) : 0;
   const limitVersion = withOptions ? url.searchParams.get('dayLimits') : null;
   const withSharedReviewLimit = limitVersion === '3';
   const withParentLimits = withSharedReviewLimit || limitVersion === '2';
@@ -62,7 +62,7 @@ export async function syncProgress(request, database, permittedOrigin) {
   // Older clients must not overwrite features they cannot restore.
   if (requiresUpdate(snapshot)) return json({ code: 'client_update_required' }, 426);
   if (!withOptions) delete snapshot.deckOptions;
-  if (revision > 0 && (!withCards || !withOptions || !withRelearning || !withSharedReviewLimit || !withSuspensions || supportedReviewOrder < 2)) {
+  if (revision > 0 && (!withCards || !withOptions || !withRelearning || !withSharedReviewLimit || !withSuspensions || supportedReviewOrder < 3)) {
     const previous = await load();
     if (previous?.revision !== revision) return json({ code: 'stale_revision' }, 409);
     const stored = JSON.parse(previous.snapshot);

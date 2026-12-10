@@ -312,8 +312,12 @@ function orderDueReviews(cards, collection, progress, importedAt, now, hidden, o
     (isRetry(card, attempt) ? learning : reviews).push({ index, card, due, interval, modifiedAt: modifiedAt ?? 0 });
   }
   const ordered = cards.slice();
+  const byDue = (a, b) => a.due - b.due;
+  const byDeck = deckReviewComparator(collection.decks);
   const byOrder = {
-    due: (a, b) => a.due - b.due,
+    due: byDue,
+    'due-then-deck': (a, b) => byDue(a, b) || byDeck(a, b),
+    'deck-then-due': (a, b) => byDeck(a, b) || byDue(a, b),
     'short-interval': (a, b) => a.interval - b.interval,
     'long-interval': (a, b) => b.interval - a.interval,
   }[order];
@@ -330,6 +334,22 @@ function orderDueReviews(cards, collection, progress, importedAt, now, hidden, o
     group.forEach(({ index }, position) => { ordered[index] = sorted[position].card; });
   }
   return ordered;
+}
+
+function deckReviewComparator(decks) {
+  const names = new Map();
+  function name(id) {
+    if (!names.has(id)) {
+      // Anki stores the hierarchy separator as U+001F and orders deck names lexically.
+      names.set(id, (decks.get(id) ?? '').replaceAll('::', '\x1f').toLowerCase());
+    }
+    return names.get(id);
+  }
+  return (left, right) => {
+    const a = name(left.card.deckId);
+    const b = name(right.card.deckId);
+    return a < b ? -1 : a > b ? 1 : 0;
+  };
 }
 
 export function cardSchedule(card, collection, attempt, importedAt, now, hidden) {

@@ -49,6 +49,8 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(QuietServer, directory=ROOT /
         ('short-interval', ['短い間隔', *ties, '長い間隔']),
         ('long-interval', ['長い間隔', *ties, '短い間隔']),
         ('random', ['同順位 B', '短い間隔', '同順位 A', '長い間隔', '同順位 C']),
+        ('due-then-deck', ['同順位 B', '同順位 C', '同順位 A', '長い間隔', '短い間隔']),
+        ('deck-then-due', ['同順位 B', '同順位 C', '短い間隔', '同順位 A', '長い間隔']),
     ]
     for fixture in ('modern', 'legacy'):
         for choice, expected in cases:
@@ -63,8 +65,8 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(QuietServer, directory=ROOT /
             expect(order).to_have_value('deck')
             page.locator('#anki-preset summary').click()
             page.get_by_role('button', name='対応する値を入力欄に反映').click()
-            expect(order).to_have_value('random')
-            if choice != 'random':
+            expect(order).to_have_value('deck-then-due')
+            if choice != 'deck-then-due':
                 order.select_option(choice)
             dialog.get_by_role('button', name='設定を保存', exact=True).click()
             expect(dialog).to_be_hidden()

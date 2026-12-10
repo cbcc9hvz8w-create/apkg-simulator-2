@@ -170,6 +170,14 @@ test('shared hosts keep accounts separate and reject a stale sync write', async 
     assert.deepEqual(await (await request(firstKey, undefined, origin, true, true, 2, 3, true, 2)).json(), {
       revision: 14, snapshot: randomized,
     });
+    const deckThenDue = { ...first, deckOptions: { reviewOrder: 'deck-then-due' } };
+    assert.equal((await request(firstKey, { revision: 14, snapshot: deckThenDue }, origin, true, true, 2, 3, true, 2)).status, 426);
+    assert.equal((await request(firstKey, { revision: 14, snapshot: deckThenDue }, origin, true, true, 2, 3, true, 3)).status, 200);
+    assert.equal((await request(firstKey, undefined, origin, true, true, 2, 3, true, 2)).status, 426);
+    assert.equal((await request(firstKey, { revision: 15, snapshot: randomized }, origin, true, true, 2, 3, true, 2)).status, 426);
+    assert.deepEqual(await (await request(firstKey, undefined, origin, true, true, 2, 3, true, 3)).json(), {
+      revision: 15, snapshot: deckThenDue,
+    });
   } finally {
     sqlite.close();
   }

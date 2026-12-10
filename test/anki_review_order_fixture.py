@@ -18,15 +18,17 @@ with TemporaryDirectory() as work, closing(Collection(str(Path(work) / 'review.a
     row = collection.decks.get(deck_id)
     collection.decks.set_config_id_for_deck_dict(row, preset['id'])
     collection.decks.select(deck_id)
+    a2 = collection.decks.add_normal_deck_with_name('復習順の検証::A2').id
+    a10 = collection.decks.add_normal_deck_with_name('復習順の検証::A10').id
 
     cards = [
-        ('同順位 A', -3, 8), ('同順位 B', -3, 8), ('同順位 C', -3, 8),
-        ('短い間隔', -1, 3), ('長い間隔', -2, 20),
+        ('同順位 A', -3, 8, a2), ('同順位 B', -3, 8, a10), ('同順位 C', -3, 8, a10),
+        ('短い間隔', -1, 3, a10), ('長い間隔', -2, 20, a2),
     ]
-    for index, (title, due, interval) in enumerate(cards):
+    for index, (title, due, interval, subdeck) in enumerate(cards):
         note = collection.new_note(collection.models.by_name('Basic'))
         note['Front'], note['Back'] = title, '合成カード'
-        collection.add_note(note, deck_id)
+        collection.add_note(note, subdeck)
         card = note.cards()[0]
         card.type, card.queue, card.due, card.ivl, card.factor = 2, 2, due, interval, 2500
         collection.update_card(card)
@@ -49,6 +51,8 @@ with TemporaryDirectory() as work, closing(Collection(str(Path(work) / 'review.a
         (3, ['短い間隔', *ties, '長い間隔']),
         (4, ['長い間隔', *ties, '短い間隔']),
         (8, ['同順位 B', '短い間隔', '同順位 A', '長い間隔', '同順位 C']),
+        (1, ['同順位 B', '同順位 C', '同順位 A', '長い間隔', '短い間隔']),
+        (2, ['同順位 B', '同順位 C', '短い間隔', '同順位 A', '長い間隔']),
     ]:
         preset['reviewOrder'] = order
         collection.decks.update_config(preset)
