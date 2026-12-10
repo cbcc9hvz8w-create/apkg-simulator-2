@@ -22,9 +22,9 @@ export function setupOriginalDeckSettings(dialog) {
     }
     if (compatible.relearnInterval) {
       const input = dialog.querySelector('#interval-relearn');
-      input.value = compatible.relearnInterval.amount;
+      input.value = compatible.relearningSteps ? formatLearningSteps(compatible.relearningSteps) : compatible.relearnInterval.amount;
       input.setCustomValidity('');
-      dialog.querySelector('#unit-relearn').value = compatible.relearnInterval.unit;
+      dialog.querySelector('#unit-relearn').value = compatible.relearningSteps ? 'minute' : compatible.relearnInterval.unit;
     }
     for (const [bucket, limit] of Object.entries(compatible.dailyLimits)) {
       const input = dialog.querySelector(`#limit-${bucket}`);

@@ -264,3 +264,28 @@ test('multi-step new cards advance, reset, and graduate; imported remaining coun
   const afterMidnight = new Date(2026, 11, 10, 3, 45).getTime();
   assert.deepEqual(gradePlan(settings, card, undefined, 'good', afterMidnight).interval, { amount: 1, unit: 'day' });
 });
+
+test('relearning steps start only on a lapse and survive a step that crosses the day boundary', () => {
+  const { steps } = parseLearningSteps('2m 15m', 'minute');
+  const settings = { relearningSteps: steps, intervals: { good: parseInterval('5d') } };
+  const card = { ...newCard(1), original: { type: 2, queue: 2, due: 0 } };
+  assert.deepEqual(gradePlan(settings, card, undefined, 'good', now).interval, { amount: 5, unit: 'day' });
+  const miss = gradePlan(settings, card, undefined, 'again', now);
+  assert.deepEqual([miss.interval.amount, miss.learningStep], [2, 0]);
+  const first = recordGrade({ progress: {}, id: card.id, grade: 'again', now, ...miss });
+  assert.equal(gradePlan(settings, card, first.progress[card.id], 'hard', now).interval.amount, 8.5);
+  const nextDay = new Date(2026, 11, 10, 3, 50).getTime();
+  const forward = gradePlan(settings, card, first.progress[card.id], 'good', nextDay);
+  assert.deepEqual(forward.interval, { amount: 1, unit: 'day' });
+  const second = recordGrade({ progress: first.progress, id: card.id, grade: 'good', now: nextDay, ...forward });
+  const pending = second.progress[card.id];
+  assert.equal(pending.relearning, true);
+  assert.equal(pending.learningStep, 1);
+  assert.equal(studyQueue([card], deck, second.progress, nextDay).card, undefined);
+  assert.equal(studyQueue([card], deck, second.progress, pending.due).card.id, card.id);
+  assert.deepEqual(gradePlan(settings, card, pending, 'good', pending.due).interval, { amount: 5, unit: 'day' });
+
+  const imported = { ...card, original: { ...card.original, type: 3, queue: 1, remainingSteps: 1001 } };
+  assert.equal(gradePlan(settings, imported, undefined, 'hard', now).interval.amount, 15);
+  assert.equal(gradePlan(settings, imported, undefined, 'good', now).learningStep, undefined);
+});

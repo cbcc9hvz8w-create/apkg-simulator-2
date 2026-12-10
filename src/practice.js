@@ -78,11 +78,12 @@ function studyDayStart(now) {
 export function gradePlan(settings, card, attempt, grade, now) {
   const relearning = usesRelearnInterval(card, attempt);
   const fallback = { interval: gradeInterval(settings, grade, relearning), relearning };
-  const steps = settings.learningSteps;
-  if (!steps || relearning || card.original.type > 1 || grade === 'easy') return fallback;
+  const steps = relearning ? settings.relearningSteps : settings.learningSteps;
+  const continuing = isRetry(card, attempt);
+  if (!steps || grade === 'easy' || (relearning && !continuing && grade !== 'again')) return fallback;
 
   const remaining = card.original.remainingSteps;
-  const importedIndex = card.original.type === 1 && remaining > 0 ? steps.length - (remaining % 1000) : 0;
+  const importedIndex = !attempt && continuing && remaining > 0 ? steps.length - (remaining % 1000) : 0;
   const index = Math.min(steps.length - 1, Math.max(0, attempt ? attempt.learningStep ?? 0 : importedIndex));
   const learningStep = grade === 'again' ? 0 : grade === 'good' ? index + 1 : index;
   const step = steps[learningStep];
@@ -122,7 +123,7 @@ export function recordGrade({ progress, id, grade, now, interval, learning = fal
   const earlyRetry = delay < DAY && (learningStep !== undefined || grade === 'again' || (grade === 'hard' && learning));
   const attempt = { grade, answered: now, due, earlyRetry };
   if (learningStep !== undefined) attempt.learningStep = learningStep;
-  if (relearning && (grade === 'again' || earlyRetry)) attempt.relearning = true;
+  if (relearning && (learningStep !== undefined || grade === 'again' || earlyRetry)) attempt.relearning = true;
   return {
     progress: { ...progress, [id]: attempt },
     undo: { id, previous: progress[id] },

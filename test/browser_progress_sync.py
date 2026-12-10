@@ -1,4 +1,5 @@
 """Synchronize two empty browser profiles using the same APKG and a shared app-specific sync ID."""
+from datetime import datetime, timedelta
 import json
 import os
 from pathlib import Path
@@ -81,6 +82,15 @@ def grade(page, name, expected_question):
     page.locator('#reveal').click()
     page.locator(f'[data-grade="{name}"]').click()
     expect(page.locator('#reveal')).to_be_visible()
+
+
+def filter_card(page, text):
+    page.locator('#cards-button').click()
+    query = page.locator('#card-query')
+    query.fill(f'"{text}"')
+    query.press('Enter')
+    page.get_by_role('button', name='検索結果を演習', exact=True).click()
+    expect(page.frame_locator('#card').locator('body')).to_contain_text(text)
 
 
 def set_options(page, minutes, upper_limit):
@@ -259,17 +269,48 @@ with Popen(command, stdout=PIPE, text=True, env={**os.environ, 'APKG_SYNC_TEST_G
             sync(destination, '別の端末の学習記録を反映しました。')
             destination.reload()
             start_from_library(destination)
-            destination.locator('#cards-button').click()
-            query = destination.locator('#card-query')
-            query.fill('"検証問題 1"')
-            query.press('Enter')
-            destination.get_by_role('button', name='検索結果を演習', exact=True).click()
-            expect(destination.frame_locator('#card').locator('body')).to_contain_text('検証問題 1')
+            filter_card(destination, '検証問題 1')
             destination.locator('#reveal').click()
             expect(destination.locator('[data-grade="good"] small')).to_have_text('5日後')
             destination.locator('[data-grade="good"]').click()
             expect(destination.locator('#status')).to_have_text('検索結果にいま出題できるカードはありません。')
             print(f'{engine}: the learning preset and pending step synchronized; the receiving device graduated the same card.')
+            source.close()
+            destination.close()
+            source, destination = [opened(browser, url) for _ in range(2)]
+            step_key = configure_key(source)
+            configure_key(destination, step_key)
+            today = datetime.now().replace(hour=12, minute=0, second=0, microsecond=0)
+            later = today + timedelta(days=2)
+            source.clock.set_fixed_time(today)
+            destination.clock.set_fixed_time(later)
+            start_from_library(source)
+            click_study_tool(source, '演習設定')
+            source.locator('#interval-good').fill('1d')
+            source.locator('#interval-relearn').fill('2m 15m')
+            source.get_by_role('button', name='設定を保存', exact=True).click()
+            expect(source.locator('#options')).to_be_hidden()
+            grade(source, 'good', '検証問題 1')
+            source.clock.set_fixed_time(later)
+            filter_card(source, '検証問題 1')
+            source.locator('#reveal').click()
+            expect(source.locator('[data-grade="again"] small')).to_have_text('2分後')
+            source.locator('[data-grade="again"]').click()
+            source.locator('#reveal').click()
+            expect(source.locator('[data-grade="good"] small')).to_have_text('15分後')
+            source.locator('[data-grade="good"]').click()
+            expect(source.locator('#reveal')).to_be_visible()
+            sync(source, 'この端末の学習記録を同期しました。')
+            sync(destination, '別の端末の学習記録を反映しました。')
+            destination.reload()
+            start_from_library(destination)
+            filter_card(destination, '検証問題 1')
+            destination.locator('#reveal').click()
+            expect(destination.locator('[data-grade="hard"] small')).to_have_text('15分後')
+            expect(destination.locator('[data-grade="good"] small')).to_have_text('1日後')
+            destination.locator('[data-grade="good"]').click()
+            expect(destination.locator('#status')).to_have_text('検索結果にいま出題できるカードはありません。')
+            print(f'{engine}: the next relearning step synchronized and the receiving device returned the card to review.')
             source.close()
             destination.close()
             left.bring_to_front()

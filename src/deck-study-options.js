@@ -78,8 +78,8 @@ export function saveDeckStudyOptions(settings, scope, next, inherited) {
     const interval = next.intervals[grade];
     if (previous.amount !== interval.amount || previous.unit !== interval.unit) (own.intervals ??= {})[grade] = interval;
   }
-  if (JSON.stringify(next.learningSteps ?? null) !== JSON.stringify(inherited.learningSteps ?? null)) {
-    own.learningSteps = next.learningSteps ?? null;
+  for (const key of ['learningSteps', 'relearningSteps']) {
+    if (JSON.stringify(next[key] ?? null) !== JSON.stringify(inherited[key] ?? null)) own[key] = next[key] ?? null;
   }
   const baseRelearn = inherited.relearnInterval;
   const relearn = next.relearnInterval;

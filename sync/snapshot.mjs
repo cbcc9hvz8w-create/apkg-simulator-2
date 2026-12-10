@@ -10,14 +10,15 @@ const answer = value => record(value) && grades.has(value.grade) && time(value.a
   (value.earlyRetry === undefined || typeof value.earlyRetry === 'boolean') &&
   (value.relearning === undefined || typeof value.relearning === 'boolean') &&
   (value.learningStep === undefined || Number.isInteger(value.learningStep) && value.learningStep >= 0 &&
-    value.learningStep < maxLearningSteps && value.grade !== 'easy' && !value.relearning);
+    value.learningStep < maxLearningSteps && value.grade !== 'easy');
 
-export function hasLearningSteps(snapshot) {
+export function usesStepFormat(snapshot, relearning = false) {
+  const key = relearning ? 'relearningSteps' : 'learningSteps';
   const options = snapshot.deckOptions;
-  return options?.learningSteps !== undefined ||
-    Object.values(options?.deckStudy ?? {}).some(deck => deck.learningSteps !== undefined) ||
-    Object.values(snapshot.progress).some(attempt => attempt.learningStep !== undefined) ||
-    snapshot.reviews.some(attempt => attempt.learningStep !== undefined);
+  const isStep = attempt => attempt.learningStep !== undefined && Boolean(attempt.relearning) === relearning;
+  return options?.[key] !== undefined ||
+    Object.values(options?.deckStudy ?? {}).some(deck => deck[key] !== undefined) ||
+    Object.values(snapshot.progress).some(isStep) || snapshot.reviews.some(isStep);
 }
 
 export function validateSnapshot(value, allowedCards, allowedDecks) {

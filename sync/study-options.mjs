@@ -2,7 +2,8 @@ export const maxLearningSteps = 32;
 
 const optionChecks = {
   intervals: value => fields(value, ['again', 'hard', 'good', 'easy'], interval),
-  learningSteps: value => value === null || Array.isArray(value) && value.length >= 2 && value.length <= maxLearningSteps && value.every(interval),
+  learningSteps: steps,
+  relearningSteps: steps,
   relearnInterval: value => value === null || interval(value),
   dailyLimits: value => fields(value, ['new', 'review'], limit => Number.isInteger(limit) && limit >= 0 && limit <= 9999),
   order: value => ['original', 'shuffle'].includes(value),
@@ -25,6 +26,11 @@ function fields(value, keys, predicate) {
 function interval(value) {
   return record(value) && Object.keys(value).length === 2 && Number.isSafeInteger(value.amount) &&
     value.amount > 0 && typeof value.unit === 'string' && Object.hasOwn(units, value.unit) && value.amount * units[value.unit] <= 36500 * units.day;
+}
+
+function steps(value) {
+  return value === null || Array.isArray(value) && value.length >= 2 &&
+    value.length <= maxLearningSteps && value.every(interval);
 }
 
 function options(value) {

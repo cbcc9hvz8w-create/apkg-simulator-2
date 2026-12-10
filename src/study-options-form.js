@@ -63,16 +63,16 @@ export function setupStudyOptionsForm(form) {
     }
   }
 
-  function fillRelearn(interval) {
+  function fillRelearn(interval, steps) {
     relearn.setCustomValidity('');
-    relearn.value = interval?.amount ?? '';
-    relearnUnit.value = interval?.unit ?? 'minute';
+    relearn.value = steps ? formatLearningSteps(steps) : interval?.amount ?? '';
+    relearnUnit.value = steps ? 'minute' : interval?.unit ?? 'minute';
   }
 
   function fill(settings) {
     fillGrades(settings, intervalControls.keys());
     for (const bucket of dailyBuckets) fillLimit(bucket, settings.dailyLimits?.[bucket] ?? defaultDailyLimit);
-    fillRelearn(settings.relearnInterval);
+    fillRelearn(settings.relearnInterval, settings.relearningSteps);
     for (const [queue, input] of Object.entries(siblingControls)) input.checked = settings.burySiblings?.[queue] ?? false;
     order.value = settings.order ?? 'original';
     reviewMix.value = settings.reviewMix ?? 'deck';
@@ -118,7 +118,7 @@ export function setupStudyOptionsForm(form) {
       choice.options[0].textContent = label(active);
       choice.value = 'current';
       fillGrades(active, quickGrades);
-      fillRelearn(active.relearnInterval);
+      fillRelearn(active.relearnInterval, active.relearningSteps);
     },
     read(previous, action) {
       const basicOnly = action === 'intervals' || action === 'exam';
@@ -151,18 +151,22 @@ export function setupStudyOptionsForm(form) {
         dailyLimits[bucket] = limit;
       }
       let relearnInterval = null;
-      if (!basicOnly) {
-        relearnInterval = relearn.value.trim() === '' ? null : parseInterval(relearn.value, relearnUnit.value);
-        if (relearnInterval === undefined) {
-          relearn.setCustomValidity('間隔を入力してください。例は30mです。共通の不正解の間隔を使う場合は空欄にします。');
+      let relearningSteps = previous.relearningSteps ? null : previous.relearningSteps;
+      if (!basicOnly && relearn.value.trim() !== '') {
+        const entries = parseLearningSteps(relearn.value, relearnUnit.value);
+        if (!entries) {
+          relearn.setCustomValidity('30mや3m 30mのように入力してください。共通の不正解の間隔を使う場合は空欄にします。');
           relearn.reportValidity();
           return undefined;
         }
+        relearnInterval = entries.interval;
+        if (entries.steps) relearningSteps = entries.steps;
       }
       const burySiblings = basicOnly ? previous.burySiblings
         : Object.fromEntries(Object.entries(siblingControls).map(([queue, input]) => [queue, input.checked]));
       return {
-        intervals, dailyLimits, learningSteps, relearnInterval, burySiblings, order: basicOnly ? previous.order ?? 'original' : order.value,
+        intervals, dailyLimits, learningSteps, relearnInterval, relearningSteps, burySiblings,
+        order: basicOnly ? previous.order ?? 'original' : order.value,
         reviewMix: basicOnly ? previous.reviewMix ?? 'deck' : reviewMix.value,
         orderSeed: previous.orderSeed, optionLabel: basicOnly ? previous.optionLabel : name.value.trim(),
       };

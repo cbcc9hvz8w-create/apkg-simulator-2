@@ -71,25 +71,34 @@ export function legacyDeckSettings(decks, presets) {
   })));
 }
 
+function compatibleSteps(values) {
+  if (values.length > maxLearningSteps) return [];
+  const steps = values.map(value => value >= 1440 && value % 1440 === 0
+    ? parseInterval(String(value / 1440), 'day') : parseInterval(String(value), 'minute'));
+  return steps.every(Boolean) ? steps : [];
+}
+
 export function compatibleDeckSettings(preset) {
   const intervals = {};
-  const steps = preset.learn.map(value => value >= 1440 && value % 1440 === 0
-    ? parseInterval(String(value / 1440), 'day') : parseInterval(String(value), 'minute'));
-  const validLearn = steps.length >= 1 && steps.length <= maxLearningSteps && steps.every(Boolean);
-  if (validLearn) {
+  const steps = compatibleSteps(preset.learn);
+  if (steps.length) {
     const good = parseInterval(String(preset.good), 'day');
     const easy = parseInterval(String(preset.easy), 'day');
     if (good) intervals.good = good;
     if (easy) intervals.easy = easy;
     intervals.again = steps[0];
   }
-  const learningSteps = validLearn && steps.length > 1 ? steps : undefined;
+
   const dailyLimits = {};
   for (const [bucket, raw] of [['new', preset.newLimit], ['review', preset.reviewLimit]]) {
     const limit = parseDailyLimit(String(raw));
     // Zero suspends new/review cards in Anki. In Simulator zero means unlimited.
     if (limit) dailyLimits[bucket] = limit;
   }
-  const relearnInterval = preset.relearn.length === 1 ? parseInterval(String(preset.relearn[0]), 'minute') : undefined;
-  return { intervals, dailyLimits, ...(learningSteps && { learningSteps }), relearnInterval, burySiblings: preset.burySiblings, reviewMix: preset.reviewMix };
+  const relearn = compatibleSteps(preset.relearn);
+  return {
+    intervals, dailyLimits, relearnInterval: relearn[0], burySiblings: preset.burySiblings, reviewMix: preset.reviewMix,
+    ...(steps.length > 1 && { learningSteps: steps }),
+    ...(relearn.length > 1 && { relearningSteps: relearn }),
+  };
 }
