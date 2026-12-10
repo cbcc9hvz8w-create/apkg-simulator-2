@@ -53,24 +53,44 @@ export function fsrsRelativeRecall({ memory, attempt, originalPreset, retentionO
   return Number.isNaN(relative) ? -Infinity : relative;
 }
 
-function initialMemory(card, attempt, phase, model, historicalRetention) {
+function memoryFromInterval(interval, easeFactor, model, historicalRetention) {
+  const w = model.parameters.w;
+  const retention = clamp(historicalRetention ?? 0.9, 0.01, 0.99);
+  const stability = clamp(interval * factor(0.9, w[20]) / factor(retention, w[20]), 0.001, 36500);
+  const difficulty = clamp(11 - (easeFactor / 1000 - 1) /
+    (Math.exp(w[8]) * stability ** -w[9] * Math.expm1((1 - retention) * w[10])), 1, 10);
+  return { stability, difficulty: Number.isFinite(difficulty) ? difficulty : 10 };
+}
+
+function memoryFromHistory({ reviews, initial }, model, historicalRetention, nextDay) {
+  let memory = initial ? memoryFromInterval(initial.interval, initial.easeFactor, model, historicalRetention) : null;
+  if (initial && initial.easeFactor <= 1100) {
+    memory.difficulty = clamp((initial.easeFactor / 1000 - 0.1) * 9 + 1, 1, 10);
+  }
+  const elapsed = time => Math.max(0, Math.floor((nextDay - time) / secondsPerDay));
+  let previous = elapsed(reviews[0][0]);
+  for (let index = initial ? 1 : 0; index < reviews.length; index++) {
+    const [time, rating] = reviews[index];
+    const day = elapsed(time);
+    memory = nextMemory(model, memory, previous - day, rating);
+    previous = day;
+  }
+  return memory;
+}
+
+function initialMemory(card, attempt, phase, model, historicalRetention, nextDay) {
   if (attempt?.fsrsMemory) return attempt.fsrsMemory;
   if (!attempt && card.original.memoryState) {
     const { stability, difficulty } = card.original.memoryState;
     return { stability: clamp(stability, 0.001, 36500), difficulty };
   }
   if (phase === 'new') return null;
-  const w = model.parameters.w;
-  const retention = clamp(historicalRetention ?? 0.9, 0.01, 0.99);
+  if (!attempt && card.original.fsrsHistory) return memoryFromHistory(card.original.fsrsHistory, model, historicalRetention, nextDay);
   const previouslyScheduled = attempt && attempt.learningStep === undefined && !attempt.earlyRetry
     ? Math.max(0, Math.round((attempt.due - attempt.answered) / (secondsPerDay * 1000))) : 0;
   const interval = previouslyScheduled || card.original.interval;
   if (!(interval > 0)) return null;
-  const stability = clamp(interval * factor(0.9, w[20]) / factor(retention, w[20]), 0.001, 36500);
-  const ease = (attempt?.easeFactor || card.original.easeFactor || 2500) / 1000;
-  const difficulty = clamp(11 - (ease - 1) /
-    (Math.exp(w[8]) * stability ** -w[9] * Math.expm1((1 - retention) * w[10])), 1, 10);
-  return { stability, difficulty: Number.isFinite(difficulty) ? difficulty : 10 };
+  return memoryFromInterval(interval, attempt?.easeFactor || card.original.easeFactor || 2500, model, historicalRetention);
 }
 
 function nextMemory(model, prior, elapsed, rating) {
@@ -99,11 +119,11 @@ function configuredSteps(settings, preset, relearning) {
   return (source ?? (relearning ? [10] : [1, 10])).map(minutes => Math.floor(minutes * 60));
 }
 
-export function planFsrsGrade({ settings, originalPreset, card, attempt, grade, phase, elapsed, rollover, previousDays, loadBalance }) {
+export function planFsrsGrade({ settings, originalPreset, card, attempt, grade, phase, elapsed, rollover, nextDay, previousDays, loadBalance }) {
   const modelConfig = { ...originalPreset?.fsrs };
   if (typeof settings.fsrsRetention === 'number') modelConfig.deckRetention = settings.fsrsRetention;
   const model = modelFor(modelConfig);
-  const prior = initialMemory(card, attempt, phase, model, modelConfig.historicalRetention);
+  const prior = initialMemory(card, attempt, phase, model, modelConfig.historicalRetention, nextDay);
   const maximum = clamp(modelConfig.maximumInterval ?? 36500, 1, 36500);
   const outcome = rating => {
     const memory = nextMemory(model, prior, elapsed, rating);

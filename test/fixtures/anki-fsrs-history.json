@@ -1,0 +1,523 @@
+{
+  "now": 1796930399,
+  "cases": {
+    "完全な履歴": {
+      "current": {
+        "normal": {
+          "review": {
+            "scheduledDays": 12,
+            "elapsedDays": 12,
+            "easeFactor": 2.4,
+            "memoryState": {
+              "stability": 20.468046,
+              "difficulty": 7.569603
+            }
+          }
+        }
+      },
+      "again": {
+        "normal": {
+          "relearning": {
+            "review": {
+              "scheduledDays": 2,
+              "easeFactor": 2.2,
+              "lapses": 1,
+              "memoryState": {
+                "stability": 1.7447481,
+                "difficulty": 9.186373
+              }
+            },
+            "learning": {
+              "remainingSteps": 1,
+              "scheduledSecs": 1800,
+              "memoryState": {
+                "stability": 1.7447481,
+                "difficulty": 9.186373
+              }
+            }
+          }
+        }
+      },
+      "hard": {
+        "normal": {
+          "review": {
+            "scheduledDays": 30,
+            "easeFactor": 2.25,
+            "memoryState": {
+              "stability": 26.332943,
+              "difficulty": 8.371818
+            }
+          }
+        }
+      },
+      "good": {
+        "normal": {
+          "review": {
+            "scheduledDays": 35,
+            "easeFactor": 2.4,
+            "memoryState": {
+              "stability": 30.22012,
+              "difficulty": 7.557262
+            }
+          }
+        }
+      },
+      "easy": {
+        "normal": {
+          "review": {
+            "scheduledDays": 43,
+            "easeFactor": 2.5500002,
+            "memoryState": {
+              "stability": 38.732704,
+              "difficulty": 6.7427063
+            }
+          }
+        }
+      }
+    },
+    "途中からの履歴": {
+      "current": {
+        "normal": {
+          "review": {
+            "scheduledDays": 12,
+            "elapsedDays": 12,
+            "easeFactor": 2.4,
+            "memoryState": {
+              "stability": 20.52366,
+              "difficulty": 8.271879
+            }
+          }
+        }
+      },
+      "again": {
+        "normal": {
+          "relearning": {
+            "review": {
+              "scheduledDays": 2,
+              "easeFactor": 2.2,
+              "lapses": 1,
+              "memoryState": {
+                "stability": 1.7519919,
+                "difficulty": 9.417207
+              }
+            },
+            "learning": {
+              "remainingSteps": 1,
+              "scheduledSecs": 1800,
+              "memoryState": {
+                "stability": 1.7519919,
+                "difficulty": 9.417207
+              }
+            }
+          }
+        }
+      },
+      "hard": {
+        "normal": {
+          "review": {
+            "scheduledDays": 29,
+            "easeFactor": 2.25,
+            "memoryState": {
+              "stability": 25.752922,
+              "difficulty": 8.838021
+            }
+          }
+        }
+      },
+      "good": {
+        "normal": {
+          "review": {
+            "scheduledDays": 33,
+            "easeFactor": 2.4,
+            "memoryState": {
+              "stability": 29.21881,
+              "difficulty": 8.258836
+            }
+          }
+        }
+      },
+      "easy": {
+        "normal": {
+          "review": {
+            "scheduledDays": 41,
+            "easeFactor": 2.5500002,
+            "memoryState": {
+              "stability": 36.808804,
+              "difficulty": 7.6796503
+            }
+          }
+        }
+      }
+    },
+    "リセット後の履歴": {
+      "current": {
+        "normal": {
+          "review": {
+            "scheduledDays": 12,
+            "elapsedDays": 12,
+            "easeFactor": 2.4,
+            "memoryState": {
+              "stability": 31.436607,
+              "difficulty": 4.748285
+            }
+          }
+        }
+      },
+      "again": {
+        "normal": {
+          "relearning": {
+            "review": {
+              "scheduledDays": 2,
+              "easeFactor": 2.2,
+              "lapses": 1,
+              "memoryState": {
+                "stability": 2.1055996,
+                "difficulty": 8.259026
+              }
+            },
+            "learning": {
+              "remainingSteps": 1,
+              "scheduledSecs": 1800,
+              "memoryState": {
+                "stability": 2.1055996,
+                "difficulty": 8.259026
+              }
+            }
+          }
+        }
+      },
+      "hard": {
+        "normal": {
+          "review": {
+            "scheduledDays": 45,
+            "easeFactor": 2.25,
+            "memoryState": {
+              "stability": 40.52141,
+              "difficulty": 6.4988947
+            }
+          }
+        }
+      },
+      "good": {
+        "normal": {
+          "review": {
+            "scheduledDays": 51,
+            "easeFactor": 2.4,
+            "memoryState": {
+              "stability": 46.5427,
+              "difficulty": 4.738765
+            }
+          }
+        }
+      },
+      "easy": {
+        "normal": {
+          "review": {
+            "scheduledDays": 65,
+            "easeFactor": 2.5500002,
+            "memoryState": {
+              "stability": 59.72881,
+              "difficulty": 2.9786346
+            }
+          }
+        }
+      }
+    },
+    "開始日で区切った履歴": {
+      "current": {
+        "normal": {
+          "review": {
+            "scheduledDays": 12,
+            "elapsedDays": 12,
+            "easeFactor": 2.4,
+            "memoryState": {
+              "stability": 9.861392,
+              "difficulty": 8.907433
+            }
+          }
+        }
+      },
+      "again": {
+        "normal": {
+          "relearning": {
+            "review": {
+              "scheduledDays": 1,
+              "easeFactor": 2.2,
+              "lapses": 1,
+              "memoryState": {
+                "stability": 1.2868989,
+                "difficulty": 9.626109
+              }
+            },
+            "learning": {
+              "remainingSteps": 1,
+              "scheduledSecs": 1800,
+              "memoryState": {
+                "stability": 1.2868989,
+                "difficulty": 9.626109
+              }
+            }
+          }
+        }
+      },
+      "hard": {
+        "normal": {
+          "review": {
+            "scheduledDays": 13,
+            "easeFactor": 2.25,
+            "memoryState": {
+              "stability": 13.402203,
+              "difficulty": 9.259932
+            }
+          }
+        }
+      },
+      "good": {
+        "normal": {
+          "review": {
+            "scheduledDays": 15,
+            "easeFactor": 2.4,
+            "memoryState": {
+              "stability": 15.749004,
+              "difficulty": 8.893753
+            }
+          }
+        }
+      },
+      "easy": {
+        "normal": {
+          "review": {
+            "scheduledDays": 19,
+            "easeFactor": 2.5500002,
+            "memoryState": {
+              "stability": 20.8883,
+              "difficulty": 8.5275755
+            }
+          }
+        }
+      }
+    },
+    "途中からのFSRS履歴": {
+      "current": {
+        "normal": {
+          "review": {
+            "scheduledDays": 12,
+            "elapsedDays": 12,
+            "easeFactor": 2.4,
+            "memoryState": {
+              "stability": 37.68426,
+              "difficulty": 4.927464
+            }
+          }
+        }
+      },
+      "again": {
+        "normal": {
+          "relearning": {
+            "review": {
+              "scheduledDays": 2,
+              "easeFactor": 2.2,
+              "lapses": 1,
+              "memoryState": {
+                "stability": 2.1995485,
+                "difficulty": 8.317921
+              }
+            },
+            "learning": {
+              "remainingSteps": 1,
+              "scheduledSecs": 1800,
+              "memoryState": {
+                "stability": 2.1995485,
+                "difficulty": 8.317921
+              }
+            }
+          }
+        }
+      },
+      "hard": {
+        "normal": {
+          "review": {
+            "scheduledDays": 44,
+            "easeFactor": 2.25,
+            "memoryState": {
+              "stability": 40.72536,
+              "difficulty": 6.6178427
+            }
+          }
+        }
+      },
+      "good": {
+        "normal": {
+          "review": {
+            "scheduledDays": 49,
+            "easeFactor": 2.4,
+            "memoryState": {
+              "stability": 42.740963,
+              "difficulty": 4.917765
+            }
+          }
+        }
+      },
+      "easy": {
+        "normal": {
+          "review": {
+            "scheduledDays": 54,
+            "easeFactor": 2.5500002,
+            "memoryState": {
+              "stability": 47.154953,
+              "difficulty": 3.2176874
+            }
+          }
+        }
+      }
+    },
+    "復元に使える履歴なし": {
+      "current": {
+        "normal": {
+          "review": {
+            "scheduledDays": 12,
+            "elapsedDays": 12,
+            "easeFactor": 2.4,
+            "memoryState": {
+              "stability": 12.000001,
+              "difficulty": 7.0688396
+            }
+          }
+        }
+      },
+      "again": {
+        "normal": {
+          "relearning": {
+            "review": {
+              "scheduledDays": 4,
+              "easeFactor": 2.2,
+              "lapses": 1,
+              "memoryState": {
+                "stability": 3.6178353,
+                "difficulty": 9.021776
+              }
+            },
+            "learning": {
+              "remainingSteps": 1,
+              "scheduledSecs": 1800,
+              "memoryState": {
+                "stability": 3.6178353,
+                "difficulty": 9.021776
+              }
+            }
+          }
+        }
+      },
+      "hard": {
+        "normal": {
+          "review": {
+            "scheduledDays": 8,
+            "easeFactor": 2.25,
+            "memoryState": {
+              "stability": 6.2237706,
+              "difficulty": 8.039388
+            }
+          }
+        }
+      },
+      "good": {
+        "normal": {
+          "review": {
+            "scheduledDays": 14,
+            "easeFactor": 2.4,
+            "memoryState": {
+              "stability": 12.000001,
+              "difficulty": 7.056999
+            }
+          }
+        }
+      },
+      "easy": {
+        "normal": {
+          "review": {
+            "scheduledDays": 21,
+            "easeFactor": 2.5500002,
+            "memoryState": {
+              "stability": 18.418875,
+              "difficulty": 6.0746107
+            }
+          }
+        }
+      }
+    },
+    "保存済み記憶状態": {
+      "current": {
+        "normal": {
+          "review": {
+            "scheduledDays": 12,
+            "elapsedDays": 12,
+            "easeFactor": 2.4,
+            "memoryState": {
+              "stability": 16.7,
+              "difficulty": 6.1
+            }
+          }
+        }
+      },
+      "again": {
+        "normal": {
+          "relearning": {
+            "review": {
+              "scheduledDays": 2,
+              "easeFactor": 2.2,
+              "lapses": 1,
+              "memoryState": {
+                "stability": 1.6476562,
+                "difficulty": 8.703324
+              }
+            },
+            "learning": {
+              "remainingSteps": 1,
+              "scheduledSecs": 1800,
+              "memoryState": {
+                "stability": 1.6476562,
+                "difficulty": 8.703324
+              }
+            }
+          }
+        }
+      },
+      "hard": {
+        "normal": {
+          "review": {
+            "scheduledDays": 24,
+            "easeFactor": 2.25,
+            "memoryState": {
+              "stability": 26.09939,
+              "difficulty": 7.396227
+            }
+          }
+        }
+      },
+      "good": {
+        "normal": {
+          "review": {
+            "scheduledDays": 30,
+            "easeFactor": 2.4,
+            "memoryState": {
+              "stability": 32.32918,
+              "difficulty": 6.0891285
+            }
+          }
+        }
+      },
+      "easy": {
+        "normal": {
+          "review": {
+            "scheduledDays": 43,
+            "easeFactor": 2.5500002,
+            "memoryState": {
+              "stability": 45.971893,
+              "difficulty": 4.7820296
+            }
+          }
+        }
+      }
+    }
+  }
+}

@@ -7,7 +7,7 @@ import { readApkg, unpackEntry } from '../src/apkg.js';
 import { packageMedia } from '../src/zip-media.js';
 import { packageId } from '../src/package-id.js';
 import { compatibleDeckSettings } from '../src/anki-deck-settings.js';
-import { fsrsReviewWorkload, gradePlan, orderedCards, recordDailyAnswer, recordGrade, cardSchedule, studyDayStart, studyQueue } from '../src/practice.js';
+import { applyStudyReset, fsrsReviewWorkload, gradePlan, grades, orderedCards, recordDailyAnswer, recordGrade, cardSchedule, studyDayStart, studyQueue } from '../src/practice.js';
 
 const sql = await initSqlite();
 const fixture = name => readFileSync(new URL(`fixtures/${name}.apkg`, import.meta.url));
@@ -166,6 +166,42 @@ test('matches Anki 25.09 FSRS load balancing within the imported preset', async 
         assert.deepEqual(plan.interval, { amount: expectedDays, unit: 'day' }, `${style} ${rating}`);
       }
     }
+  }
+});
+
+test('reconstructs missing FSRS memory and matches Anki 25.09 grades from full or partial review logs', async () => {
+  const reference = JSON.parse(readFileSync(new URL('fixtures/anki-fsrs-history.json', import.meta.url)));
+  const now = reference.now * 1000;
+  for (const style of ['modern', 'legacy']) {
+    const collection = await read(`fsrs-history-${style}`);
+    const cards = new Map(collection.cards.map(card => [card.fields.Front, card]));
+    assert.equal(cards.get('完全な履歴').original.fsrsHistory.reviews.length, 6);
+    assert.equal(cards.get('リセット後の履歴').original.fsrsHistory.reviews.length, 3);
+    assert.equal(cards.get('開始日で区切った履歴').original.fsrsHistory.reviews.length, 2);
+    assert.equal(cards.get('復元に使える履歴なし').original.fsrsHistory, undefined);
+    assert.equal(cards.get('保存済み記憶状態').original.fsrsHistory, undefined);
+    for (const [title, states] of Object.entries(reference.cases)) {
+      const card = cards.get(title);
+      assert.ok(card, title);
+      assert.equal(Boolean(card.original.memoryState?.lastReviewSeconds ?? card.original.lastReviewSeconds), title !== '復元に使える履歴なし');
+      const preset = collection.originalDeckSettings.get(card.deckId);
+      for (const rating of Object.keys(grades)) {
+        const expected = states[rating].normal;
+        const anki = expected.review ?? expected.relearning.learning;
+        const label = `${style} ${title} ${rating}`;
+        const plan = gradePlan({ fsrsEnabled: true }, card, undefined, rating, now, preset);
+        assert.deepEqual(plan.interval, expected.review ? { amount: anki.scheduledDays, unit: 'day' }
+          : { amount: anki.scheduledSecs / 60, unit: 'minute' }, label);
+        assert.ok(Math.abs(plan.fsrsMemory.stability - anki.memoryState.stability) < 0.001, label);
+        assert.ok(Math.abs(plan.fsrsMemory.difficulty - anki.memoryState.difficulty) < 0.001, label);
+      }
+    }
+    const card = cards.get('完全な履歴');
+    const [reset] = applyStudyReset([card], [card.id]);
+    const preset = collection.originalDeckSettings.get(card.deckId);
+    assert.equal(reset.original.fsrsHistory, undefined);
+    assert.equal(reset.original.lastReviewSeconds, undefined);
+    assert.ok(Math.abs(gradePlan({ fsrsEnabled: true }, reset, undefined, 'again', now, preset).fsrsMemory.stability - 0.212) < 1e-6);
   }
 });
 

@@ -1,6 +1,7 @@
 import { openZip } from './zip-media.js';
 import { decompress } from 'fzstd';
 import { fieldText, readFields } from './anki-protobuf.js';
+import { affectsScheduling, selectFsrsHistory } from './anki-fsrs-history.js';
 import { legacyDeckSettings, modernDeckSettings } from './anki-deck-settings.js';
 
 const decoder = new TextDecoder();
@@ -116,20 +117,69 @@ export async function readApkg(sql, file) {
   }
 }
 
-function readMemoryState(text) {
-  if (!text || text === '{}') return undefined;
+function readFsrsCardData(text) {
+  if (!text || text === '{}') return {};
   try {
     const { s, d, dr, decay, lrt } = JSON.parse(text);
-    if (!(Number.isFinite(s) && s > 0 && Number.isFinite(d) && d >= 1 && d <= 10)) return undefined;
-    return {
+    const lastReviewSeconds = Number.isSafeInteger(lrt) && lrt > 0 ? lrt : undefined;
+    if (!(Number.isFinite(s) && s > 0 && Number.isFinite(d) && d >= 1 && d <= 10)) {
+      return lastReviewSeconds === undefined ? {} : { lastReviewSeconds };
+    }
+    return { memoryState: {
       stability: s, difficulty: d,
       ...(Number.isFinite(dr) && dr > 0 && dr <= 1 && { desiredRetention: dr }),
       ...(Number.isFinite(decay) && decay > 0 && { decay }),
-      ...(Number.isSafeInteger(lrt) && lrt > 0 && { lastReviewSeconds: lrt }),
-    };
+      ...(lastReviewSeconds !== undefined && { lastReviewSeconds }),
+    } };
   } catch {
-    return undefined;
+    return {};
   }
+}
+
+function readFsrsHistory(db, cards, presets) {
+  const columns = new Set(rows(db, 'PRAGMA table_info(revlog)').map(column => column.name));
+  if (!['id', 'cid', 'ease', 'ivl', 'factor', 'type'].every(column => columns.has(column))) return;
+  const unsupplied = new Map(cards.filter(({ original }) =>
+    original.type !== 0 && !original.memoryState?.lastReviewSeconds).map(card => [card.id, card]));
+  if (!unsupplied.size) return;
+
+  // Read one card at a time to avoid holding the whole SQLite history in memory.
+  let currentId;
+  let entries = [];
+  let lastReviewSeconds;
+  function keepCardHistory() {
+    const card = unsupplied.get(currentId);
+    if (!card) return;
+    if (card.original.lastReviewSeconds === undefined && lastReviewSeconds !== undefined) {
+      card.original.lastReviewSeconds = lastReviewSeconds;
+    }
+    if (!card.original.memoryState) {
+      const history = selectFsrsHistory(entries, presets?.get(card.deckId)?.fsrs?.ignoreReviewsBefore);
+      if (history) card.original.fsrsHistory = history;
+    }
+  }
+
+  db.exec({
+    sql: `SELECT r.cid, r.id, r.ease, r.ivl, r.factor, r.type
+      FROM revlog r JOIN cards c ON c.id = r.cid
+      WHERE c.type != 0 ORDER BY r.cid, r.id`,
+    rowMode: 'array',
+    callback: ([cardId, time, rating, interval, easeFactor, kind]) => {
+      if (cardId !== currentId) {
+        keepCardHistory();
+        currentId = cardId;
+        entries = [];
+        lastReviewSeconds = undefined;
+      }
+      const card = unsupplied.get(cardId);
+      if (!card || !Number.isSafeInteger(time) || time <= 0 ||
+          ![rating, interval, easeFactor, kind].every(Number.isSafeInteger)) return;
+      const entry = { time, rating, interval, easeFactor, kind };
+      if (affectsScheduling(entry)) lastReviewSeconds = Math.floor(time / 1000);
+      if (!card.original.memoryState) entries.push(entry);
+    },
+  });
+  keepCardHistory();
 }
 
 function readCollection(sql, bytes) {
@@ -154,7 +204,6 @@ function readCollection(sql, bytes) {
       const template = model?.templates[model.cloze ? 0 : row.ord];
       if (!template || !decks.has(row.did)) throw new Error('カードのデッキかテンプレートが見つかりません。');
       const values = row.flds.split('\x1f');
-      const memoryState = readMemoryState(row.data);
       return {
         id: row.id,
         noteId: row.note_id,
@@ -179,11 +228,12 @@ function readCollection(sql, bytes) {
           lapses: row.lapses,
           remainingSteps: row.remaining_steps,
           flag: row.flags & 7,
-          ...(memoryState && { memoryState }),
+          ...readFsrsCardData(row.data),
         },
       };
     });
     if (!cards.length) throw new Error('カードが入っていないAPKGです。');
+    readFsrsHistory(db, cards, originalDeckSettings);
     return { createdAt: col.crt, decks, cards, originalDeckSettings };
   } finally {
     db.close();

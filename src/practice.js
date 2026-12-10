@@ -83,11 +83,12 @@ export function gradePlan(settings, card, attempt, grade, now, originalPreset, l
   if (settings.fsrsEnabled) {
     const phase = !attempt && card.original.type === 0 ? 'new'
       : isRetry(card, attempt) ? usesRelearnInterval(card, attempt) ? 'relearning' : 'learning' : 'review';
-    const lastReview = attempt?.answered ?? (card.original.memoryState?.lastReviewSeconds ?? 0) * 1000;
-    const day = studyDayStart(now);
-    const elapsed = lastReview ? Math.max(0, Math.round((day - studyDayStart(lastReview)) / DAY)) : 0;
+    const lastReview = attempt?.answered ??
+      (card.original.memoryState?.lastReviewSeconds ?? card.original.lastReviewSeconds ?? 0) * 1000;
+    const nextDay = advanceCalendarDay(studyDayStart(now), 1);
+    const elapsed = lastReview ? Math.max(0, Math.floor((nextDay - lastReview) / DAY)) : 0;
     return planFsrsGrade({ settings, originalPreset, card, attempt, grade, phase, elapsed,
-      rollover: (advanceCalendarDay(day, 1) - now) / 1000,
+      rollover: (nextDay - now) / 1000, nextDay: nextDay / 1000,
       previousDays: Math.round(scheduledReviewInterval(card, attempt) / DAY), loadBalance,
     });
   }
@@ -396,7 +397,7 @@ function orderDueReviews(cards, collection, progress, importedAt, now, hidden, {
     const memory = attempt ? attempt.fsrsMemory : card.original.memoryState;
     if (sortByRecall && fsrsEnabled) {
       const elapsedDays = Math.max(0, overdueDays + interval / DAY);
-      const lastReview = attempt?.answered ?? (memory?.lastReviewSeconds ?? 0) * 1000;
+      const lastReview = attempt?.answered ?? (memory?.lastReviewSeconds ?? card.original.lastReviewSeconds ?? 0) * 1000;
       recall = fsrsRelativeRecall({
         memory, attempt, originalPreset: collection.originalDeckSettings?.get(card.deckId), retentionOverride: fsrsRetention,
         elapsedSeconds: lastReview ? Math.floor(now / 1000) - Math.floor(lastReview / 1000) : elapsedDays * DAY / 1000,
@@ -757,7 +758,8 @@ export function applyStudyReset(cards, resetIds) {
       ...card,
       original: {
         ...card.original, type: 0, queue: 0, reps: 0, lapses: 0,
-        due: card.original.type === 0 ? card.original.due : card.id, memoryState: undefined,
+        due: card.original.type === 0 ? card.original.due : card.id,
+        memoryState: undefined, fsrsHistory: undefined, lastReviewSeconds: undefined,
       },
     }
     : card);
