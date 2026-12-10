@@ -163,6 +163,7 @@
       </div>
     </div>
     <div id="diagnostic-tools">
+      <button id="suspend-current-card" type="button" hidden>このカードを一時停止</button>
       <button id="viewport-report-button" type="button">表示診断</button>
       <details id="viewport-report" hidden>
         <summary>画面サイズの記録</summary>
@@ -420,11 +421,12 @@
           <button id="study-search-results" type="button" disabled>検索結果を演習</button>
           <button id="select-study-cards" type="button">カードを選択</button>
           <button id="study-selected-cards" type="button" hidden disabled>選んだカードを演習</button>
+          <button id="suspend-selected-cards" type="button" hidden disabled>選んだカードを一時停止</button>
           <button id="reset-selected-cards" type="button" hidden disabled>選んだカードを新規に戻す</button>
           <small>選んだカードの採点と復習予定は元のデッキに保存されます。</small>
           <p id="browser-study-status" role="status"></p>
         </div>
-        <small class="card-search-help">deck: デッキ名、tag: タグ、is:new 新規、is:due 期限、is:learning 習得中、flag:1〜7、先頭に - で除外</small>
+        <small class="card-search-help">deck: デッキ名、tag: タグ、is:new 新規、is:due 期限、is:learning 習得中、is:suspended 一時停止、flag:1〜7、先頭に - で除外</small>
       </form>
       <div class="card-browser-grid">
         <aside id="browser-decks" aria-label="デッキ"></aside>

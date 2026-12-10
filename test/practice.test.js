@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { burySiblings, cardKind, gradeInterval, gradePlan, parseLearningSteps, usesRelearnInterval, hiddenForToday, hideForToday, orderedCards, recordGrade, restoreHidden, studyQueue, undoGrade, parseInterval, formatInterval, recordDailyAnswer, resetStudy, applyStudyReset } from '../src/practice.js';
+import { burySiblings, cardKind, gradeInterval, gradePlan, parseLearningSteps, usesRelearnInterval, hiddenForToday, hideForToday, orderedCards, recordGrade, restoreHidden, studyQueue, undoGrade, parseInterval, formatInterval, recordDailyAnswer, resetStudy, applyStudyReset, applyCardSuspensions, setCardSuspensions } from '../src/practice.js';
 
 const now = new Date(2026, 11, 10, 12).getTime();
 const minute = 60_000;
@@ -288,4 +288,21 @@ test('relearning steps start only on a lapse and survive a step that crosses the
   const imported = { ...card, original: { ...card.original, type: 3, queue: 1, remainingSteps: 1001 } };
   assert.equal(gradePlan(settings, imported, undefined, 'hard', now).interval.amount, 15);
   assert.equal(gradePlan(settings, imported, undefined, 'good', now).learningStep, undefined);
+});
+
+test('suspension changes queue eligibility without changing the underlying due date or type', () => {
+  const fresh = newCard(1);
+  const review = { id: 2, original: { type: 2, queue: -1, due: 23 } };
+  const learning = { id: 3, original: { type: 3, queue: -1, due: now / 1000 } };
+  const dayLearning = { id: 4, original: { type: 3, queue: -1, due: 1 } };
+  const source = [fresh, review, learning, dayLearning];
+  const overrides = setCardSuspensions(undefined, source, new Set([1]), true);
+  assert.deepEqual(overrides, { 1: true });
+  assert.deepEqual(applyCardSuspensions(source, overrides).map(card => card.original.queue), [-1, -1, -1, -1]);
+  const resumed = setCardSuspensions(overrides, source, new Set([1, 2, 3, 4]), false);
+  assert.deepEqual(resumed, { 2: false, 3: false, 4: false });
+  const cards = applyCardSuspensions(source, resumed);
+  assert.deepEqual(cards.map(card => card.original.queue), [0, 2, 1, 3]);
+  assert.deepEqual(cards.map(card => card.original.due), source.map(card => card.original.due));
+  assert.equal(studyQueue(cards, deck, {}, now).card.id, 3);
 });

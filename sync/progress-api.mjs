@@ -18,11 +18,12 @@ export async function syncProgress(request, database, permittedOrigin) {
   const withOptions = url.searchParams.get('deckOptions') === '1';
   const steps = withOptions ? url.searchParams.get('steps') : null;
   const withRelearning = steps === '2';
+  const withSuspensions = url.searchParams.get('suspensions') === '1';
   const withTemporaryLimits = withOptions && url.searchParams.get('dayLimits') === '1';
   const withLearning = withRelearning || steps === '1';
   const requiresUpdate = snapshot => (!withCards && snapshot.cardChanges) ||
     (!withLearning && usesStepFormat(snapshot)) || (!withRelearning && usesStepFormat(snapshot, true)) ||
-    (!withTemporaryLimits && hasTemporaryLimits(snapshot.deckOptions));
+    (!withTemporaryLimits && hasTemporaryLimits(snapshot.deckOptions)) || (!withSuspensions && snapshot.suspensions !== undefined);
   const load = () => database.prepare(
     'SELECT revision, snapshot FROM sync_progress WHERE account_id = ? AND package_id = ?',
   ).bind(accountId, packageId).first();
@@ -53,7 +54,7 @@ export async function syncProgress(request, database, permittedOrigin) {
   // Older clients must not overwrite features they cannot restore.
   if (requiresUpdate(snapshot)) return json({ code: 'client_update_required' }, 426);
   if (!withOptions) delete snapshot.deckOptions;
-  if (revision > 0 && (!withCards || !withOptions || !withRelearning || !withTemporaryLimits)) {
+  if (revision > 0 && (!withCards || !withOptions || !withRelearning || !withTemporaryLimits || !withSuspensions)) {
     const previous = await load();
     if (previous?.revision !== revision) return json({ code: 'stale_revision' }, 409);
     const stored = JSON.parse(previous.snapshot);

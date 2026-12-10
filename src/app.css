@@ -361,8 +361,8 @@ select, input[inputmode] {
 #saved-card-search-status:empty { display: none; }
 .browser-study-action { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
 .browser-study-action button { background: #a93621; color: #fff; border-color: transparent; font-weight: 700; }
-.browser-study-action #select-study-cards, .browser-study-action #reset-selected-cards { color: #332b24; border-color: var(--line); background: #fff; }
-.browser-study-action #reset-selected-cards:disabled { color: #655d55; background: #eeebe2; }
+.browser-study-action #select-study-cards, .browser-study-action :is(#reset-selected-cards, #suspend-selected-cards) { color: #332b24; border-color: var(--line); background: #fff; }
+.browser-study-action :is(#reset-selected-cards, #suspend-selected-cards):disabled { color: #655d55; background: #eeebe2; }
 #card-search[data-selecting] #select-study-cards { color: #8d331f; background: #f6ebe6; }
 .browser-study-action button:disabled { color: #655d55; background: #eeebe2; }
 .browser-study-action small, #browser-study-status { color: #5b635b; font-size: 12px; }

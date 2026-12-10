@@ -151,7 +151,9 @@ function packageSummary(name, cards, progress, settings, addedCards = []) {
   let fresh = 0;
   for (const group of [cards, addedCards]) {
     for (const card of group) {
-      if (!progress?.[card.id] && (resets.has(card.id) || (card.original.type === 0 && card.original.queue !== -1))) fresh++;
+      const reset = resets.has(card.id);
+      const suspended = settings?.suspensions?.[card.id] ?? (!reset && card.original.queue === -1);
+      if (!suspended && !progress?.[card.id] && (reset || card.original.type === 0)) fresh++;
     }
   }
   return { name, total: cards.length + addedCards.length, fresh };
@@ -321,7 +323,7 @@ function learningSnapshot(progress, history) {
   const settings = progress?.settings ?? {};
   return {
     format: 1, progress: progress?.answers ?? {}, daily: progress?.daily ?? null,
-    flags: settings.flags ?? {}, resetIds: settings.resetIds ?? [], hiddenToday: settings.hiddenToday ?? null,
+    flags: settings.flags ?? {}, ...(settings.suspensions && { suspensions: settings.suspensions }), resetIds: settings.resetIds ?? [], hiddenToday: settings.hiddenToday ?? null,
     reviews: history.map(({ packageId: _package, ...entry }) => entry),
   };
 }
@@ -438,6 +440,7 @@ export function saveSyncSnapshot(id, expectedRevision, checkpoint, snapshot) {
           next.edits = snapshot.cardChanges.edits;
         }
         settings.flags = snapshot.flags;
+        settings.suspensions = snapshot.suspensions;
         settings.resetIds = snapshot.resetIds;
         settings.hiddenToday = snapshot.hiddenToday ?? undefined;
         settings.studyPosition = undefined;

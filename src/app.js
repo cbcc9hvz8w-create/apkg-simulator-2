@@ -7,8 +7,8 @@ import { followCardLinks, openCardLink, showCard } from './render.js';
 import { listPackages, loadReviewHistory, loadSession, removePackage, saveArchive, savePackage, saveProgress, saveSyncSnapshot, selectPackage } from './storage.js';
 import {
   burySiblings, cardKind, cardSchedule, dailyBuckets, defaultDailyLimit, formatInterval, gradePlan, grades, orderedCards,
-  applyStudyReset, hiddenForToday, hideForToday, recordDailyAnswer, recordGrade,
-  remainingNewCount, resetStudy, restoreHidden, studyDayStart, studyQueue, undoGrade,
+  applyCardSuspensions, applyStudyReset, hiddenForToday, hideForToday, recordDailyAnswer, recordGrade,
+  remainingNewCount, resetStudy, restoreHidden, setCardSuspensions, studyDayStart, studyQueue, undoGrade,
 } from './practice.js';
 import { displayDeckNames, renameDeck } from './deck-names.js';
 import { deckStudyOptions, saveDeckStudyOptions } from './deck-study-options.js';
@@ -46,6 +46,7 @@ const grading = document.querySelector('#grades');
 const scope = document.querySelector('#scope');
 const undoButton = document.querySelector('#undo');
 const hideTodayButton = document.querySelector('#hide-today');
+const suspendCardButton = document.querySelector('#suspend-current-card');
 const restoreHiddenButton = document.querySelector('#restore-hidden');
 const options = document.querySelector('#options');
 const form = document.querySelector('#options-form');
@@ -154,6 +155,7 @@ function updateSprint() {
   const blocked = sprintBlocksStudy(sprint, now);
   reveal.disabled = blocked;
   hideTodayButton.disabled = blocked;
+  suspendCardButton.disabled = blocked;
   for (const button of grading.querySelectorAll('button')) button.disabled = blocked;
 }
 
@@ -195,7 +197,7 @@ function update(preferredId) {
   const queue = studyQueue(cards, state.collection, state.progress, now, state.importedAt,
     { ...studyOptions.limitsForDeck(state.settings.scope, studyDayStart(now)), reviewMix: options.reviewMix }, state.daily, scopeLimits, hiddenToday, false, scopeCards);
   const preferred = preferredId === undefined || hiddenForToday(hiddenToday, now).includes(preferredId)
-    ? undefined : cards.find(card => card.id === preferredId);
+    ? undefined : cards.find(card => card.id === preferredId && card.original.queue !== -1);
   current = preferred ?? queue.card;
   const filtered = Boolean(state.settings.filteredStudy);
   filteredStudyBar.hidden = !filtered;
@@ -206,6 +208,7 @@ function update(preferredId) {
   controls.hidden = false;
   undoButton.hidden = !canUndo(state.undo, now);
   hideTodayButton.hidden = !current;
+  suspendCardButton.hidden = !current;
   restoreHiddenButton.hidden = queue.hiddenCount === 0;
   restoreHiddenButton.textContent = `非表示カードを表示（${queue.hiddenCount.toLocaleString('ja-JP')}枚）`;
   status.textContent = current ? '' : queue.capReached
@@ -249,8 +252,12 @@ function allSourceCards() {
   return [...state.collection.cards, ...state.addedCards];
 }
 
+function studySourceCards() {
+  return applyCardSuspensions(applyStudyReset(allSourceCards(), state.settings.resetIds), state.settings.suspensions);
+}
+
 function readScope() {
-  const source = applyStudyReset(allSourceCards(), state.settings.resetIds);
+  const source = studySourceCards();
   const collection = { ...state.collection, cards: editedCards(source, state.edits) };
   const selected = state.settings.scope;
   studyOptions = deckStudyOptions(collection.decks, state.settings);
@@ -274,7 +281,7 @@ function setScope(useSavedPosition = false, tabPosition) {
   const hidden = hiddenForToday(state.settings.hiddenToday, Date.now());
   const position = useSavedPosition && [tabPosition, state.settings.studyPosition].find(checkpoint =>
     checkpoint?.revision === state.revision && checkpoint.scope === state.settings.scope &&
-    !hidden.includes(checkpoint.cardId) && cards.some(card => card.id === checkpoint.cardId));
+    !hidden.includes(checkpoint.cardId) && cards.some(card => card.id === checkpoint.cardId && card.original.queue !== -1));
   answer = position?.answer ?? false;
   savedScroll = position ? { cardId: position.cardId, top: position.scrollY } : undefined;
   update(position?.cardId);
@@ -315,7 +322,7 @@ async function startSession(resumeTab = false) {
 async function persist(changes, historyChange) {
   const next = { ...state, ...changes };
   const syncChanged = historyChange || next.edits !== state.edits || next.addedCards !== state.addedCards ||
-    ['flags', 'hiddenToday', 'resetIds', ...studyOptionKeys]
+    ['flags', 'hiddenToday', 'resetIds', 'suspensions', ...studyOptionKeys]
     .some(key => next.settings[key] !== state.settings[key]);
   await saveProgress(next, historyChange);
   state = { ...next, revision: next.revision + 1 };
@@ -383,7 +390,7 @@ async function gradeCard(grade) {
     const reviewId = state.revision + 1;
     const event = { reviewId, cardId: current.id, ...marked.progress[current.id] };
     const buried = Object.values(options.burySiblings ?? {}).some(Boolean) ? burySiblings({
-      cards: applyStudyReset(allSourceCards(), state.settings.resetIds), current, progress: state.progress,
+      cards: studySourceCards(), current, progress: state.progress,
       hiddenToday: state.settings.hiddenToday, now, importedAt: state.importedAt, options: options.burySiblings,
     }) : [];
     let settings = state.settings;
@@ -443,11 +450,31 @@ function restoreHiddenInScope() {
   });
 }
 
+async function changeSuspension(ids, suspended, undo = state.undo) {
+  const source = applyStudyReset(allSourceCards(), state.settings.resetIds);
+  const suspensions = setCardSuspensions(state.settings.suspensions, source, ids, suspended);
+  await persist({ settings: { ...state.settings, suspensions }, undo });
+  cards = readScope();
+}
+
+function suspendCurrentCard() {
+  return run(async () => {
+    if (!studying || !current || dialogOpen() || isStudyPaused()) return;
+    const id = current.id;
+    await changeSuspension(new Set([id]), true, { type: 'suspend-card', id });
+    answer = false;
+    update();
+    showStudyToast('このカードを一時停止しました。');
+  });
+}
+
 function undo() {
   return run(async () => {
     const entry = state?.undo;
     if (!studying || !canUndo(entry, Date.now()) || dialogOpen()) return;
-    if (entry.type === 'hide-today') {
+    if (entry.type === 'suspend-card') {
+      await changeSuspension(new Set([entry.id]), false, null);
+    } else if (entry.type === 'hide-today') {
       const hiddenToday = restoreHidden(state.settings.hiddenToday, new Set([entry.id]));
       await persist({ settings: { ...state.settings, hiddenToday }, undo: undefined });
     } else {
@@ -467,6 +494,7 @@ function undo() {
 
 undoButton.addEventListener('click', undo);
 hideTodayButton.addEventListener('click', hideCurrentForToday);
+suspendCardButton.addEventListener('click', suspendCurrentCard);
 restoreHiddenButton.addEventListener('click', restoreHiddenInScope);
 async function selectScope(id, preserveFilter = false) {
   if (id !== state.settings.scope || (!preserveFilter && state.settings.filteredStudy)) {
@@ -488,7 +516,7 @@ const openDeckList = setupDeckList(deckList, selectScope);
 function deckListState() {
   return {
     id: state.id, collection: state.collection, progress: state.progress, selected: state.settings.scope,
-    cards: applyStudyReset(allSourceCards(), state.settings.resetIds),
+    cards: studySourceCards(),
   };
 }
 
@@ -779,6 +807,24 @@ const openCardBrowser = setupCardBrowser(cardBrowser, {
       drainImport();
     }
   },
+  async onSuspend(ids, suspended) {
+    if (busy) throw new Error('処理が完了してからもう一度お試しください。');
+    const selected = new Set(ids);
+    busy = true;
+    try {
+      const previous = state.undo;
+      const undo = previous?.type === 'suspend-card' && selected.has(previous.id) ? null : previous;
+      await changeSuspension(selected, suspended, undo);
+      const currentId = current?.id;
+      if (suspended && selected.has(currentId)) {
+        answer = false;
+        update();
+      } else update(currentId);
+    } finally {
+      busy = false;
+      drainImport();
+    }
+  },
   async onAdd(deckId, fields) {
     if (!state.collection.decks.has(deckId)) throw new Error('追加先のデッキを選んでください。');
     const card = basicCard(applyStudyReset(allSourceCards(), state.settings.resetIds), deckId, fields);
@@ -843,6 +889,7 @@ toolsDialog.addEventListener('close', resetProgressFileDownload);
 function openTools(title) {
   if (busy || dialogOpen()) return;
   progressFileTools.hidden = !state || studying;
+  suspendCardButton.hidden = !studying || !current;
   progressFileTools.open = false;
   progressFileStatus.textContent = '';
   toolsDialog.querySelector('#study-tools-title').textContent = title;
@@ -853,7 +900,7 @@ document.querySelector('#study-tools').addEventListener('click', () => openTools
 librarySettings.addEventListener('click', () => openTools('設定'));
 toolsDialog.addEventListener('click', event => {
   const button = event.target.closest('button');
-  if (button && ['decks-button', 'toggle-masks', 'show-image', 'history-button', 'settings', 'gamepad-button', 'study-update'].includes(button.id)) {
+  if (button && ['decks-button', 'toggle-masks', 'show-image', 'history-button', 'settings', 'gamepad-button', 'study-update', 'suspend-current-card'].includes(button.id)) {
     toolsDialog.close();
   }
 }, { capture: true });

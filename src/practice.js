@@ -424,6 +424,31 @@ export function remainingNewCount(cards, progress) {
   return cards.filter(card => isRemainingNew(card, progress)).length;
 }
 
+function resumedQueue(card) {
+  if (card.original.type === 0) return 0;
+  if (isRetry(card)) return isIntradayLearning(card, importedSchedule(card)) ? 1 : 3;
+  return 2;
+}
+
+export function applyCardSuspensions(cards, suspensions) {
+  if (!suspensions) return cards;
+  return cards.map(card => {
+    const suspended = suspensions[card.id];
+    if (suspended === undefined || suspended === (card.original.queue === -1)) return card;
+    return { ...card, original: { ...card.original, queue: suspended ? -1 : resumedQueue(card) } };
+  });
+}
+
+export function setCardSuspensions(current, cards, selected, suspended) {
+  const result = { ...current };
+  for (const card of cards) {
+    if (!selected.has(card.id)) continue;
+    if (suspended === (card.original.queue === -1)) delete result[card.id];
+    else result[card.id] = suspended;
+  }
+  return Object.keys(result).length ? result : undefined;
+}
+
 export function applyStudyReset(cards, resetIds) {
   if (!resetIds?.length) return cards;
   const reset = new Set(resetIds);

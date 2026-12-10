@@ -30,11 +30,14 @@ export function validateSnapshot(value, allowedCards, allowedDecks) {
   const added = new Set(changes?.added.map(card => card.id) ?? []);
   const known = id => cardId(id) && (id < 0 ? added.has(id) : !allowedCards || allowedCards.has(id));
   const knownList = list => ids(list) && list.every(known);
+  const validSuspensions = value.suspensions === undefined || (record(value.suspensions) &&
+    Object.entries(value.suspensions).every(([id, suspended]) => String(Number(id)) === id && known(Number(id)) &&
+      typeof suspended === 'boolean'));
   const validDaily = value.daily === null || (record(value.daily) && time(value.daily.day) &&
     knownList(value.daily.new) && knownList(value.daily.review));
   const validHidden = value.hiddenToday === null || (record(value.hiddenToday) && time(value.hiddenToday.day) &&
     knownList(value.hiddenToday.ids));
-  if (!validDaily || !validHidden || !knownList(value.resetIds)) return false;
+  if (!validSuspensions || !validDaily || !validHidden || !knownList(value.resetIds)) return false;
 
   const reviewIds = new Set();
   for (const entry of value.reviews) {
@@ -48,7 +51,7 @@ export function validateSnapshot(value, allowedCards, allowedDecks) {
 }
 
 export function hasProgress(snapshot) {
-  return Boolean(Object.keys(snapshot.progress).length || Object.keys(snapshot.flags).length ||
+  return Boolean(Object.keys(snapshot.progress).length || Object.keys(snapshot.flags).length || Object.keys(snapshot.suspensions ?? {}).length ||
     snapshot.reviews.length || snapshot.resetIds.length || snapshot.daily?.new.length ||
     snapshot.daily?.review.length || snapshot.hiddenToday?.ids.length);
 }

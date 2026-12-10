@@ -46,7 +46,7 @@ function mergeDaily(before, local, remote) {
 // Merge only append-only grading on different cards. Settings, resets, manual
 // hiding and edits to existing history still require the two copies to agree.
 export function mergeIndependentReviews(base, local, remote) {
-  for (const field of ['flags', 'resetIds', 'hiddenToday', 'deckOptions', 'cardChanges']) {
+  for (const field of ['flags', 'resetIds', 'hiddenToday', 'suspensions', 'deckOptions', 'cardChanges']) {
     if (!same(base[field], local[field]) || !same(base[field], remote[field])) return undefined;
   }
   const localAdded = addedReviews(base.reviews, local.reviews);

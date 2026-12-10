@@ -48,7 +48,7 @@ export async function synchronizeProgress({ id, collection, revision }, key, app
   const allowedDecks = new Set(collection.decks.keys());
   if (!validateSnapshot(local.snapshot, allowedCards, allowedDecks)) throw new Error('この端末の学習記録の形式を確認できませんでした。');
 
-  const route = '/progress/' + encodeURIComponent(id) + '?deckOptions=1&cards=1&steps=2&dayLimits=1';
+  const route = '/progress/' + encodeURIComponent(id) + '?deckOptions=1&cards=1&steps=2&dayLimits=1&suspensions=1';
   const accountHeader = { Authorization: `Bearer ${key}`, 'X-APKG-Sync-Account': account };
   const remote = await call(route, { headers: accountHeader });
   if (remote.keyRequired) return 'key-required';
