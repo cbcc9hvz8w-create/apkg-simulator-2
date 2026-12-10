@@ -1,5 +1,5 @@
 import { usesStepFormat, validateSnapshot } from './snapshot.mjs';
-import { hasTemporaryLimits } from './study-options.mjs';
+import { hasReviewOrder, hasTemporaryLimits } from './study-options.mjs';
 import { authorizeSync, json, readJson, trustedWriteOrigin } from './http.mjs';
 
 const path = /^\/api\/sync\/v1\/progress\/([a-f0-9]{64})$/;
@@ -19,6 +19,7 @@ export async function syncProgress(request, database, permittedOrigin) {
   const steps = withOptions ? url.searchParams.get('steps') : null;
   const withRelearning = steps === '2';
   const withSuspensions = url.searchParams.get('suspensions') === '1';
+  const withReviewOrder = withOptions && url.searchParams.get('reviewOrder') === '1';
   const limitVersion = withOptions ? url.searchParams.get('dayLimits') : null;
   const withSharedReviewLimit = limitVersion === '3';
   const withParentLimits = withSharedReviewLimit || limitVersion === '2';
@@ -26,6 +27,7 @@ export async function syncProgress(request, database, permittedOrigin) {
   const withLearning = withRelearning || steps === '1';
   const requiresUpdate = snapshot => (!withCards && snapshot.cardChanges) ||
     (!withLearning && usesStepFormat(snapshot)) || (!withRelearning && usesStepFormat(snapshot, true)) ||
+    (!withReviewOrder && hasReviewOrder(snapshot.deckOptions)) ||
     (!withTemporaryLimits && hasTemporaryLimits(snapshot.deckOptions)) ||
     (!withSharedReviewLimit && snapshot.deckOptions?.newCardsIgnoreReviewLimit !== undefined) ||
     (!withParentLimits && snapshot.deckOptions?.applyParentLimits !== undefined) || (!withSuspensions && snapshot.suspensions !== undefined);
@@ -59,7 +61,7 @@ export async function syncProgress(request, database, permittedOrigin) {
   // Older clients must not overwrite features they cannot restore.
   if (requiresUpdate(snapshot)) return json({ code: 'client_update_required' }, 426);
   if (!withOptions) delete snapshot.deckOptions;
-  if (revision > 0 && (!withCards || !withOptions || !withRelearning || !withSharedReviewLimit || !withSuspensions)) {
+  if (revision > 0 && (!withCards || !withOptions || !withRelearning || !withSharedReviewLimit || !withSuspensions || !withReviewOrder)) {
     const previous = await load();
     if (previous?.revision !== revision) return json({ code: 'stale_revision' }, 409);
     const stored = JSON.parse(previous.snapshot);

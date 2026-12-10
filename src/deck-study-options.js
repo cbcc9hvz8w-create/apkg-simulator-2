@@ -127,6 +127,7 @@ export function saveDeckStudyOptions(settings, scope, next, inherited) {
     own.orderSeed = next.orderSeed;
   }
   if ((next.reviewMix ?? 'deck') !== (inherited.reviewMix ?? 'deck')) own.reviewMix = next.reviewMix ?? 'deck';
+  if ((next.reviewOrder ?? 'deck') !== (inherited.reviewOrder ?? 'deck')) own.reviewOrder = next.reviewOrder ?? 'deck';
   if ((next.optionLabel ?? '') !== (inherited.optionLabel ?? '')) own.optionLabel = next.optionLabel;
   const deckStudy = { ...settings.deckStudy };
   if (Object.keys(own).length) deckStudy[scope] = own;

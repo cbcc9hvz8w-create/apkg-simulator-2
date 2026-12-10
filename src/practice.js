@@ -272,6 +272,36 @@ function scheduling(card, collection, attempt) {
   return { due, intraday };
 }
 
+function orderDueReviews(cards, collection, progress, importedAt, now, hidden, order) {
+  if (!order || order === 'deck') return cards;
+  const reviews = [];
+  const learning = [];
+  for (const [index, card] of cards.entries()) {
+    if (hidden.has(card.id) || !canShow(card, importedAt, now)) continue;
+    const attempt = progress[card.id];
+    if (!attempt && card.original.type === 0) continue;
+    const { due, intraday } = scheduling(card, collection, attempt);
+    if (intraday || due > now) continue;
+    let interval = (card.original.interval ?? 0) * DAY;
+    if (attempt) {
+      // A day-based interval starts at the study day boundary, which can
+      // include a daylight-saving adjustment.
+      interval = due === studyDayStart(due)
+        ? Math.round((due - studyDayStart(attempt.answered)) / DAY) * DAY
+        : due - attempt.answered;
+    }
+    (isRetry(card, attempt) ? learning : reviews).push({ index, card, due, interval });
+  }
+  const ordered = cards.slice();
+  const compare = order === 'due' ? (a, b) => a.due - b.due
+    : order === 'short-interval' ? (a, b) => a.interval - b.interval : (a, b) => b.interval - a.interval;
+  for (const group of [learning, reviews]) {
+    const sorted = group.slice().sort(compare);
+    group.forEach(({ index }, position) => { ordered[index] = sorted[position].card; });
+  }
+  return ordered;
+}
+
 export function cardSchedule(card, collection, attempt, importedAt, now, hidden) {
   const newCard = !attempt && card.original.type === 0;
   const learning = isRetry(card, attempt);
@@ -342,6 +372,7 @@ export function studyQueue(cards, collection, progress, now, importedAt, queueOp
     ? dailyLimitCheck(limitCards, today, queueOptions, perDeck, true) : undefined;
   const available = { new: 0, review: 0 };
   const hidden = new Set(hiddenForToday(hiddenToday, now));
+  cards = orderDueReviews(cards, collection, progress, importedAt, now, hidden, queueOptions.reviewOrder);
   let hiddenCount = 0;
   let newCount = 0;
   let retryCount = 0;

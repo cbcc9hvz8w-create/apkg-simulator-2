@@ -235,6 +235,14 @@
             <option value="mix">復習と混ぜる</option>
           </select>
         </label>
+        <label class="options-stacked">復習カードを並べる順序
+          <select id="review-order">
+            <option value="deck">デッキの出題順</option>
+            <option value="due">期限が早い順</option>
+            <option value="short-interval">復習間隔が短い順</option>
+            <option value="long-interval">復習間隔が長い順</option>
+          </select>
+        </label>
         <button id="options-exam-defaults" type="submit" name="save" value="exam" formnovalidate>不正解30分・正解5日・上限9999枚を適用</button>
         <label class="options-stacked options-name">プリセット名
           <input id="options-name" type="text" maxlength="80">
@@ -243,7 +251,7 @@
           <summary>Ankiの元設定</summary>
           <p id="anki-preset-name"></p>
           <dl></dl>
-          <p>習得・再習得ステップ、1〜9999枚の上限、新規カード表示のタイミング、兄弟カードの非表示を入力欄に反映できます。</p>
+          <p>習得・再習得ステップ、1〜9999枚の上限、新規・復習カードの表示順、兄弟カードの非表示を入力欄に反映できます。</p>
           <button type="button">対応する値を入力欄に反映</button>
         </details>
       </section>

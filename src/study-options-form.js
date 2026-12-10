@@ -7,6 +7,7 @@ export function setupStudyOptionsForm(form) {
   const name = form.querySelector('#options-name');
   const order = form.querySelector('#order');
   const reviewMix = form.querySelector('#new-review-mix');
+  const reviewOrder = form.querySelector('#review-order');
   const limits = Object.fromEntries(dailyBuckets.map(bucket => [bucket, form.querySelector(`#limit-${bucket}`)]));
   const applyParentLimits = form.querySelector('#apply-parent-limits');
   const newCardsIgnoreReviewLimit = form.querySelector('#new-ignore-review-limit');
@@ -90,6 +91,7 @@ export function setupStudyOptionsForm(form) {
     for (const [queue, input] of Object.entries(siblingControls)) input.checked = settings.burySiblings?.[queue] ?? false;
     order.value = settings.order ?? 'original';
     reviewMix.value = settings.reviewMix ?? 'deck';
+    reviewOrder.value = settings.reviewOrder ?? 'deck';
     name.value = settings.optionLabel ?? '';
   }
 
@@ -204,6 +206,7 @@ export function setupStudyOptionsForm(form) {
           : newCardsIgnoreReviewLimit.checked ? undefined : false,
         order: basicOnly ? previous.order ?? 'original' : order.value,
         reviewMix: basicOnly ? previous.reviewMix ?? 'deck' : reviewMix.value,
+        reviewOrder: basicOnly ? previous.reviewOrder : reviewOrder.value === 'deck' ? undefined : reviewOrder.value,
         orderSeed: previous.orderSeed, optionLabel: basicOnly ? previous.optionLabel : name.value.trim(),
       };
     },

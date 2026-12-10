@@ -11,6 +11,22 @@ const deck = {
   cards: [newCard(1), newCard(2), newCard(3, 3)],
 };
 
+test('explicit review order uses current intervals and keeps due intraday cards first', () => {
+  const review = { id: 4, deckId: 2, original: { type: 2, queue: 2, due: -2, interval: 10 } };
+  const retry = { id: 5, deckId: 2, original: { type: 3, queue: 1, due: now / 1000 - 5 } };
+  const cards = [review, ...deck.cards];
+  const day = 86_400_000;
+  const progress = { 1: { grade: 'good', due: now - day, answered: now - 3 * day } };
+  const next = (cards, reviewOrder) => studyQueue(cards, deck, progress, now, now, {
+    reviewOrder, reviewMix: 'review-first', review: 1, newCardsIgnoreReviewLimit: false,
+  }).card.id;
+  assert.equal(next(cards, 'short-interval'), 1);
+  assert.equal(next(cards, 'long-interval'), 4);
+  assert.equal(next(cards, 'due'), 4);
+  assert.equal(next([...cards, retry], 'short-interval'), 5);
+  assert.deepEqual(cards.map(card => card.id), [4, 1, 2, 3]);
+});
+
 test('cards hidden for the day come back at rollover or after restoring their scope', () => {
   const before = new Date(2026, 11, 10, 3, 59).getTime();
   const nextDay = new Date(2026, 11, 10, 4).getTime();

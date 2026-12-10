@@ -12,6 +12,7 @@ const optionChecks = {
   order: value => ['original', 'shuffle'].includes(value),
   orderSeed: value => Number.isInteger(value) && value >= 0 && value <= 0xffffffff,
   reviewMix: value => ['deck', 'mix', 'new-first', 'review-first'].includes(value),
+  reviewOrder: value => ['deck', 'due', 'short-interval', 'long-interval'].includes(value),
   burySiblings: value => fields(value, ['new', 'review', 'interday'], checked => typeof checked === 'boolean'),
   optionLabel: value => typeof value === 'string' && value.length <= 80,
 };
@@ -38,6 +39,11 @@ function dailyLimitsToday(value) {
 export function hasTemporaryLimits(options) {
   return options?.dailyLimitsToday !== undefined ||
     Object.values(options?.deckStudy ?? {}).some(deck => deck.dailyLimitsToday !== undefined);
+}
+
+export function hasReviewOrder(options) {
+  return options?.reviewOrder !== undefined ||
+    Object.values(options?.deckStudy ?? {}).some(deck => deck.reviewOrder !== undefined);
 }
 
 function interval(value) {
