@@ -55,7 +55,7 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(QuietServer, directory=ROOT /
         expect(page.locator('#interval-again')).to_have_value('60')
         expect(page.locator('#interval-good')).to_have_value('6')
         expect(page.locator('#interval-relearn')).to_have_value('60')
-        page.locator('#interval-relearn').fill('12')
+        page.locator('#interval-relearn').fill('12m')
         expect(page.locator('#limit-new')).to_have_value('17')
         expect(page.locator('#limit-review')).to_have_value('8000')
         page.get_by_role('button', name='設定を保存').click()
@@ -101,10 +101,12 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(QuietServer, directory=ROOT /
         page.get_by_role('button', name='答えを表示').click()
         expect(page.locator('[data-grade="again"] small')).to_have_text('12分後')
         click_study_tool(page, '演習設定')
-        page.locator('#interval-again').fill('180')
-        page.locator('#interval-good').fill('4')
+        page.locator('#interval-again').fill('4.5h')
+        page.locator('#interval-good').fill('4d')
         page.locator('#limit-new').fill('2')  # An unsaved change outside the interval controls.
         page.get_by_role('button', name='間隔を保存', exact=True).click()
+        expect(page.locator('#interval-again')).to_have_value('270')
+        expect(page.locator('#unit-again')).to_have_value('minute')
         expect(page.locator('#interval-relearn')).to_have_value('')
         expect(page.locator('#limit-new')).to_have_value('2')
         page.locator('#options').get_by_role('button', name='閉じる').click()
@@ -119,7 +121,7 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(QuietServer, directory=ROOT /
         page.get_by_role('button', name='検索結果を演習', exact=True).click()
         expect(card).to_have_text('一段階の問題')
         page.get_by_role('button', name='答えを表示').click()
-        expect(page.locator('[data-grade="again"] small')).to_have_text('3時間後')
+        expect(page.locator('[data-grade="again"] small')).to_have_text('4.5時間後')
         expect(page.locator('[data-grade="good"] small')).to_have_text('4日後')
         page.locator('[data-grade="again"]').click()
         expect(page.locator('#counts [data-kind="retry"]')).to_have_attribute('aria-current', 'true')
@@ -131,7 +133,7 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(QuietServer, directory=ROOT /
             records.onsuccess = () => { resolve(records.result.at(-1)); db.close(); };
           };
         })""")
-        assert current_due['due'] - current_due['answered'] == 180 * 60_000
+        assert current_due['due'] - current_due['answered'] == 270 * 60_000
         choose_study_option(page, scope, label='元設定の検証::直前演習')
         click_study_tool(page, '演習設定')
         expect(page.locator('#limit-new')).to_have_value('17')

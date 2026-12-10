@@ -40,6 +40,16 @@ test('settings use exact minute delays while formatting hours', () => {
   const { progress } = recordGrade({ progress: {}, id: 1, grade: 'good', now, interval });
   assert.equal(formatInterval(interval), '4.5時間後');
   assert.equal(progress[1].due - now, minute * 270);
+  assert.deepEqual(parseInterval('３０Ｍ', 'day'), { amount: 30, unit: 'minute' });
+  assert.deepEqual(parseInterval('3h', 'minute'), { amount: 3, unit: 'hour' });
+  assert.deepEqual(parseInterval(' 4.5 h ', 'day'), interval);
+  assert.deepEqual(parseInterval('4.5', 'hour'), interval);
+  assert.deepEqual(parseInterval('1.15h', 'minute'), { amount: 69, unit: 'minute' });
+  assert.deepEqual(parseInterval('5d', 'hour'), { amount: 5, unit: 'day' });
+  assert.equal(parseInterval('0.01h', 'minute'), undefined);
+  assert.equal(parseInterval('1.5d', 'day'), undefined);
+  assert.equal(parseInterval('30m 1d', 'minute'), undefined);
+  assert.equal(parseInterval('36501d', 'minute'), undefined);
   assert.equal(parseInterval('0', 'minute'), undefined);
   assert.equal(parseInterval('1e2', 'minute'), undefined);
 });

@@ -206,6 +206,7 @@
       <section class="options-card" id="options-quick" aria-labelledby="interval-heading">
         <h3 id="interval-heading">次の出題までの間隔</h3>
         <div id="intervals-basic"></div>
+        <p id="interval-format-help">数字を入力して単位を選ぶか、30m、4.5h、5dのように入力できます。</p>
         <div class="quick-actions">
           <p>「不正解」の間隔は新規カードと復習カードの両方に適用します。復習だけ別にする場合は、下の「復習で不正解」を設定して「保存」を押します。</p>
           <button class="option-primary" type="submit" name="save" value="intervals" formnovalidate>間隔を保存</button>
@@ -256,7 +257,7 @@
           <div id="intervals-extra"></div>
           <div class="interval-control" id="relearn-control">
             <label for="interval-relearn">復習で不正解</label>
-            <input id="interval-relearn" inputmode="numeric" aria-describedby="relearn-help">
+            <input id="interval-relearn" aria-describedby="relearn-help interval-format-help">
             <select id="unit-relearn" aria-label="再習得の単位"><option value="minute">分</option><option value="hour">時間</option><option value="day">日</option></select>
           </div>
           <small id="relearn-help">復習での不正解と再習得中に使います。空欄なら上の「不正解」と同じ間隔です。</small>

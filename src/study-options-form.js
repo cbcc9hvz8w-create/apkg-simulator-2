@@ -28,7 +28,7 @@ export function setupStudyOptionsForm(form) {
     caption.textContent = label;
     const input = document.createElement('input');
     input.id = caption.htmlFor;
-    input.inputMode = 'numeric';
+    input.setAttribute('aria-describedby', 'interval-format-help');
     input.addEventListener('input', clearValidity);
     const units = document.createElement('select');
     units.id = `unit-${grade}`;
@@ -108,6 +108,7 @@ export function setupStudyOptionsForm(form) {
       current = active;
       choice.options[0].textContent = label(active);
       choice.value = 'current';
+      for (const grade of quickGrades) fillInterval(grade, gradeInterval(active, grade));
       fillRelearn(active.relearnInterval);
     },
     read(previous, action) {
@@ -120,7 +121,7 @@ export function setupStudyOptionsForm(form) {
         }
         const interval = parseInterval(input.value, units.value);
         if (!interval) {
-          input.setCustomValidity('1以上の整数を入力してください。');
+          input.setCustomValidity('1分以上の間隔を入力してください。例は30m、4.5h、5dです。');
           input.reportValidity();
           return undefined;
         }
@@ -141,7 +142,7 @@ export function setupStudyOptionsForm(form) {
       if (!basicOnly) {
         relearnInterval = relearn.value.trim() === '' ? null : parseInterval(relearn.value, relearnUnit.value);
         if (relearnInterval === undefined) {
-          relearn.setCustomValidity('1以上の整数を入力するか、空欄にしてください。');
+          relearn.setCustomValidity('間隔を入力してください。例は30mです。共通の不正解の間隔を使う場合は空欄にします。');
           relearn.reportValidity();
           return undefined;
         }

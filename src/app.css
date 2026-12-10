@@ -170,7 +170,7 @@ select, input[inputmode] {
 }
 #options::backdrop { background: rgba(49, 44, 37, .54); backdrop-filter: blur(5px); }
 #options[open] { display: grid; grid-template-rows: auto minmax(0, 1fr); gap: 12px; }
-#options-form { display: grid; align-content: start; gap: 12px; min-width: 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+#options-form { display: grid; grid-auto-rows: max-content; align-content: start; gap: 12px; min-width: 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
 .options-close-form { flex: 0 0 auto; margin: 0; }
 .options-heading { align-items: flex-start; gap: .6rem; }
 .options-heading > div { min-width: 0; }
@@ -188,6 +188,7 @@ select, input[inputmode] {
 .interval-control { display: grid; grid-template-columns: max-content minmax(0, 1fr) min(102px, 38%); gap: 8px; align-items: center; }
 #options input, #options select { width: 100%; min-width: 0; min-height: 44px; padding: 8px 12px; border: 1px solid #dedbd1; border-radius: 12px; font: inherit; color: inherit; background: white; }
 #options select { overflow: hidden; text-overflow: ellipsis; }
+#interval-format-help { margin: 8px 0 0; color: #686b63; font-size: .875rem; }
 .quick-actions { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 .quick-actions p { margin: 0; color: #686b63; font-size: 14px; }
 #options button:not(#close-options) { border-radius: 15px; border-color: #dedbd1; font-weight: 700; white-space: normal; }

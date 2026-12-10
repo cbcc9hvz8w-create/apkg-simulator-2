@@ -3,6 +3,7 @@ const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 const IMPORTED_LEARN_AHEAD = 20 * MINUTE;
 const durations = { minute: MINUTE, hour: HOUR, day: DAY };
+const intervalUnits = { m: 'minute', h: 'hour', d: 'day' };
 export const dailyBuckets = ['new', 'review'];
 export const siblingQueues = ['new', 'review', 'interday'];
 export const defaultDailyLimit = 9999;
@@ -19,12 +20,20 @@ export function gradeInterval(settings, grade, relearning = false) {
   return settings.intervals?.[grade] ?? grades[grade].interval;
 }
 
-export function parseInterval(text, unit) {
-  const input = text.normalize('NFKC').trim();
-  const amount = Number(input);
+export function parseInterval(text, selectedUnit) {
+  const match = /^(\d+(?:\.\d+)?)(?:\s*([mhd]))?$/i.exec(text.normalize('NFKC').trim());
+  if (!match) return undefined;
+  let unit = match[2] ? intervalUnits[match[2].toLowerCase()] : selectedUnit;
+  let amount = Number(match[1]);
+  if (unit === 'hour' && !Number.isInteger(amount)) {
+    const minutes = Math.round(amount * 60);
+    if (minutes / 60 !== amount) return undefined;
+    amount = minutes;
+    unit = 'minute';
+  }
+  if (!Object.hasOwn(durations, unit) || !Number.isSafeInteger(amount)) return undefined;
   const delay = amount * durations[unit];
-  if (!/^\d+$/.test(input) || !Number.isSafeInteger(amount) || !Object.hasOwn(durations, unit) ||
-      delay < MINUTE || delay > 36_500 * DAY) return undefined;
+  if (delay < MINUTE || delay > 36_500 * DAY) return undefined;
   return { amount, unit };
 }
 

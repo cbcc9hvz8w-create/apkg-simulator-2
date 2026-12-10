@@ -38,6 +38,8 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(QuietServer, directory=ROOT /
         quick = dialog.locator('#options-quick').bounding_box()
         assert math.isclose(quick['x'] - box['x'], 28, abs_tol=1), quick
         assert math.isclose(quick['y'] - box['y'], 108, abs_tol=2), quick
+        save_interval = dialog.get_by_role('button', name='間隔を保存', exact=True).bounding_box()
+        assert save_interval['y'] + save_interval['height'] < quick['y'] + quick['height']
         again = dialog.locator('#interval-again')
         good = dialog.locator('#interval-good')
         if width == 1280:
