@@ -9,7 +9,7 @@
   <meta name="apple-mobile-web-app-title" content="APKG 新版">
   <meta name="theme-color" content="#f4f5f7">
   <title>APKG Simulator 新版</title>
-  <script type="module" crossorigin src="./assets/index-DCAYHXAz.js"></script>
+  <script type="module" crossorigin src="./assets/index-DeQjM9mG.js"></script>
   <link rel="stylesheet" crossorigin href="./assets/index-XZlNDaYU.css">
 </head>
 <body>
@@ -278,6 +278,26 @@
           </section>
           <section class="options-card" aria-labelledby="display-options-heading">
             <h3 id="display-options-heading">表示順序</h3>
+          <label class="options-field">新規カードを集める順序
+            <select id="new-card-gather">
+              <option value="simulator">デッキの出題順</option>
+              <option value="deck">デッキ順</option>
+              <option value="deck-random-notes">デッキ順・デッキ内のノートはランダム</option>
+              <option value="lowest">位置が小さい順</option>
+              <option value="highest">位置が大きい順</option>
+              <option value="random-notes">ノート単位でランダム</option>
+              <option value="random-cards">カード単位でランダム</option>
+            </select>
+          </label>
+          <label class="options-field">集めた新規カードを並べる順序
+            <select id="new-card-sort">
+              <option value="gather-order">集めた順</option>
+              <option value="template">カードタイプ順</option>
+              <option value="template-random">カードタイプ順・タイプ内はランダム</option>
+              <option value="random-note-template">ノートはランダム・ノート内はカードタイプ順</option>
+              <option value="random-card">カード単位でランダム</option>
+            </select>
+          </label>
           <label class="options-field">新規カード表示のタイミング
             <select id="new-review-mix">
               <option value="deck">デッキの出題順</option>
