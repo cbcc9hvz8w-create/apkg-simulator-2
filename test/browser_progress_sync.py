@@ -96,6 +96,11 @@ def filter_card(page, text):
 def set_options(page, minutes, upper_limit):
     start_from_library(page)
     click_study_tool(page, '演習設定')
+    selector = page.locator('#options-preset-choice')
+    if not selector.input_value().startswith('preset:'):
+        page.get_by_role('button', name='複製', exact=True).click()
+        expect(page.locator('#options-preset-status')).to_contain_text('複製しました')
+    page.locator('#options-name').fill('端末間で共有する設定')
     page.locator('#interval-again').fill(str(minutes))
     page.locator('#interval-good').fill('3')
     page.locator('#new-review-mix').select_option('review-first')
@@ -115,6 +120,8 @@ def set_options(page, minutes, upper_limit):
 def expect_options(page, minutes, upper_limit):
     start_from_library(page)
     click_study_tool(page, '演習設定')
+    assert page.locator('#options-preset-choice').input_value().startswith('preset:')
+    expect(page.locator('#options-name')).to_have_value('端末間で共有する設定')
     expect(page.locator('#interval-again')).to_have_value(str(minutes))
     expect(page.locator('#interval-good')).to_have_value('3')
     expect(page.locator('#new-review-mix')).to_have_value('review-first')

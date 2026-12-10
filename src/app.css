@@ -195,12 +195,15 @@ select, input[inputmode] {
 #options button.option-primary { background: #dd593d; color: white; border-color: #dd593d; }
 .options-preset-actions { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 8px; }
 .options-preset-actions button { min-height: 50px; }
+.options-preset-actions #inherit-options { grid-column: 1 / -1; justify-self: start; }
 .options-stacked { display: grid; gap: 6px; margin: 8px 0; font-weight: 700; }
 #options .options-stacked { font-weight: 400; }
 .options-name input { max-width: 320px; }
 #options-subdecks summary { padding: 12px; border-radius: 15px; background: #ebe8de; cursor: pointer; }
 #options-subdecks ul { list-style: none; padding: 0; margin: 8px 0 0; }
 #options-subdecks button { width: 100%; margin-top: 4px; text-align: left; overflow-wrap: anywhere; }
+#options-preset-status { margin: 8px 0 0; color: #607a65; font-size: .8rem; text-align: end; }
+#options-preset-status:empty { display: none; }
 .options-columns { display: grid; gap: 12px 18px; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; margin-top: 2px; }
 .options-column { display: grid; gap: 12px; min-width: 0; }
 .options-field { display: grid; grid-template-columns: minmax(0, 1fr) min(224px, 45%); align-items: center; gap: 8px; min-height: 58px; padding-block: 6px; }

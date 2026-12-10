@@ -12,14 +12,24 @@ export function deckStudyOptions(decks, settings) {
     ancestors.set(id, parents);
   }
   const overrides = settings.deckStudy ?? {};
+  const presets = settings.studyPresets ?? {};
   const effective = new Map();
 
+  function presetIdFor(id) {
+    return id === undefined ? settings.studyPresetId : overrides[id]?.studyPresetId;
+  }
+
   function forDeck(id) {
-    if (id === undefined) return settings;
+    if (id === undefined) {
+      const preset = presets[presetIdFor(id)];
+      return preset ? { ...settings, ...preset } : settings;
+    }
     if (!effective.has(id)) {
       const ancestor = ancestors.get(id)?.at(-1);
       const inherited = forDeck(ancestor);
-      const own = overrides[id];
+      const override = overrides[id];
+      const preset = presets[presetIdFor(id)];
+      const own = preset ? { ...override, ...preset } : override;
       effective.set(id, own ? {
         ...inherited, ...own,
         intervals: { ...inherited.intervals, ...own.intervals },
@@ -62,7 +72,9 @@ export function deckStudyOptions(decks, settings) {
       const limits = chain.flatMap((deck, index) => {
         if (parentCaps.has(deck)) return [parentCaps.get(deck)];
         if ((scope !== undefined && !start) || index < start) return [];
-        const { dailyLimits: daily, dailyLimitsToday: temporary } = overrides[deck] ?? {};
+        const local = overrides[deck];
+        const daily = presets[presetIdFor(deck)]?.dailyLimits ?? local?.dailyLimits;
+        const temporary = local?.dailyLimitsToday;
         return daily || temporary ? [{ deck, daily, temporary }] : [];
       });
       if (limits.length) result.set(id, limits);
@@ -75,7 +87,7 @@ export function deckStudyOptions(decks, settings) {
     for (const [id, parents] of ancestors) {
       for (const deck of [...parents, id].reverse()) {
         if (deck === scope) break;
-        const own = overrides[deck];
+        const own = presets[presetIdFor(deck)] ? forDeck(deck) : overrides[deck];
         if (own?.order) {
           result.set(id, own);
           break;
@@ -91,13 +103,76 @@ export function deckStudyOptions(decks, settings) {
     appliesParentLimits,
     limitsForDeck,
     todayForDeck,
+    presetIdFor,
     ordersInScope,
     hasOverride: id => Object.hasOwn(overrides, id),
     inherited: id => forDeck(ancestors.get(id)?.at(-1)),
   };
 }
 
+function editLocalScope(settings, scope, fields) {
+  const local = { ...(scope === undefined ? settings : settings.deckStudy?.[scope]), ...fields };
+  for (const key of Object.keys(fields)) {
+    if (fields[key] === undefined) delete local[key];
+  }
+  if (scope === undefined) return local;
+  const deckStudy = { ...settings.deckStudy };
+  if (Object.keys(local).length) deckStudy[scope] = local;
+  else delete deckStudy[scope];
+  return { ...settings, deckStudy };
+}
+
+export function selectDeckStudyPreset(settings, scope, id) {
+  if (id !== undefined && !Object.hasOwn(settings.studyPresets ?? {}, id)) return settings;
+  return editLocalScope(settings, scope, { studyPresetId: id });
+}
+
+function presetValues(settings, name) {
+  return {
+    optionLabel: name,
+    intervals: Object.fromEntries(Object.keys(grades).map(grade => [grade, gradeInterval(settings, grade)])),
+    learningSteps: settings.learningSteps ?? null,
+    relearningSteps: settings.relearningSteps ?? null,
+    relearnInterval: settings.relearnInterval ?? null,
+    dailyLimits: { new: defaultDailyLimit, review: defaultDailyLimit, ...settings.dailyLimits },
+    burySiblings: Object.fromEntries(siblingQueues.map(queue => [queue, settings.burySiblings?.[queue] ?? false])),
+    order: settings.order ?? 'original',
+    orderSeed: settings.orderSeed ?? 0,
+    reviewMix: settings.reviewMix ?? 'deck',
+    interdayMix: settings.interdayMix ?? 'deck',
+    reviewOrder: settings.reviewOrder ?? 'deck',
+  };
+}
+
+export function duplicateDeckStudyPreset(settings, scope, id, current, title) {
+  const names = new Set(Object.values(settings.studyPresets ?? {}).map(preset => preset.optionLabel));
+  const base = current.optionLabel || title;
+  let index = 1;
+  let name;
+  do {
+    const suffix = index === 1 ? 'のコピー' : `のコピー ${index}`;
+    name = base.slice(0, 80 - suffix.length) + suffix;
+    index++;
+  } while (names.has(name));
+  return selectDeckStudyPreset({
+    ...settings, studyPresets: { ...settings.studyPresets, [id]: presetValues(current, name) },
+  }, scope, id);
+}
+
 export function saveDeckStudyOptions(settings, scope, next, inherited) {
+  const id = scope === undefined ? settings.studyPresetId : settings.deckStudy?.[scope]?.studyPresetId;
+  const preset = settings.studyPresets?.[id];
+  const common = Object.fromEntries(['applyParentLimits', 'newCardsIgnoreReviewLimit']
+    .filter(key => Object.hasOwn(next, key)).map(key => [key, next[key]]));
+  if (preset) {
+    return {
+      ...editLocalScope(settings, scope, { dailyLimitsToday: next.dailyLimitsToday }), ...common,
+      studyPresets: {
+        ...settings.studyPresets,
+        [id]: presetValues(next, next.optionLabel?.trim() || preset.optionLabel),
+      },
+    };
+  }
   if (scope === undefined) return { ...settings, ...next };
   const own = {};
   for (const grade of Object.keys(grades)) {
@@ -133,7 +208,5 @@ export function saveDeckStudyOptions(settings, scope, next, inherited) {
   const deckStudy = { ...settings.deckStudy };
   if (Object.keys(own).length) deckStudy[scope] = own;
   else delete deckStudy[scope];
-  const common = Object.fromEntries(['applyParentLimits', 'newCardsIgnoreReviewLimit']
-    .filter(key => Object.hasOwn(next, key)).map(key => [key, next[key]]));
   return { ...settings, ...common, deckStudy };
 }

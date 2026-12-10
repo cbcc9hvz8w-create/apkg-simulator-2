@@ -11,7 +11,7 @@ import {
   remainingNewCount, resetStudy, restoreHidden, setCardSuspensions, studyDayStart, studyQueue, undoGrade,
 } from './practice.js';
 import { displayDeckNames, renameDeck } from './deck-names.js';
-import { deckStudyOptions, saveDeckStudyOptions } from './deck-study-options.js';
+import { deckStudyOptions, duplicateDeckStudyPreset, saveDeckStudyOptions, selectDeckStudyPreset } from './deck-study-options.js';
 import { setupOriginalDeckSettings } from './original-deck-settings-dialog.js';
 import { setupStudyOptionsForm } from './study-options-form.js';
 import { setupImageViewer } from './image-viewer.js';
@@ -51,7 +51,7 @@ const restoreHiddenButton = document.querySelector('#restore-hidden');
 const options = document.querySelector('#options');
 const form = document.querySelector('#options-form');
 const optionsStatus = document.querySelector('#options-status');
-const studyOptionsForm = setupStudyOptionsForm(form);
+const studyOptionsForm = setupStudyOptionsForm(form, switchStudyPreset);
 const showOriginalDeckSettings = setupOriginalDeckSettings(options);
 const inheritOptions = document.querySelector('#inherit-options');
 const toast = document.querySelector('#toast');
@@ -703,6 +703,7 @@ const renameInput = document.querySelector('#rename-deck-name');
 const renameStatus = document.querySelector('#rename-deck-status');
 const optionsSubdecks = document.querySelector('#options-subdecks');
 const optionsSubdeckList = optionsSubdecks.querySelector('ul');
+const presetStatus = document.querySelector('#options-preset-status');
 
 optionsSubdeckList.addEventListener('click', async event => {
   const button = event.target.closest('button[data-deck-id]');
@@ -770,11 +771,52 @@ renameDialog.querySelector('form').addEventListener('submit', event => {
   }, renameStatus);
 });
 
+function refreshStudyOptionsForm() {
+  const selected = state.settings.scope;
+  const active = studyOptions.forDeck(selected);
+  const title = currentScopeTitle();
+  const presetId = studyOptions.presetIdFor(selected);
+  studyOptionsForm.show({
+    active: { ...active, dailyLimitsToday: studyOptions.todayForDeck(selected) },
+    inherited: { ...studyOptions.inherited(selected), dailyLimitsToday: undefined },
+    title, scoped: selected !== undefined, day: studyDayStart(Date.now()),
+    presets: state.settings.studyPresets, selectedPreset: presetId,
+  });
+  inheritOptions.hidden = !studyOptions.hasOverride(selected);
+  presetStatus.textContent = presetId ? '保存すると、このプリセットを使うデッキにも反映されます。' : '';
+}
+
+async function applyStudyPreset(settings, message, keepCard = false) {
+  await persist({ settings });
+  cards = readScope();
+  if (!keepCard) answer = false;
+  update(keepCard ? current?.id : undefined);
+  refreshStudyOptionsForm();
+  presetStatus.textContent = message;
+  if (!studying) renderLibrary();
+}
+
+function switchStudyPreset(id) {
+  return run(async () => {
+    const scope = state.settings.scope;
+    const settings = selectDeckStudyPreset(state.settings, scope, id);
+    if (settings === state.settings) return;
+    await applyStudyPreset(settings, id ? 'プリセットを適用しました。' : '個別設定に戻しました。');
+  }, optionsStatus);
+}
+
+form.querySelector('#duplicate-study-preset').addEventListener('click', () => run(async () => {
+  const scope = state.settings.scope;
+  const settings = duplicateDeckStudyPreset(
+    state.settings, scope, crypto.randomUUID(), studyOptions.forDeck(scope), currentScopeTitle(),
+  );
+  await applyStudyPreset(settings, 'プリセットを複製しました。保存すると、このプリセットを使うデッキにも反映されます。', true);
+}, optionsStatus));
+
 function openOptions() {
   if (busy || !state || dialogOpen()) return;
   optionsStatus.textContent = '';
   const selected = state.settings.scope;
-  const active = studyOptions.forDeck(selected);
   const title = currentScopeTitle();
   document.querySelector('#options-deck').textContent = title;
   renameButton.hidden = !state.collection.decks.has(selected);
@@ -783,13 +825,8 @@ function openOptions() {
   const sizeLabel = size >= 1024 ** 2 ? `${Math.round(size / 1024 ** 2)} MB` : size ? `${Math.round(size / 1024)} KB` : '';
   document.querySelector('#options-meta').textContent = [`${scopeCards.length.toLocaleString('ja-JP')}枚`, sizeLabel, state.collection.format].filter(Boolean).join(' · ');
   showOriginalDeckSettings(state.collection.originalDeckSettings?.get(selected));
-  inheritOptions.hidden = !studyOptions.hasOverride(selected);
   showOptionsSubdecks(selected);
-  studyOptionsForm.show({
-    active: { ...active, dailyLimitsToday: studyOptions.todayForDeck(selected) },
-    inherited: { ...studyOptions.inherited(selected), dailyLimitsToday: undefined },
-    title, scoped: selected !== undefined, day: studyDayStart(Date.now()),
-  });
+  refreshStudyOptionsForm();
   options.showModal();
   form.scrollTop = 0;
 }
@@ -1100,12 +1137,15 @@ form.addEventListener('submit', event => {
     if (orderChanged && next.order === 'shuffle') {
       next.orderSeed = crypto.getRandomValues(new Uint32Array(1))[0];
     }
-    const settings = saveDeckStudyOptions(state.settings, selected, next, studyOptions.inherited(selected));
+    const detachPreset = action === 'exam' && studyOptions.presetIdFor(selected);
+    const base = detachPreset ? selectDeckStudyPreset(state.settings, selected, undefined) : state.settings;
+    const settings = saveDeckStudyOptions(base, selected, next, studyOptions.inherited(selected));
     await persist({ settings });
     cards = readScope();
     if (action === 'all') options.close();
     else {
-      studyOptionsForm.updateSaved(studyOptions.forDeck(selected), studyOptions.todayForDeck(selected), day, action);
+      if (detachPreset) refreshStudyOptionsForm();
+      else studyOptionsForm.updateSaved(studyOptions.forDeck(selected), studyOptions.todayForDeck(selected), day, action);
       optionsStatus.textContent = action === 'exam'
         ? '不正解30分・正解5日・上限9999枚を保存しました。' : '不正解と正解の間隔を保存しました。';
     }

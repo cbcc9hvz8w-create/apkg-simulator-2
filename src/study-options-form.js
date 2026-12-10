@@ -3,7 +3,7 @@ import { dailyBuckets, defaultDailyLimit, formatLearningSteps, formatInterval, g
 const quickGrades = ['again', 'good'];
 const unitSuffix = { minute: 'm', hour: 'h', day: 'd' };
 
-export function setupStudyOptionsForm(form) {
+export function setupStudyOptionsForm(form, selectPreset) {
   const choice = form.querySelector('#options-preset-choice');
   const name = form.querySelector('#options-name');
   const order = form.querySelector('#order');
@@ -26,6 +26,8 @@ export function setupStudyOptionsForm(form) {
   let parent;
   let deckTitle;
   let selectedDay;
+  let presetId;
+  const presetChoice = () => presetId ? `preset:${presetId}` : 'current';
 
   function clearValidity(event) { event.currentTarget.setCustomValidity(''); }
 
@@ -142,35 +144,46 @@ export function setupStudyOptionsForm(form) {
   }
 
   choice.addEventListener('change', () => {
+    const value = choice.value;
+    if (value.startsWith('preset:') || (value === 'current' && presetId)) {
+      choice.value = presetChoice();
+      void selectPreset(value.startsWith('preset:') ? value.slice('preset:'.length) : undefined);
+      return;
+    }
     if (choice.value === 'exam') fillExamDefaults();
     else fill(choice.value === 'parent' ? parent : current);
   });
   form.querySelector('#options-exam-defaults').addEventListener('click', fillExamDefaults);
 
   return {
-    show({ active, inherited, title, scoped, day }) {
+    show({ active, inherited, title, scoped, day, presets, selectedPreset }) {
       current = active;
       parent = inherited;
       deckTitle = title;
       selectedDay = day;
-      const entries = [new Option(label(active), 'current')];
-      if (scoped) entries.push(new Option('上のデッキの設定', 'parent'));
-      entries.push(new Option('不正解30分・正解5日・上限9999枚', 'exam'));
+      presetId = selectedPreset;
+      const entries = [new Option(presetId ? '個別設定に戻す' : label(active), 'current')];
+      for (const [id, preset] of Object.entries(presets ?? {})) entries.push(new Option(preset.optionLabel, `preset:${id}`));
+      if (!presetId) {
+        if (scoped) entries.push(new Option('上のデッキの設定', 'parent'));
+        entries.push(new Option('不正解30分・正解5日・上限9999枚', 'exam'));
+      }
       choice.replaceChildren(...entries);
+      choice.value = presetChoice();
       fill(active);
       name.placeholder = title;
     },
     updateTitle(title) {
       deckTitle = title;
       name.placeholder = title;
-      choice.options[0].textContent = label(current);
+      if (!presetId) choice.options[0].textContent = label(current);
     },
     updateSaved(active, temporary, day, action) {
       current = { ...active, dailyLimitsToday: temporary };
       selectedDay = day;
       if (action === 'exam') fillToday(temporary);
-      choice.options[0].textContent = label(active);
-      choice.value = 'current';
+      if (!presetId) choice.options[0].textContent = label(active);
+      choice.value = presetChoice();
       fillGrades(active, quickGrades);
       fillRelearn(active.relearnInterval, active.relearningSteps);
     },

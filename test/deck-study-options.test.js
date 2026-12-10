@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { deckStudyOptions, saveDeckStudyOptions } from '../src/deck-study-options.js';
+import { deckStudyOptions, duplicateDeckStudyPreset, saveDeckStudyOptions, selectDeckStudyPreset } from '../src/deck-study-options.js';
 import { gradeInterval, grades, studyQueue, studyDayStart, recordDailyAnswer, recordGrade, orderedCards } from '../src/practice.js';
 
 const parent = 1;
@@ -9,6 +9,32 @@ const other = 3;
 const grandchild = 4;
 const decks = new Map([[parent, '親'], [child, '親::子'], [grandchild, '親::子::孫'], [other, 'その他']]);
 const defaultIntervals = Object.fromEntries(Object.entries(grades).map(([key, value]) => [key, value.interval]));
+
+test('a named copy shares ordinary settings without sharing temporary caps or replacing individual settings', () => {
+  const id = '11111111-1111-4111-8111-111111111111';
+  const temporary = { day: 86_400_000, limits: { new: 4 } };
+  const initial = { deckStudy: { [child]: { dailyLimits: { new: 8 }, dailyLimitsToday: temporary } } };
+  const initialOptions = deckStudyOptions(decks, initial);
+  const copy = duplicateDeckStudyPreset(initial, child, id, initialOptions.forDeck(child), '共通');
+  const shared = selectDeckStudyPreset(copy, other, id);
+  const interval = { amount: 8, unit: 'day' };
+  const edited = saveDeckStudyOptions(shared, other, {
+    ...deckStudyOptions(decks, shared).forDeck(other),
+    intervals: { ...defaultIntervals, good: interval }, dailyLimits: { new: 6, review: 9999 }, optionLabel: '直前',
+  }, initialOptions.inherited(other));
+  let options = deckStudyOptions(decks, edited);
+  assert.equal(options.forDeck(child).optionLabel, '直前');
+  assert.deepEqual(gradeInterval(options.forDeck(child), 'good'), interval);
+  assert.deepEqual(gradeInterval(options.forDeck(grandchild), 'good'), interval);
+  assert.deepEqual(options.limitsInScope(parent).get(child), [
+    { deck: child, daily: { new: 6, review: 9999 }, temporary },
+  ]);
+  assert.deepEqual(options.todayForDeck(child), temporary);
+  assert.equal(options.todayForDeck(other), undefined);
+  options = deckStudyOptions(decks, selectDeckStudyPreset(edited, child, undefined));
+  assert.deepEqual(options.forDeck(child).dailyLimits, { new: 8 });
+  assert.deepEqual(gradeInterval(options.forDeck(other), 'good'), interval);
+});
 
 test('deck options inherit by field, and saving a child leaves the parent and other decks alone', () => {
   const root = { intervals: defaultIntervals, dailyLimits: { new: 9999, review: 9999 } };

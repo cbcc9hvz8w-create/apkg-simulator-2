@@ -218,6 +218,7 @@
         <div class="options-preset-actions">
           <select id="options-preset-choice" aria-label="設定を読み込む"></select>
           <button class="option-primary" type="submit" name="save" value="all" aria-label="設定を保存">保存</button>
+          <button id="duplicate-study-preset" type="button">複製</button>
           <button id="inherit-options" type="button" aria-label="上のデッキの設定に戻す" hidden>継承に戻す</button>
         </div>
         <label class="options-stacked">出題順
@@ -234,6 +235,7 @@
           <summary>サブデッキごとの設定</summary>
           <ul></ul>
         </details>
+        <p id="options-preset-status" role="status"></p>
       </section>
       <div class="options-columns">
         <div class="options-column">

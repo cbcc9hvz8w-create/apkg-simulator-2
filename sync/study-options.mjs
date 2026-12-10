@@ -1,4 +1,6 @@
 export const maxLearningSteps = 32;
+const presetId = value => typeof value === 'string' &&
+  /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(value);
 
 const optionChecks = {
   intervals: value => fields(value, ['again', 'hard', 'good', 'easy'], interval),
@@ -16,9 +18,13 @@ const optionChecks = {
   reviewOrder: value => ['deck', 'due', 'due-then-deck', 'deck-then-due', 'short-interval', 'long-interval', 'random'].includes(value),
   burySiblings: value => fields(value, ['new', 'review', 'interday'], checked => typeof checked === 'boolean'),
   optionLabel: value => typeof value === 'string' && value.length <= 80,
+  studyPresetId: presetId,
 };
 const units = { minute: 1, hour: 60, day: 1440 };
-export const studyOptionKeys = [...Object.keys(optionChecks), 'deckStudy'];
+const optionKeys = Object.keys(optionChecks);
+const presetOptionKeys = optionKeys.filter(key =>
+  !['applyParentLimits', 'newCardsIgnoreReviewLimit', 'dailyLimitsToday', 'studyPresetId'].includes(key));
+export const studyOptionKeys = [...optionKeys, 'deckStudy', 'studyPresets'];
 
 function record(value) {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -71,12 +77,18 @@ function options(value) {
 
 export function validateStudyOptions(value, allowedDecks) {
   if (!record(value)) return false;
-  const { deckStudy, ...common } = value;
-  return options(common) && (deckStudy === undefined || record(deckStudy) &&
+  const { deckStudy, studyPresets, ...common } = value;
+  if (studyPresets !== undefined && (!record(studyPresets) ||
+    !Object.entries(studyPresets).every(([id, preset]) => presetId(id) && fields(preset, presetOptionKeys,
+      part => part !== undefined) && options(preset) && preset.optionLabel?.trim()))) return false;
+  const knownPreset = option => option.studyPresetId === undefined ||
+    Object.hasOwn(studyPresets ?? {}, option.studyPresetId);
+  return options(common) && knownPreset(common) && (deckStudy === undefined || record(deckStudy) &&
     Object.entries(deckStudy).every(([key, option]) => {
       const id = Number(key);
       return Number.isSafeInteger(id) && id > 0 && String(id) === key && (!allowedDecks || allowedDecks.has(id)) &&
-        options(option) && option.applyParentLimits === undefined && option.newCardsIgnoreReviewLimit === undefined;
+        options(option) && knownPreset(option) && option.applyParentLimits === undefined &&
+        option.newCardsIgnoreReviewLimit === undefined;
     }));
 }
 
@@ -86,10 +98,14 @@ function definedOptions(source, keys) {
 }
 
 export function readStudyOptions(settings) {
-  const current = definedOptions(settings, Object.keys(optionChecks));
+  const current = definedOptions(settings, optionKeys);
   if (record(settings.deckStudy)) {
     current.deckStudy = Object.fromEntries(Object.entries(settings.deckStudy).map(([id, options]) =>
-      [id, definedOptions(options, Object.keys(optionChecks))]));
+      [id, definedOptions(options, optionKeys)]));
+  }
+  if (record(settings.studyPresets)) {
+    current.studyPresets = Object.fromEntries(Object.entries(settings.studyPresets).map(([id, options]) =>
+      [id, definedOptions(options, presetOptionKeys)]));
   }
   return Object.keys(current).length ? current : undefined;
 }

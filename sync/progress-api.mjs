@@ -20,6 +20,7 @@ export async function syncProgress(request, database, permittedOrigin) {
   const withRelearning = steps === '2';
   const withSuspensions = url.searchParams.get('suspensions') === '1';
   const withInterday = withOptions && url.searchParams.get('interday') === '1';
+  const withPresets = withOptions && url.searchParams.get('presets') === '1';
   const orderVersion = withOptions ? url.searchParams.get('reviewOrder') : null;
   const supportedReviewOrder = ['1', '2', '3'].includes(orderVersion) ? Number(orderVersion) : 0;
   const limitVersion = withOptions ? url.searchParams.get('dayLimits') : null;
@@ -31,6 +32,7 @@ export async function syncProgress(request, database, permittedOrigin) {
     (!withLearning && usesStepFormat(snapshot)) || (!withRelearning && usesStepFormat(snapshot, true)) ||
     (reviewOrderVersion(snapshot.deckOptions) > supportedReviewOrder) ||
     (!withInterday && (hasInterdayMix(snapshot.deckOptions) || snapshot.daily?.interday?.length)) ||
+    (!withPresets && snapshot.deckOptions?.studyPresets !== undefined) ||
     (!withTemporaryLimits && hasTemporaryLimits(snapshot.deckOptions)) ||
     (!withSharedReviewLimit && snapshot.deckOptions?.newCardsIgnoreReviewLimit !== undefined) ||
     (!withParentLimits && snapshot.deckOptions?.applyParentLimits !== undefined) || (!withSuspensions && snapshot.suspensions !== undefined);
@@ -65,7 +67,7 @@ export async function syncProgress(request, database, permittedOrigin) {
   if (requiresUpdate(snapshot)) return json({ code: 'client_update_required' }, 426);
   if (!withOptions) delete snapshot.deckOptions;
   if (revision > 0 && (!withCards || !withOptions || !withRelearning || !withSharedReviewLimit ||
-      !withSuspensions || !withInterday || supportedReviewOrder < 3)) {
+      !withSuspensions || !withInterday || !withPresets || supportedReviewOrder < 3)) {
     const previous = await load();
     if (previous?.revision !== revision) return json({ code: 'stale_revision' }, 409);
     const stored = JSON.parse(previous.snapshot);

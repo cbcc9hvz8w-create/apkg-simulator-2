@@ -16,7 +16,7 @@ test('shared hosts keep accounts separate and reject a stale sync write', async 
     };
     const origin = 'https://example.test';
     const url = origin + '/api/sync/v1/progress/' + 'a'.repeat(64);
-    async function request(key, body, from = origin, withOptions = false, withCards = false, steps = 0, dayLimits = 0, suspensions = false, reviewOrder = 0, interday = false) {
+    async function request(key, body, from = origin, withOptions = false, withCards = false, steps = 0, dayLimits = 0, suspensions = false, reviewOrder = 0, interday = false, presets = false) {
       const headers = { origin: from };
       if (key) {
         headers.Authorization = `Bearer ${key}`;
@@ -27,6 +27,7 @@ test('shared hosts keep accounts separate and reject a stale sync write', async 
         deckOptions: withOptions ? '1' : '0', cards: withCards ? '1' : '0', steps: String(steps),
         dayLimits: String(dayLimits), suspensions: suspensions ? '1' : '0', reviewOrder: String(reviewOrder),
         interday: interday ? '1' : '0',
+        presets: presets ? '1' : '0',
       }), {
         method: body ? 'PUT' : 'GET', headers, body: body ? JSON.stringify(body) : undefined,
       }), database);
@@ -186,6 +187,17 @@ test('shared hosts keep accounts separate and reject a stale sync write', async 
     assert.equal((await request(firstKey, { revision: 16, snapshot: first }, origin, true, true, 2, 3, true, 3)).status, 426);
     assert.deepEqual(await (await request(firstKey, undefined, origin, true, true, 2, 3, true, 3, true)).json(), {
       revision: 16, snapshot: interday,
+    });
+    const presetId = '11111111-1111-4111-8111-111111111111';
+    const named = { ...first, deckOptions: {
+      studyPresets: { [presetId]: { optionLabel: '直前' } }, deckStudy: { 1: { studyPresetId: presetId } },
+    } };
+    assert.equal((await request(firstKey, { revision: 16, snapshot: named }, origin, true, true, 2, 3, true, 3, true)).status, 426);
+    assert.equal((await request(firstKey, { revision: 16, snapshot: named }, origin, true, true, 2, 3, true, 3, true, true)).status, 200);
+    assert.equal((await request(firstKey, undefined, origin, true, true, 2, 3, true, 3, true)).status, 426);
+    assert.equal((await request(firstKey, { revision: 17, snapshot: first }, origin, true, true, 2, 3, true, 3, true)).status, 426);
+    assert.deepEqual(await (await request(firstKey, undefined, origin, true, true, 2, 3, true, 3, true, true)).json(), {
+      revision: 17, snapshot: named,
     });
   } finally {
     sqlite.close();
