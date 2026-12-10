@@ -301,7 +301,10 @@ export function saveSyncCheckpoint(id, checkpoint) {
         transaction.abort();
         return;
       }
-      if (!previous || previous.revision < checkpoint.revision) settings.put(checkpoint, key);
+      if (!previous || previous.revision < checkpoint.revision ||
+          (previous.revision === checkpoint.revision && previous.hash === checkpoint.hash && !previous.base && checkpoint.base)) {
+        settings.put(checkpoint, key);
+      }
     };
   });
 }

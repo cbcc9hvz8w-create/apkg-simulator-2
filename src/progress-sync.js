@@ -1,6 +1,7 @@
 import { apiBase } from './sync-location.js';
 import { setupPackageSync } from './package-sync.js';
 import { createSyncKey, isSyncKey, syncKeyId } from '../sync/access-key.mjs';
+import { canonical, mergeIndependentReviews } from '../sync/merge-progress.mjs';
 import { planProgressSync } from '../sync/plan.mjs';
 import { hasProgress, validateSnapshot } from '../sync/snapshot.mjs';
 import { readSyncSnapshot, saveSyncCheckpoint } from './storage.js';
@@ -10,14 +11,6 @@ const storageKey = 'apkg-sync-id-v1';
 export function hasSavedSyncId() {
   try { return isSyncKey(localStorage.getItem(storageKey)); }
   catch { return false; }
-}
-
-function canonical(value) {
-  if (Array.isArray(value)) return value.map(canonical);
-  if (value && typeof value === 'object') {
-    return Object.fromEntries(Object.keys(value).sort().map(key => [key, canonical(value[key])]));
-  }
-  return value;
 }
 
 async function snapshotHash(snapshot) {
@@ -68,28 +61,40 @@ export async function synchronizeProgress(id, collection, key, applyDownload, { 
   const localHash = hasProgress(local.snapshot) || local.snapshot.deckOptions || local.checkpoint ? await snapshotHash(local.snapshot) : null;
   const remoteHash = await snapshotHash(remote.snapshot);
   const plan = planProgressSync({ hash: localHash }, { revision: remote.revision, hash: remoteHash }, local.checkpoint);
-  if (plan === 'conflict') return 'conflict';
+  let snapshot = local.snapshot;
+  if (plan === 'conflict') {
+    const base = local.checkpoint?.base;
+    const merged = !downloadOnly && remote.snapshot &&
+      validateSnapshot(base, allowedCards, allowedDecks) && mergeIndependentReviews(base, snapshot, remote.snapshot);
+    if (!merged || !validateSnapshot(merged, allowedCards, allowedDecks)) return 'conflict';
+    const applied = await applyDownload(local.revision, {
+      account, revision: remote.revision, hash: remoteHash, base: remote.snapshot,
+    }, merged);
+    if (!applied) return 'download-pending';
+    snapshot = merged;
+  }
 
-  if (plan === 'upload') {
+  if (plan === 'upload' || plan === 'conflict') {
     if (downloadOnly) return 'unchanged';
     const saved = await call(route, {
       method: 'PUT', headers: { ...accountHeader, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ revision: remote.revision, snapshot: local.snapshot }),
+      body: JSON.stringify({ revision: remote.revision, snapshot }),
     });
     if (saved.keyRequired) return 'key-required';
     if (saved.conflict) return 'conflict';
     if (saved.revision !== remote.revision + 1) throw new Error('同期先の版を確認できませんでした。');
-    await saveSyncCheckpoint(id, { account, revision: saved.revision, hash: localHash });
-    return 'uploaded';
+    const hash = plan === 'upload' ? localHash : await snapshotHash(snapshot);
+    await saveSyncCheckpoint(id, { account, revision: saved.revision, hash, base: snapshot });
+    return plan === 'upload' ? 'uploaded' : 'merged';
   }
 
   if (plan === 'download') {
-    const applied = await applyDownload(local.revision, { account, revision: remote.revision, hash: remoteHash }, remote.snapshot);
+    const applied = await applyDownload(local.revision, { account, revision: remote.revision, hash: remoteHash, base: remote.snapshot }, remote.snapshot);
     return applied ? 'downloaded' : 'download-pending';
   }
 
-  if (remote.revision && remote.revision !== local.checkpoint?.revision) {
-    await saveSyncCheckpoint(id, { account, revision: remote.revision, hash: remoteHash });
+  if (remote.revision && (remote.revision !== local.checkpoint?.revision || !local.checkpoint?.base)) {
+    await saveSyncCheckpoint(id, { account, revision: remote.revision, hash: remoteHash, base: remote.snapshot });
   }
   return 'unchanged';
 }
@@ -107,6 +112,7 @@ export function setupProgressSync(dialog, runSync, canAutoSync, packageActions) 
   const messages = {
     uploaded: 'この端末の学習記録を同期しました。',
     downloaded: '別の端末の学習記録を反映しました。',
+    merged: '両方の端末で解いた別々のカードの学習記録をまとめました。',
     unchanged: '同期する変更はありません。',
     conflict: '両方の端末に別の変更があります。学習記録を上書きせず、同期を止めました。',
     'download-pending': '別の端末に新しい学習記録があります。デッキ一覧に戻ると取り込みます。',
