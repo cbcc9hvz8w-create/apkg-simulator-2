@@ -9,8 +9,8 @@
   <meta name="apple-mobile-web-app-title" content="APKG 新版">
   <meta name="theme-color" content="#f4f5f7">
   <title>APKG Simulator 新版</title>
-  <script type="module" crossorigin src="./assets/index-hvPKMxqZ.js"></script>
-  <link rel="stylesheet" crossorigin href="./assets/index-BcrS9ySk.css">
+  <script type="module" crossorigin src="./assets/index-DkTgaHAV.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-XZlNDaYU.css">
 </head>
 <body>
   <header id="library-toolbar">
@@ -89,6 +89,7 @@
     </div>
     <div class="study-footer-center">
       <div id="counts"></div>
+      <output id="answer-timer" aria-label="回答時間" aria-live="off" hidden></output>
       <button id="reveal" type="button">答えを表示</button>
       <div id="grades" hidden></div>
     </div>
@@ -313,6 +314,25 @@
             <label><input type="checkbox" id="bury-review">復習カードを同じ日に表示しない</label>
             <label><input type="checkbox" id="bury-interday">日をまたぐ習得中カードを同じ日に表示しない</label>
           </section>
+          <section class="options-card" aria-labelledby="answer-timer-heading">
+            <h3 id="answer-timer-heading">タイマー</h3>
+            <label class="options-switch"><input type="checkbox" id="show-answer-timer">回答時間を表示</label>
+            <label class="options-switch">
+              <input type="checkbox" id="stop-timer-on-answer">
+              <span>解答表示時にタイマーを停止<small>問題面を見ていた時間だけを記録します。</small></span>
+            </label>
+            <label class="options-field">
+              <span>最長回答秒数<small>統計に記録する時間の上限。0は無制限。</small></span>
+              <input type="number" id="maximum-answer-seconds" required min="0" max="86400" step="1">
+            </label>
+          </section>
+          <section class="options-card" aria-labelledby="auto-reveal-heading">
+            <h3 id="auto-reveal-heading">自動進行</h3>
+            <label class="options-field">
+              <span>問題の解答を自動表示<small>秒単位で指定。0は無効。</small></span>
+              <input type="number" id="seconds-to-show-question" required min="0" max="3600" step="1">
+            </label>
+          </section>
           <section class="options-card" aria-labelledby="extra-interval-heading">
             <h3 id="extra-interval-heading">詳細設定（SM-2）</h3>
             <div id="intervals-extra"></div>
@@ -417,6 +437,7 @@
         <div><dt>一時停止</dt><dd id="history-suspended"></dd></div>
         <div><dt>期間内の正答率</dt><dd id="history-accuracy"></dd></div>
         <div><dt>全期間の採点回数</dt><dd id="history-total"></dd></div>
+        <div><dt>期間内の平均回答時間</dt><dd id="history-average-time"></dd></div>
       </dl>
       <section class="history-section" aria-labelledby="history-ratings-title">
         <h3 id="history-ratings-title">回答ボタン</h3>
