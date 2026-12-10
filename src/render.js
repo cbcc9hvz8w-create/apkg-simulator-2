@@ -3,6 +3,7 @@ import { examColumnBlocks } from './card-styles.mjs';
 import { renderClozes } from './cloze.mjs';
 import { unpackEntry } from './apkg.js';
 import { occlusionContainer, prepareOcclusion } from './image-occlusion.js';
+import { decodedMediaName, imageMime } from './media-references.js';
 
 const decoder = new TextDecoder();
 const examAnswerOnly = '.qb-answer, .answer_wrapper, .correct_answer, .correct_rate_info, .selection_rates_info, .qb-option-rate';
@@ -13,16 +14,6 @@ function parseContent(html) {
   element.innerHTML = html;
   return element;
 }
-const mime = {
-  avif: 'image/avif', gif: 'image/gif', jpg: 'image/jpeg', jpeg: 'image/jpeg',
-  png: 'image/png', svg: 'image/svg+xml', webp: 'image/webp',
-};
-
-function localName(source) {
-  try { return decodeURIComponent(source); }
-  catch { return source; }
-}
-
 function fill(template, card, front, answer) {
   const fields = { ...card.fields, FrontSide: front };
   let result = template;
@@ -60,7 +51,7 @@ export function openCardLink(anchor) {
     return;
   }
   const doc = anchor.ownerDocument;
-  const fragment = localName(destination.slice(1));
+  const fragment = decodedMediaName(destination.slice(1));
   const target = doc.getElementById(fragment) ??
     [...doc.getElementsByName(fragment)].find(node => node.localName === 'a');
   target?.scrollIntoView({ block: 'start' });
@@ -75,6 +66,11 @@ export function followCardLinks(frame) {
       openCardLink(anchor);
     });
   });
+}
+
+export function cardMediaFaces(card) {
+  const front = fill(card.template.question, card, '', false);
+  return [front, fill(card.template.answer, card, front, true)];
 }
 
 export function showCard(frame, card, media, answer) {
@@ -143,15 +139,15 @@ export function showCard(frame, card, media, answer) {
   }
   async function stylesheet(link) {
     try {
-      const bytes = await media.read(localName(link.getAttribute('href')));
+      const bytes = await media.read(decodedMediaName(link.getAttribute('href')));
       return bytes ? decoder.decode(unpackEntry(bytes)) : '';
     } catch {
       return '';
     }
   }
   async function loadImage(image) {
-    const name = localName(image.getAttribute('src'));
-    const type = mime[name.split('.').at(-1).toLowerCase()];
+    const name = decodedMediaName(image.getAttribute('src'));
+    const type = imageMime(name);
     image.removeAttribute('srcset');
     if (name.startsWith('data:image/')) return;
     image.removeAttribute('src');

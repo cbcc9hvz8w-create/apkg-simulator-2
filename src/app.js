@@ -3,7 +3,7 @@ import { apiBase, canonicalAppUrl, isFormerSyncApp } from './sync-location.js';
 import { importApkg } from './import-apkg.js';
 import { packageMedia } from './zip-media.js';
 import { ArchiveReader } from './archive-reader.js';
-import { followCardLinks, openCardLink, showCard } from './render.js';
+import { cardMediaFaces, followCardLinks, openCardLink, showCard } from './render.js';
 import { listPackages, loadReviewHistory, loadSession, removePackage, saveArchive, savePackage, saveProgress, saveSyncSnapshot, selectPackage } from './storage.js';
 import {
   burySiblings, cardKind, cardSchedule, formatInterval, gradePlan, grades, orderedCards,
@@ -15,6 +15,7 @@ import { deckStudyOptions, duplicateDeckStudyPreset, saveDeckLimitEdits, saveDec
 import { setupOriginalDeckSettings } from './original-deck-settings-dialog.js';
 import { setupStudyOptionsForm } from './study-options-form.js';
 import { setupImageViewer } from './image-viewer.js';
+import { setupMediaManager } from './media-manager.js';
 import { setupCardBrowser } from './card-browser.js';
 import { setupHistoryDialog } from './history-dialog.js';
 import { setupDeckLibrary, setupDeckList } from './deck-list.js';
@@ -61,6 +62,8 @@ const packages = document.querySelector('#packages');
 const imageViewer = document.querySelector('#image-viewer');
 const cardBrowser = document.querySelector('#card-browser');
 const historyDialog = document.querySelector('#history-dialog');
+const mediaManager = document.querySelector('#media-manager');
+const openMediaManager = setupMediaManager(mediaManager);
 const deckList = document.querySelector('#deck-list');
 const library = document.querySelector('#library');
 const studyPanel = document.querySelector('#deck');
@@ -102,7 +105,7 @@ installButton.addEventListener('click', () => {
 });
 
 function dialogOpen() {
-  return options.open || imageViewer.open || sprintDialog.open || sprintFinished.open || pauseDialog.open || cardBrowser.open || historyDialog.open || deckList.open || gamepadDialog.open || installGuide.open || toolsDialog.open;
+  return options.open || imageViewer.open || sprintDialog.open || sprintFinished.open || pauseDialog.open || cardBrowser.open || historyDialog.open || mediaManager.open || deckList.open || gamepadDialog.open || installGuide.open || toolsDialog.open;
 }
 
 let media;
@@ -1109,6 +1112,14 @@ document.querySelector('#history-button').addEventListener('click', () => {
   if (!dialogOpen()) openScopeHistory();
 });
 document.querySelector('#options-statistics').addEventListener('click', openScopeHistory);
+document.querySelector('#open-media-manager').addEventListener('click', () => {
+  if (busy || !state || !media) return;
+  const { filename, collection, edits } = state;
+  const stored = state.archive ? collection.mediaIndex : collection.media;
+  void openMediaManager({
+    filename, cards: editedCards(allSourceCards(), edits), names: new Set(stored?.keys()), media, faces: cardMediaFaces,
+  });
+});
 document.querySelector('#settings').addEventListener('click', openOptions);
 inheritOptions.addEventListener('click', () => run(async () => {
   const deckStudy = { ...state.settings.deckStudy };

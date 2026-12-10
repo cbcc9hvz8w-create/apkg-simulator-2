@@ -374,11 +374,40 @@
       </div>
       <div class="browser-actions">
         <button id="options-statistics" type="button">統計</button>
+        <button id="open-media-manager" type="button">メディア管理</button>
         <button id="rename-deck" type="button" hidden>デッキ名を変更</button>
         <button id="reset-study" type="button">全カードを新規に戻す</button>
         <button id="remove-package" type="button" hidden>このAPKGを端末から削除</button>
       </div>
     </form>
+  </dialog>
+  <dialog id="media-manager" aria-labelledby="media-manager-title">
+    <header class="dialog-heading">
+      <div>
+        <h2 id="media-manager-title">メディア管理</h2>
+        <p id="media-manager-package"></p>
+      </div>
+      <button id="close-media-manager" type="button" aria-label="閉じる">×</button>
+    </header>
+    <dl class="history-stat-grid" aria-label="APKG全体の集計">
+      <div><dt>保存済み</dt><dd data-media-count="stored">—</dd></div>
+      <div><dt>参照名</dt><dd data-media-count="referenced">—</dd></div>
+      <div><dt>未使用</dt><dd data-media-count="unused">—</dd></div>
+      <div><dt>不足</dt><dd data-media-count="missing">—</dd></div>
+    </dl>
+    <form id="media-manager-form">
+      <input id="media-manager-query" type="search" aria-label="ファイル名を検索" placeholder="ファイル名を検索" autocomplete="off">
+      <select id="media-manager-scope" aria-label="メディアの参照状況">
+        <option value="">すべて</option><option value="used">参照あり</option>
+        <option value="unused">未使用</option><option value="missing">不足</option>
+      </select>
+      <button type="submit">検索</button>
+    </form>
+    <p id="media-manager-status" role="status"></p>
+    <figure id="media-manager-preview" hidden></figure>
+    <ul id="media-manager-list" aria-label="メディア一覧"></ul>
+    <button id="media-manager-more" type="button" hidden>さらに表示</button>
+    <div class="browser-actions"><button id="back-from-media-manager" type="button">デッキオプションへ戻る</button></div>
   </dialog>
   <dialog id="rename-deck-dialog" class="study-dialog" aria-labelledby="rename-deck-title">
     <h2 id="rename-deck-title">デッキ名を変更</h2>
