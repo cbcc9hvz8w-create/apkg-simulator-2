@@ -12,6 +12,7 @@ const optionChecks = {
   order: value => ['original', 'shuffle'].includes(value),
   orderSeed: value => Number.isInteger(value) && value >= 0 && value <= 0xffffffff,
   reviewMix: value => ['deck', 'mix', 'new-first', 'review-first'].includes(value),
+  interdayMix: value => ['deck', 'mix', 'before', 'after'].includes(value),
   reviewOrder: value => ['deck', 'due', 'due-then-deck', 'deck-then-due', 'short-interval', 'long-interval', 'random'].includes(value),
   burySiblings: value => fields(value, ['new', 'review', 'interday'], checked => typeof checked === 'boolean'),
   optionLabel: value => typeof value === 'string' && value.length <= 80,
@@ -46,6 +47,11 @@ export function reviewOrderVersion(options) {
   if (orders.some(order => order === 'due-then-deck' || order === 'deck-then-due')) return 3;
   if (orders.includes('random')) return 2;
   return orders.some(order => order !== undefined) ? 1 : 0;
+}
+
+export function hasInterdayMix(options) {
+  return options?.interdayMix !== undefined ||
+    Object.values(options?.deckStudy ?? {}).some(deck => deck.interdayMix !== undefined);
 }
 
 function interval(value) {

@@ -167,11 +167,13 @@ function studyBucket(card, attempt, countInterday = false) {
   return countInterday && !intraday ? 'review' : undefined;
 }
 
-export function recordDailyAnswer(daily, card, attempt, now, countInterday = false) {
+export function recordDailyAnswer(daily, card, attempt, now, { sharedReviewLimit = false, trackInterday = false } = {}) {
   const current = dailyState(daily, now);
-  const bucket = studyBucket(card, attempt, countInterday);
+  const bucket = studyBucket(card, attempt, sharedReviewLimit || trackInterday);
   if (!bucket || current.new.includes(card.id) || current.review.includes(card.id)) return current;
-  return { ...current, [bucket]: [...current[bucket], card.id] };
+  const next = { ...current, [bucket]: [...current[bucket], card.id] };
+  if (trackInterday && isRetry(card, attempt)) next.interday = [...(current.interday ?? []), card.id];
+  return next;
 }
 
 export function parseDailyLimit(value) {
@@ -416,9 +418,11 @@ export function studyQueue(cards, collection, progress, now, importedAt, queueOp
   const today = dailyState(daily, now);
   const nextDay = advanceCalendarDay(today.day, 1);
   const reviewMix = queueOptions.reviewMix ?? 'deck';
+  const interdayMix = queueOptions.interdayMix ?? 'deck';
   const sharedReviewLimit = queueOptions.newCardsIgnoreReviewLimit === false;
+  const gatherDayLearning = sharedReviewLimit || interdayMix !== 'deck';
   const isBlocked = dailyLimitCheck(limitCards, today, queueOptions, perDeck);
-  const isProjectedBlocked = sharedReviewLimit || countToday || reviewMix === 'mix'
+  const isProjectedBlocked = gatherDayLearning || countToday || reviewMix === 'mix'
     ? dailyLimitCheck(limitCards, today, queueOptions, perDeck, true) : undefined;
   const available = { new: 0, review: 0 };
   const hidden = new Set(hiddenForToday(hiddenToday, now));
@@ -431,6 +435,8 @@ export function studyQueue(cards, collection, progress, now, importedAt, queueOp
   let dueCard;
   let dueNew;
   let dueReview;
+  let dueRegularReview;
+  let dueInterday;
   let dueInterdayCount = 0;
   let dueRetryCard;
   let dueRetryAt = Infinity;
@@ -441,7 +447,7 @@ export function studyQueue(cards, collection, progress, now, importedAt, queueOp
   let nextDue = Infinity;
 
   const gatheredReviews = new Set();
-  if (sharedReviewLimit) {
+  if (gatherDayLearning) {
     const dayLearning = [];
     const reviews = [];
     for (const card of cards) {
@@ -473,15 +479,18 @@ export function studyQueue(cards, collection, progress, now, importedAt, queueOp
     const { due, intraday } = scheduling(card, collection, attempt);
     if (isNew(card, progress)) newCount++;
     if (retrying) retryCount++;
-    const bucket = studyBucket(card, attempt, sharedReviewLimit);
-    const blocked = due <= now && sharedReviewLimit && bucket
+    const bucket = studyBucket(card, attempt, gatherDayLearning);
+    const usesProjectedLimit = bucket === 'review' && gatherDayLearning || bucket === 'new' && sharedReviewLimit;
+    const blocked = due <= now && usesProjectedLimit
       ? (bucket === 'review' ? !gatheredReviews.has(card.id) : isProjectedBlocked(card, bucket))
       : isBlocked(card, bucket);
     if (blocked) {
       if (due <= now) capReached = true;
       nextDue = Math.min(nextDue, Math.max(nextDay, due));
     } else if (due <= now) {
-      if (isProjectedBlocked && bucket && !retrying && (sharedReviewLimit || !isProjectedBlocked(card, bucket))) available[bucket]++;
+      if (isProjectedBlocked && bucket && !retrying && (usesProjectedLimit || !isProjectedBlocked(card, bucket))) {
+        available[bucket]++;
+      }
       if (intraday && due < dueRetryAt) {
         dueRetryAt = due;
         dueRetryCard = card;
@@ -490,7 +499,10 @@ export function studyQueue(cards, collection, progress, now, importedAt, queueOp
       if (bucket === 'new') dueNew ??= card;
       else if (!intraday) {
         dueReview ??= card;
-        if (retrying) dueInterdayCount++;
+        if (retrying) {
+          dueInterday ??= card;
+          dueInterdayCount++;
+        } else dueRegularReview ??= card;
       }
     } else {
       // Imported cards use Anki's default learn-ahead window. Local short retries
@@ -506,17 +518,27 @@ export function studyQueue(cards, collection, progress, now, importedAt, queueOp
       }
     }
   }
-  let next = dueCard;
-  if (reviewMix === 'new-first') next = dueNew ?? dueReview;
-  else if (reviewMix === 'review-first') next = dueReview ?? dueNew;
-  else if (reviewMix === 'mix' && dueNew && dueReview) {
-    const ids = new Set(cards.map(card => card.id));
+  const ids = interdayMix === 'mix' || reviewMix === 'mix' ? new Set(cards.map(card => card.id)) : undefined;
+  const seenReview = ids ? today.review.filter(id => ids.has(id)).length : 0;
+  let reviewNext = dueReview;
+  if (interdayMix === 'before') reviewNext = dueInterday ?? dueRegularReview;
+  else if (interdayMix === 'after') reviewNext = dueRegularReview ?? dueInterday;
+  else if (interdayMix === 'mix' && dueRegularReview && dueInterday) {
+    const seenInterday = today.interday?.filter(id => ids.has(id)).length ?? 0;
+    const seenRegular = seenReview - seenInterday;
+    const interdayPosition = (seenInterday + 1) / (seenInterday + dueInterdayCount + 1);
+    const regularPosition = (seenRegular + 1) / (seenRegular + available.review + 1);
+    reviewNext = interdayPosition < regularPosition ? dueInterday : dueRegularReview;
+  }
+  let next = dueCard === dueReview ? reviewNext : dueCard;
+  if (reviewMix === 'new-first') next = dueNew ?? reviewNext;
+  else if (reviewMix === 'review-first') next = reviewNext ?? dueNew;
+  else if (reviewMix === 'mix' && dueNew && reviewNext) {
     const seenNew = today.new.filter(id => ids.has(id)).length;
-    const seenReview = today.review.filter(id => ids.has(id)).length;
     // Compare how far each group has progressed so the mix survives reopening the deck.
     const newPosition = (seenNew + 1) / (seenNew + available.new + 1);
     const reviewPosition = (seenReview + 1) / (seenReview + available.review + dueInterdayCount + 1);
-    next = newPosition < reviewPosition ? dueNew : dueReview;
+    next = newPosition < reviewPosition ? dueNew : reviewNext;
   }
   // When the deck is otherwise exhausted, allow even an imported short
   // learning card whose Anki learn-ahead window has not opened yet.
@@ -588,6 +610,7 @@ export function resetStudy(state, cards) {
     ...state.daily,
     new: state.daily.new.filter(id => !selected.has(id)),
     review: state.daily.review.filter(id => !selected.has(id)),
+    ...(state.daily.interday && { interday: state.daily.interday.filter(id => !selected.has(id)) }),
   };
   const resetIds = [...new Set([...(state.settings.resetIds ?? []), ...selected])];
   return {

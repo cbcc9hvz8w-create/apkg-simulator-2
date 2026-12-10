@@ -33,11 +33,16 @@ export function validateSnapshot(value, allowedCards, allowedDecks) {
   const validSuspensions = value.suspensions === undefined || (record(value.suspensions) &&
     Object.entries(value.suspensions).every(([id, suspended]) => String(Number(id)) === id && known(Number(id)) &&
       typeof suspended === 'boolean'));
-  const validDaily = value.daily === null || (record(value.daily) && time(value.daily.day) &&
-    knownList(value.daily.new) && knownList(value.daily.review));
+  function validDaily(daily) {
+    if (daily === null) return true;
+    if (!record(daily) || !time(daily.day) || !knownList(daily.new) || !knownList(daily.review)) return false;
+    if (daily.interday === undefined) return true;
+    const reviewed = new Set(daily.review);
+    return knownList(daily.interday) && daily.interday.every(id => reviewed.has(id));
+  }
   const validHidden = value.hiddenToday === null || (record(value.hiddenToday) && time(value.hiddenToday.day) &&
     knownList(value.hiddenToday.ids));
-  if (!validSuspensions || !validDaily || !validHidden || !knownList(value.resetIds)) return false;
+  if (!validSuspensions || !validDaily(value.daily) || !validHidden || !knownList(value.resetIds)) return false;
 
   const reviewIds = new Set();
   for (const entry of value.reviews) {

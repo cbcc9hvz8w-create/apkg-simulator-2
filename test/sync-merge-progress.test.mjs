@@ -37,6 +37,15 @@ test('rejects same-card changes, earlier history deletion, or differing options 
   assert.equal(mergeIndependentReviews(base, local, { ...remote, deckOptions: { reviewMix: 'mix' } }), undefined);
 });
 
+test('merges daily interday answers without forgetting which queue they came from', () => {
+  const local = { ...withAnswer(2, 2, localAnswer), daily: { day: 0, new: [1], review: [2], interday: [2] } };
+  const remote = { ...withAnswer(3, 2, remoteAnswer), daily: { day: 0, new: [1], review: [3], interday: [3] } };
+  const combined = mergeIndependentReviews(base, local, remote);
+  assert.deepEqual(combined.daily, { day: 0, new: [1], review: [2, 3], interday: [2, 3] });
+  assert.equal(validateSnapshot(combined), true);
+  assert.equal(validateSnapshot({ ...combined, daily: { ...combined.daily, interday: [1] } }), false);
+});
+
 test('preserves card changes when concurrent grades are merged', () => {
   const cardChanges = { edits: { 1: { Front: 'edited' } }, added: [] };
   const local = withAnswer(2, 2, localAnswer);

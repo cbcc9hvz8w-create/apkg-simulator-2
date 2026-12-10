@@ -3,6 +3,7 @@ import { maxLearningSteps } from '../sync/study-options.mjs';
 import { parseDailyLimit, parseInterval } from './practice.js';
 
 const reviewMixes = ['mix', 'review-first', 'new-first'];
+const interdayMixes = ['mix', 'after', 'before'];
 const reviewOrders = {
   0: 'due', 1: 'due-then-deck', 2: 'deck-then-due', 3: 'short-interval', 4: 'long-interval', 8: 'random',
 };
@@ -58,6 +59,7 @@ export function modernDeckSettings(decks, presets) {
       newLimit: numeric(fields, 9) ?? 0, reviewLimit: numeric(fields, 10) ?? 0,
       good: numeric(fields, 18), easy: numeric(fields, 19),
       reviewMix: reviewMixes[numeric(fields, 30) ?? 0],
+      interdayMix: interdayMixes[numeric(fields, 31) ?? 0],
       reviewOrder: reviewOrders[numeric(fields, 33) ?? 0],
       burySiblings: { new: Boolean(numeric(fields, 27)), review: Boolean(numeric(fields, 28)), interday: Boolean(numeric(fields, 29)) },
     };
@@ -71,6 +73,7 @@ export function legacyDeckSettings(decks, presets) {
     name: row.name, learn: validSteps(row.new?.delays), relearn: validSteps(row.lapse?.delays),
     newLimit: row.new?.perDay, reviewLimit: row.rev?.perDay, good: row.new?.ints?.[0], easy: row.new?.ints?.[1],
     reviewMix: reviewMixes[row.newMix ?? 0],
+    interdayMix: interdayMixes[row.interdayLearningMix ?? 0],
     reviewOrder: reviewOrders[row.reviewOrder ?? 0],
     burySiblings: { new: Boolean(row.new?.bury), review: Boolean(row.rev?.bury), interday: Boolean(row.buryInterdayLearning) },
   })));
@@ -103,7 +106,7 @@ export function compatibleDeckSettings(preset) {
   const relearn = compatibleSteps(preset.relearn);
   return {
     intervals, dailyLimits, relearnInterval: relearn[0], burySiblings: preset.burySiblings,
-    reviewMix: preset.reviewMix, reviewOrder: preset.reviewOrder,
+    reviewMix: preset.reviewMix, interdayMix: preset.interdayMix, reviewOrder: preset.reviewOrder,
     ...(steps.length > 1 && { learningSteps: steps }),
     ...(relearn.length > 1 && { relearningSteps: relearn }),
   };

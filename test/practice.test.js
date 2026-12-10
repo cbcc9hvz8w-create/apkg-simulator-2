@@ -27,6 +27,20 @@ test('explicit review order uses current intervals and keeps due intraday cards 
   assert.deepEqual(cards.map(card => card.id), [4, 1, 2, 3]);
 });
 
+test('interday learning uses the review budget before review display order is applied', () => {
+  const review = { id: 4, deckId: 2, original: { type: 2, queue: 2, due: -2, interval: 10 } };
+  const learning = { id: 5, deckId: 2, original: { type: 1, queue: 3, due: -1 } };
+  const cards = [review, learning, deck.cards[0]];
+  const options = { interdayMix: 'after', reviewMix: 'review-first', review: 1 };
+  assert.equal(studyQueue(cards, deck, {}, now, now, options).card.id, learning.id);
+  const daily = recordDailyAnswer(undefined, learning, undefined, now, { trackInterday: true });
+  assert.deepEqual(daily.review, [learning.id]);
+  assert.deepEqual(daily.interday, [learning.id]);
+  const { progress } = recordGrade({ progress: {}, id: learning.id, grade: 'easy', now, interval: { amount: 5, unit: 'day' } });
+  assert.equal(studyQueue(cards, deck, progress, now, now, options, daily).card.id, deck.cards[0].id);
+  assert.deepEqual(resetStudy({ settings: {}, progress, daily }, [learning]).daily.interday, []);
+});
+
 test('cards hidden for the day come back at rollover or after restoring their scope', () => {
   const before = new Date(2026, 11, 10, 3, 59).getTime();
   const nextDay = new Date(2026, 11, 10, 4).getTime();

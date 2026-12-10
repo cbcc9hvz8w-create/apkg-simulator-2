@@ -37,10 +37,12 @@ function mergeDaily(before, local, remote) {
 
   const fresh = new Set([...local.new, ...remote.new]);
   const review = new Set([...local.review, ...remote.review]);
+  const interday = new Set([...(local.interday ?? []), ...(remote.interday ?? [])]);
   if ([...fresh].some(id => review.has(id))) return undefined;
   if (before?.day === local.day &&
-      (before.new.some(id => !fresh.has(id)) || before.review.some(id => !review.has(id)))) return undefined;
-  return { day: local.day, new: [...fresh], review: [...review] };
+      (before.new.some(id => !fresh.has(id)) || before.review.some(id => !review.has(id)) ||
+        before.interday?.some(id => !interday.has(id)))) return undefined;
+  return { day: local.day, new: [...fresh], review: [...review], ...(interday.size && { interday: [...interday] }) };
 }
 
 // Merge only append-only grading on different cards. Settings, resets, manual
