@@ -188,3 +188,63 @@ select, input[inputmode] {
 #reset-study { color: #99342f; }
 #card-loading { display: none; color: #5b635b; }
 #card[data-preparing] + #card-loading { display: block; }
+
+#history-dialog {
+  width: min(calc(100% - 1.5rem), 48rem);
+  max-height: 88dvh;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: .75rem;
+  background: white;
+  color: inherit;
+}
+#history-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));
+  gap: .5rem;
+}
+#history-stats div {
+  border-block-start: 1px solid var(--line);
+  padding: .45rem .3rem;
+}
+#history-stats dt { font-size: .875rem; }
+#history-stats dd { margin: .25rem 0 0; font-size: 1.25rem; font-weight: 650; }
+#history-list { margin: 0; padding: 0; list-style: none; }
+#history-list li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: .1rem .5rem;
+  padding: .5rem 0;
+  border-block-start: 1px solid var(--line);
+}
+#history-list strong { overflow-wrap: anywhere; }
+#history-list time { grid-column: 1 / -1; font-size: .85rem; color: #555c56; }
+#history-list [data-result="again"] { color: #a7352d; }
+#history-list [data-result="hard"] { color: #855409; }
+#history-list [data-result="good"], #history-list [data-result="easy"] { color: #27654e; }
+
+#deck-list {
+  width: min(calc(100% - 1.5rem), 44rem);
+  max-height: 88dvh;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: .75rem;
+  color: inherit;
+  background: white;
+}
+#deck-list-rows, #deck-list-rows ul { list-style: none; padding-left: 0; }
+#deck-list-rows ul { padding-inline-start: min(3vw, .8rem); }
+#deck-list-rows li { margin: .45rem 0; }
+.deck-list-row {
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: .65rem;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.deck-list-row span { flex: none; font-size: .85rem; color: #305a99; }
+.deck-list-row[aria-current="true"] { border-color: #305a99; background: #eef3fa; }
+#deck-list summary { width: fit-content; padding: .5rem .35rem; cursor: pointer; }
+#deck-list-status:empty { display: none; }

@@ -1,14 +1,9 @@
+import { cardLabel, plainText } from './card-label.js';
+
 const BATCH_SIZE = 50;
 
 function normalize(value) {
   return value.normalize('NFKC').toLocaleLowerCase();
-}
-
-function plainText(html) {
-  const scratch = document.createElement('template');
-  scratch.innerHTML = html;
-  for (const node of scratch.content.querySelectorAll('script,style,template')) node.remove();
-  return scratch.content.textContent.trim().replace(/\s+/g, ' ');
 }
 
 export function setupCardBrowser(dialog, { getCards, getDecks, onSave, onAdd }) {
@@ -50,8 +45,7 @@ export function setupCardBrowser(dialog, { getCards, getDecks, onSave, onAdd }) 
       const button = document.createElement('button');
       button.type = 'button';
       button.dataset.cardId = card.id;
-      const header = card.fields.Header ? plainText(card.fields.Header) : '';
-      button.textContent = (header || searchable(card).find(Boolean))?.slice(0, 140) || '画像・空欄のカード';
+      button.textContent = cardLabel(card, searchable(card));
       return button;
     });
     matches.textContent = `${items.length.toLocaleString('ja-JP')}枚`;

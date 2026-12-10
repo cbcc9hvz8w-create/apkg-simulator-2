@@ -24,8 +24,10 @@
         </div>
         <div id="deck-tools" hidden>
           <label>デッキ <select id="scope"></select></label>
+          <button id="decks-button" type="button">デッキ一覧</button>
           <button id="toggle-masks" type="button" aria-pressed="false" hidden>マスクを表示／非表示</button>
           <button id="show-image" type="button" hidden>画像を拡大</button>
+          <button id="history-button" type="button">学習履歴</button>
           <button id="cards-button" type="button">カードを探す</button>
           <button id="settings" type="button">演習設定</button>
           <button id="start-sprint" type="button">Sprint</button>
@@ -97,6 +99,28 @@
       <p id="sprint-status" role="status"></p>
       <button type="submit">開始</button>
     </form>
+  </dialog>
+  <dialog id="deck-list" aria-labelledby="deck-list-title">
+    <div class="dialog-heading">
+      <h2 id="deck-list-title">デッキ一覧</h2>
+      <button id="close-deck-list" type="button" aria-label="閉じる">×</button>
+    </div>
+    <p id="deck-list-status" role="status"></p>
+    <ul id="deck-list-rows"></ul>
+  </dialog>
+  <dialog id="history-dialog" aria-labelledby="history-title">
+    <div class="dialog-heading">
+      <h2 id="history-title">学習履歴</h2>
+      <button id="close-history" type="button" aria-label="閉じる">×</button>
+    </div>
+    <p id="history-status" role="status"></p>
+    <dl id="history-stats" hidden>
+      <div><dt>正答率</dt><dd id="history-accuracy">—</dd></div>
+      <div><dt>採点回数</dt><dd id="history-total">—</dd></div>
+      <div><dt>過去30日の採点</dt><dd id="history-recent">—</dd></div>
+    </dl>
+    <ol id="history-list"></ol>
+    <button id="more-history" type="button" hidden>さらに表示</button>
   </dialog>
   <dialog id="card-browser" aria-labelledby="browser-title">
     <div class="dialog-heading">

@@ -2,7 +2,7 @@ import { importApkg } from './import-apkg.js';
 import { packageMedia } from './zip-media.js';
 import { ArchiveReader } from './archive-reader.js';
 import { showCard } from './render.js';
-import { listPackages, loadSession, saveArchive, savePackage, saveProgress, selectPackage } from './storage.js';
+import { listPackages, loadReviewHistory, loadSession, saveArchive, savePackage, saveProgress, selectPackage } from './storage.js';
 import {
   cardKind, formatInterval, gradeInterval, grades, orderedCards,
   applyStudyReset, parseDailyLimit, parseInterval, recordDailyAnswer, recordGrade, remainingNewCount,
@@ -10,6 +10,8 @@ import {
 } from './practice.js';
 import { setupImageViewer } from './image-viewer.js';
 import { setupCardBrowser } from './card-browser.js';
+import { setupHistoryDialog } from './history-dialog.js';
+import { setupDeckList } from './deck-list.js';
 import { basicCard, editedCards, editNote } from './note-edits.js';
 import { listenForGamepad } from './gamepad.js';
 import { formatRemaining, sprintBlocksStudy, sprintRemaining, startSprint, toggleSprint } from './sprint.js';
@@ -35,6 +37,9 @@ const order = document.querySelector('#order');
 const packages = document.querySelector('#packages');
 const imageViewer = document.querySelector('#image-viewer');
 const cardBrowser = document.querySelector('#card-browser');
+const historyDialog = document.querySelector('#history-dialog');
+const deckList = document.querySelector('#deck-list');
+const openHistory = setupHistoryDialog(historyDialog, loadReviewHistory);
 const openImage = setupImageViewer(imageViewer);
 const showImage = document.querySelector('#show-image');
 const toggleMasks = document.querySelector('#toggle-masks');
@@ -44,7 +49,7 @@ const sprintClock = document.querySelector('#sprint-clock');
 const pauseSprintButton = document.querySelector('#toggle-sprint');
 
 function dialogOpen() {
-  return options.open || imageViewer.open || sprintDialog.open || cardBrowser.open;
+  return options.open || imageViewer.open || sprintDialog.open || cardBrowser.open || historyDialog.open || deckList.open;
 }
 
 let media;
@@ -54,6 +59,7 @@ let current;
 let releaseMedia;
 let answer = false;
 let busy = false;
+let pendingImport;
 let refreshTimer;
 let toastTimer;
 let sprintTimer;
@@ -175,9 +181,9 @@ async function startSession() {
   setScope();
 }
 
-async function persist(changes) {
+async function persist(changes, historyChange) {
   const next = { ...state, ...changes };
-  await saveProgress(next);
+  await saveProgress(next, historyChange);
   state = { ...next, revision: next.revision + 1 };
 }
 
@@ -186,13 +192,13 @@ async function run(action, errors = status) {
   busy = true;
   try { await action(); }
   catch (error) { errors.textContent = error instanceof Error ? error.message : '処理を完了できませんでした。'; }
-  finally { busy = false; }
+  finally {
+    busy = false;
+    drainImport();
+  }
 }
 
-file.addEventListener('change', () => run(async () => {
-  const chosen = file.files[0];
-  if (!chosen) return;
-  file.value = '';
+async function importFile(chosen) {
   status.textContent = 'カードを読み込んでいます。';
   const { id, collection } = await importApkg(chosen);
   status.textContent = 'カードを端末に保存しています。';
@@ -202,7 +208,22 @@ file.addEventListener('change', () => run(async () => {
   await savePackage(id, chosen.name, collection, archive);
   state = await loadSession();
   await startSession();
-}));
+}
+
+function drainImport() {
+  if (busy || !pendingImport) return;
+  const chosen = pendingImport;
+  pendingImport = undefined;
+  void run(() => importFile(chosen));
+}
+
+file.addEventListener('change', () => {
+  const chosen = file.files[0];
+  if (!chosen) return;
+  file.value = '';
+  pendingImport = chosen;
+  drainImport();
+});
 
 function revealAnswer() {
   if (busy || !current || answer || dialogOpen() || isStudyPaused() || frame.hasAttribute('data-preparing')) return;
@@ -217,7 +238,12 @@ async function gradeCard(grade) {
     const now = Date.now();
     const marked = recordGrade({ progress: state.progress, id: current.id, grade, now, interval });
     const daily = recordDailyAnswer(state.daily, current, state.progress[current.id], now);
-    await persist({ ...marked, daily, undo: { ...marked.undo, daily: state.daily } });
+    const reviewId = state.revision + 1;
+    const event = { reviewId, cardId: current.id, ...marked.progress[current.id] };
+    await persist(
+      { ...marked, daily, undo: { ...marked.undo, daily: state.daily, reviewId } },
+      { add: event },
+    );
     answer = false;
     update();
   });
@@ -238,7 +264,10 @@ function undo() {
   return run(async () => {
     const entry = state?.undo;
     if (!entry || !cards.some(card => card.id === entry.id) || dialogOpen()) return;
-    await persist({ progress: undoGrade(state.progress, entry), daily: entry.daily, undo: undefined });
+    await persist(
+      { progress: undoGrade(state.progress, entry), daily: entry.daily, undo: undefined },
+      { undo: entry.reviewId },
+    );
     answer = false;
     update(entry.id);
     clearTimeout(toastTimer);
@@ -249,14 +278,30 @@ function undo() {
 }
 
 undoButton.addEventListener('click', undo);
+async function selectScope(id) {
+  if (id !== state.settings.scope) {
+    await persist({ settings: { ...state.settings, scope: id } });
+    setScope();
+  }
+  scope.value = state.settings.scope ?? '';
+}
+
 scope.addEventListener('change', () => run(async () => {
   try {
-    await persist({ settings: { ...state.settings, scope: scope.value ? Number(scope.value) : undefined } });
-    setScope();
+    await selectScope(scope.value ? Number(scope.value) : undefined);
   } finally {
     scope.value = state.settings.scope ?? '';
   }
 }));
+
+const openDeckList = setupDeckList(deckList, selectScope);
+document.querySelector('#decks-button').addEventListener('click', () => {
+  if (busy || !state || dialogOpen()) return;
+  openDeckList({
+    id: state.id, collection: state.collection, progress: state.progress, selected: state.settings.scope,
+    cards: applyStudyReset(allSourceCards(), state.settings.resetIds),
+  });
+});
 
 function openOptions() {
   if (busy || !state || dialogOpen()) return;
@@ -319,6 +364,9 @@ const openCardBrowser = setupCardBrowser(cardBrowser, {
 document.querySelector('#cards-button').addEventListener('click', () => {
   if (!busy && state && !dialogOpen()) openCardBrowser();
 });
+document.querySelector('#history-button').addEventListener('click', () => {
+  if (!busy && state && !dialogOpen()) openHistory(state.id, cards);
+});
 document.querySelector('#settings').addEventListener('click', openOptions);
 for (const input of document.querySelectorAll('#daily-limits input')) {
   input.addEventListener('input', () => input.setCustomValidity(''));
@@ -340,7 +388,7 @@ flag.addEventListener('change', () => run(async () => {
 document.querySelector('#reset-study').addEventListener('click', () => run(async () => {
   if (!cards.length) return;
   if (!window.confirm(`選択中のデッキの${cards.length}枚を新規に戻しますか？ この範囲の採点と出題予定が消えます。`)) return;
-  await persist(resetStudy(state, cards));
+  await persist(resetStudy(state, cards), { reset: new Set(cards.map(card => card.id)) });
   options.close();
   setScope();
 }, optionsStatus));

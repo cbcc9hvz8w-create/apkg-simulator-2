@@ -176,8 +176,12 @@ export function cardKind(card, progress) {
   return undefined;
 }
 
+export function isRemainingNew(card, progress) {
+  return card.original.queue !== -1 && isNew(card, progress);
+}
+
 export function remainingNewCount(cards, progress) {
-  return cards.filter(card => card.original.queue !== -1 && isNew(card, progress)).length;
+  return cards.filter(card => isRemainingNew(card, progress)).length;
 }
 
 export function applyStudyReset(cards, resetIds) {

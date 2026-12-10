@@ -3,7 +3,7 @@ export const ARCHIVE_CHUNK_SIZE = 4 * 1024 * 1024;
 
 function database() {
   return new Promise((resolve, reject) => {
-    const request = indexedDB.open(DB_NAME, 3);
+    const request = indexedDB.open(DB_NAME, 4);
     request.onupgradeneeded = event => {
       if (event.oldVersion < 1) {
         for (const name of ['packages', 'progress', 'settings']) request.result.createObjectStore(name);
@@ -20,7 +20,9 @@ function database() {
           };
         }
       }
-      request.result.createObjectStore('archiveChunks');
+      if (event.oldVersion < 3) request.result.createObjectStore('archiveChunks');
+      const reviews = request.result.createObjectStore('reviewHistory', { keyPath: ['packageId', 'reviewId'] });
+      reviews.createIndex('packageId', 'packageId');
     };
     request.onsuccess = () => {
       request.result.onversionchange = () => request.result.close();
@@ -137,8 +139,33 @@ export function selectPackage(id) {
   return write(['settings'], transaction => transaction.objectStore('settings').put(id, 'active'));
 }
 
-export function saveProgress({ id, revision, progress, settings, undo, daily, edits, addedCards }) {
-  return write(['progress'], (transaction, reject) => {
+export async function loadReviewHistory(id) {
+  const db = await database();
+  try {
+    const store = db.transaction('reviewHistory').objectStore('reviewHistory');
+    return await result(store.index('packageId').getAll(id));
+  } finally {
+    db.close();
+  }
+}
+
+function changeHistory(store, id, change) {
+  if (change.add) store.add({ ...change.add, packageId: id });
+  if (change.undo !== undefined) store.delete([id, change.undo]);
+  if (change.reset?.size) {
+    const cursor = store.index('packageId').openCursor(IDBKeyRange.only(id));
+    cursor.onsuccess = () => {
+      const entry = cursor.result;
+      if (!entry) return;
+      if (change.reset.has(entry.value.cardId)) entry.delete();
+      entry.continue();
+    };
+  }
+}
+
+export function saveProgress({ id, revision, progress, settings, undo, daily, edits, addedCards }, historyChange) {
+  const stores = historyChange ? ['progress', 'reviewHistory'] : ['progress'];
+  return write(stores, (transaction, reject) => {
     const store = transaction.objectStore('progress');
     const read = store.get(id);
     read.onsuccess = () => {
@@ -148,6 +175,7 @@ export function saveProgress({ id, revision, progress, settings, undo, daily, ed
         return;
       }
       store.put({ revision: revision + 1, answers: progress, settings, undo, daily, edits, addedCards }, id);
+      if (historyChange) changeHistory(transaction.objectStore('reviewHistory'), id, historyChange);
     };
   });
 }

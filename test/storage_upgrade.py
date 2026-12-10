@@ -19,6 +19,10 @@ class QuietServer(SimpleHTTPRequestHandler):
     def log_message(self, *_args):
         pass
 
+    def end_headers(self):
+        self.send_header('Cache-Control', 'no-store')
+        super().end_headers()
+
 
 with TemporaryDirectory() as temp, sync_playwright() as playwright:
     site = Path(temp) / 'site'
@@ -47,6 +51,11 @@ with TemporaryDirectory() as temp, sync_playwright() as playwright:
         page.goto(url)
         card = page.frame_locator('#card').locator('body')
         expect(card).to_contain_text('A [...] and second omission')
+        history_button = page.get_by_role('button', name='学習履歴', exact=True)
+        history = page.locator('#history-dialog')
+        history_button.click()
+        expect(history.locator('#history-total')).to_have_text('0回')
+        history.get_by_role('button', name='閉じる', exact=True).click()
         page.get_by_role('button', name='1つ戻す').click()
         expect(card.get_by_role('img', name='Synthetic test image')).to_have_js_property('naturalWidth', 1)
         page.get_by_role('button', name='答えを表示').click()
@@ -55,5 +64,8 @@ with TemporaryDirectory() as temp, sync_playwright() as playwright:
         page.locator('#file').set_input_files(fixture)
         expect(page.locator('#status')).to_have_text('')
         expect(card).to_contain_text('A [...] and second omission')
+        history_button.click()
+        expect(history.locator('#history-total')).to_have_text('1回')
+        expect(history.locator('#history-accuracy')).to_have_text('100%')
         print(f'{engine}: old images, saved progress and undo survived the database upgrade and re-import.')
         browser.close()
