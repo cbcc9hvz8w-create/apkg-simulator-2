@@ -5,7 +5,7 @@
 ## GitHubに載せるまでの順番
 
 1. 作成済みの `apkg-simulator-2` に書き込めるか確認します。連携対象の変更は、GitHubアカウントに入って「インストール済みのGitHubアプリ」のCodex設定から行います。
-2. 新版のコードを送り、公開用のGitHub Actionsを用意します。Pagesの設定は `apkg-simulator-2` の「Settings → Pages → Build and deployment → Source」で「GitHub Actions」を選びます。
+2. 新版のコードは `main` へ、ビルド済みの公開ファイルは `gh-pages` へ送ります。`apkg-simulator-2` の「Settings → Pages」で「Deploy from a branch」、`gh-pages`、`/ (root)` の順に選び、「Save」で設定を保存します。
 3. 新版のURLでiPadのSafariとホーム画面から取り込み、採点、途中再開を試します。既存アプリのURLは引き続き利用できます。新版の保存場所は別のIndexedDB名を使います。
 
 [新リポジトリ](https://github.com/cbcc9hvz8w-create/apkg-simulator-2) · [CodexのGitHub連携設定](https://github.com/settings/installations/173223355) · [GitHub公式のPages公開手順](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site)
@@ -22,7 +22,7 @@
 - Sprintで制限時間を設定し、一時停止・再開・時間切れ後の続行ができます。タイマーの状態も保存します。
 - デッキごとの学習履歴、正答率、過去30日の採点回数を確認できます。正答率は「正解」と「簡単」の割合です。再出題の採点も1回ずつ記録し、取り消した採点は集計から外れます。履歴の記録はv0.7.0からで、以前の採点を後から補いません。
 - 採点と直前の取り消しを保存するため、再読み込み後に続けられます。複数タブからの古い採点による上書きを防ぎます。「完了」は直近の採点が正解か簡単のカードを数えます。
-- 「画像を拡大」から開き、×か画像の外側を押して閉じられます。WebKitで画像自体をタップして開く操作は検証中です。標準ゲームパッドとキーボードからも演習できます。ゲームパッドは模擬入力で確認しました。
+- 「画像を拡大」から開き、×か画像の外側を押して閉じられます。WebKitで画像自体をタップして開く操作は検証中です。ゲームパッドとキーボードからも演習できます。「ゲームパッド」から採点などのボタンを変更できます。標準ゲームパッドは十字キーと左スティックの上下でスクロールできます。
 - インストール後にアプリをオフラインで開き、保存済みのAPKGで演習を再開できます。Chromiumのオフライン試験とWebKitのService Worker制御を確認しました。
 - 画面上部の「更新確認」で新版を適用できます。更新後も、保存した出題位置・採点・取り消しを引き継ぎます。更新を操作したタブだけが自動で読み直されます。
 
@@ -45,3 +45,5 @@ PythonのPlaywrightを用意した場合、ビルド後に `python test/browser_
 「更新確認」の試験では、別の作業場所にこの版のソースを用意し、`index.html` の `<title>` を `APKG Simulator 更新試験` に変更してビルドします。元の作業場所で `python test/browser_update.py /変更後のdist chromium` を実行します。`webkit` でも実行できます。
 
 Anki 25.09との出題順の照合は、AnkiのPythonパッケージ `anki==25.9` を入れた環境で `python test/anki_retry_fixture.py /tmp/anki-retry.apkg` を実行してから、ビルド済みの状態で `python test/browser_retry.py /tmp/anki-retry.apkg chromium` を実行します。`webkit` でも実行できます。APKGの生成とブラウザー試験は同じ日に行います。
+
+国試カードの表示は `python test/browser_exam_layout.py chromium`、ゲームパッドの模擬入力は `python test/browser_gamepad.py chromium` で確認します。どちらも `webkit` で実行できます。

@@ -32,6 +32,7 @@
           <button id="history-button" type="button">学習履歴</button>
           <button id="cards-button" type="button">カードを探す</button>
           <button id="settings" type="button">演習設定</button>
+          <button id="gamepad-button" type="button" hidden>ゲームパッド</button>
           <button id="start-sprint" type="button">Sprint</button>
         </div>
       </div>
@@ -88,6 +89,16 @@
         <button id="reset-study" type="button">全カードを新規に戻す</button>
       </div>
     </form>
+  </dialog>
+  <dialog id="gamepad-settings" aria-labelledby="gamepad-title">
+    <div class="dialog-heading">
+      <h2 id="gamepad-title">ゲームパッド</h2>
+      <button id="close-gamepad" type="button" aria-label="閉じる">×</button>
+    </div>
+    <p>変更する操作を選び、ゲームパッドのボタンを押してください。十字キーの上下でスクロールできます。</p>
+    <ul></ul>
+    <p role="status"></p>
+    <button id="gamepad-defaults" type="button">初期設定に戻す</button>
   </dialog>
   <dialog id="sprint-dialog">
     <form id="sprint-form">

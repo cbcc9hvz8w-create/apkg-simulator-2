@@ -14,6 +14,8 @@ import { setupHistoryDialog } from './history-dialog.js';
 import { setupDeckList } from './deck-list.js';
 import { basicCard, editedCards, editNote } from './note-edits.js';
 import { listenForGamepad } from './gamepad.js';
+import { commandForButton } from './gamepad-bindings.js';
+import { setupGamepadSettings } from './gamepad-settings.js';
 import { formatRemaining, sprintBlocksStudy, sprintRemaining, startSprint, toggleSprint } from './sprint.js';
 import { setupAppUpdate } from './app-update.js';
 import './app.css';
@@ -48,9 +50,12 @@ const sprintDialog = document.querySelector('#sprint-dialog');
 const sprintControls = document.querySelector('#sprint-controls');
 const sprintClock = document.querySelector('#sprint-clock');
 const pauseSprintButton = document.querySelector('#toggle-sprint');
+const endSprintButton = document.querySelector('#end-sprint');
+const gamepadDialog = document.querySelector('#gamepad-settings');
+const gamepadSettings = setupGamepadSettings(gamepadDialog);
 
 function dialogOpen() {
-  return options.open || imageViewer.open || sprintDialog.open || cardBrowser.open || historyDialog.open || deckList.open;
+  return options.open || imageViewer.open || sprintDialog.open || cardBrowser.open || historyDialog.open || deckList.open || gamepadDialog.open;
 }
 
 let media;
@@ -415,7 +420,7 @@ pauseSprintButton.addEventListener('click', () => run(async () => {
   await persist({ settings: { ...state.settings, sprint } });
   updateSprint();
 }));
-document.querySelector('#end-sprint').addEventListener('click', () => run(async () => {
+endSprintButton.addEventListener('click', () => run(async () => {
   await persist({ settings: { ...state.settings, sprint: undefined } });
   updateSprint();
 }));
@@ -511,18 +516,28 @@ packages.addEventListener('change', () => run(async () => {
   state = await loadSession();
   await startSession();
 }));
+const gamepadButton = document.querySelector('#gamepad-button');
+gamepadButton.hidden = !navigator.getGamepads;
+gamepadButton.addEventListener('click', () => {
+  if (!busy && !dialogOpen()) gamepadSettings.open();
+});
 listenForGamepad({
-  onPress(button) {
-    if (busy || dialogOpen() || !current) return;
-    if (button === 4) undo();
-    else if (!answer && (button === 0 || button === 1)) revealAnswer();
-    else if (answer) {
-      const grade = ['again', 'good', 'hard', 'easy'][button];
-      if (grade) gradeCard(grade);
+  onPress(button, standard) {
+    if (gamepadDialog.open) {
+      gamepadSettings.capture(button);
+      return;
     }
+    if (busy || dialogOpen() || !state) return;
+    const command = commandForButton(button, answer ? 'answer' : 'question', gamepadSettings.bindings, standard);
+    if (command === 'undo') undo();
+    else if (command === 'sprint' && !sprintControls.hidden) {
+      if (pauseSprintButton.hidden) endSprintButton.click();
+      else pauseSprintButton.click();
+    } else if (command === 'reveal') revealAnswer();
+    else if (command && Object.hasOwn(grades, command)) gradeCard(command);
   },
   onScroll(distance) {
-    if (current && !dialogOpen()) frame.contentWindow?.scrollBy(0, distance);
+    if (current && !dialogOpen()) frame.contentWindow?.scrollBy({ top: distance, behavior: 'instant' });
   },
 });
 document.addEventListener('visibilitychange', () => { if (state && !current && !document.hidden) update(); });
