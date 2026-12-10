@@ -44,16 +44,19 @@ export function setupCardTextScale(frame, controls) {
     larger.disabled = level === 20;
   }
 
+  function setLevel(next) {
+    if (!Number.isInteger(next) || next < 5 || next > 20 || next === level) return;
+    level = next;
+    try { localStorage.setItem(settingKey, String(level)); } catch { /* The scale can still be used until this tab closes. */ }
+    updateButtons();
+    apply();
+  }
+
   for (const [button, step] of [[smaller, -1], [larger, 1]]) {
-    button.addEventListener('click', () => {
-      level += step;
-      try { localStorage.setItem(settingKey, String(level)); } catch { /* Keep the current value in memory. */ }
-      updateButtons();
-      apply();
-    });
+    button.addEventListener('click', () => setLevel(level + step));
   }
   const resize = new ResizeObserver(() => { if (level !== 10) apply(); });
   resize.observe(frame);
   updateButtons();
-  return apply;
+  return { apply, getLevel: () => level, setLevel };
 }

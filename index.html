@@ -122,6 +122,7 @@
       <button id="show-image" type="button" hidden>画像を拡大</button>
       <button id="history-button" type="button">学習履歴</button>
       <button id="settings" type="button">演習設定</button>
+      <button id="study-fullscreen" type="button" hidden>全画面</button>
       <button id="gamepad-button" type="button" hidden>ゲームパッド</button>
       <button id="study-update" type="button" hidden>更新確認</button>
     </div>
@@ -447,7 +448,29 @@
         <h2 id="sprint-title">時間指定Sprint</h2>
         <button id="close-sprint" type="button" aria-label="閉じる">×</button>
       </div>
+      <p id="sprint-deck-name"></p>
       <p>デッキの出題順と1日の上限に従い、時間になると現在位置を保存します。</p>
+      <div id="sprint-practice-controls" hidden>
+        <fieldset>
+          <legend>カード</legend>
+          <label><input type="radio" name="practice-filter" value="all" checked>すべて</label>
+          <label><input type="radio" name="practice-filter" value="unseen">未演習・期限</label>
+          <label><input type="radio" name="practice-filter" value="missed">苦手だけ</label>
+          <label><input type="radio" name="practice-filter" value="flagged">要復習マーク</label>
+        </fieldset>
+        <fieldset>
+          <legend>枚数</legend>
+          <label><input type="radio" name="practice-limit" value="20">20</label>
+          <label><input type="radio" name="practice-limit" value="50">50</label>
+          <label><input type="radio" name="practice-limit" value="100">100</label>
+          <label><input type="radio" name="practice-limit" value="0" checked>全件</label>
+        </fieldset>
+        <label class="sprint-scale">カードの表示倍率
+          <input id="sprint-card-scale" type="range" min="5" max="20" step="1" value="10">
+          <output id="sprint-scale-value" for="sprint-card-scale">1.0倍</output>
+        </label>
+        <button id="sprint-deck-options" type="button">デッキオプション</button>
+      </div>
       <h3>おすすめ</h3>
       <div class="sprint-duration-grid">
         <button type="button" data-sprint-minutes="10"><strong>10分</strong><small>短い確認</small></button>
@@ -455,12 +478,13 @@
         <button type="button" data-sprint-minutes="60"><strong>60分</strong><small>集中演習</small></button>
       </div>
       <div class="sprint-custom-start">
-        <label for="sprint-minutes"><strong>任意の時間</strong><small>1〜180分</small></label>
+        <label for="sprint-minutes"><strong>任意の時間</strong><small>1〜1,440分</small></label>
         <div>
-          <input id="sprint-minutes" type="number" inputmode="numeric" min="1" max="180" value="20" required><span>分</span>
+          <input id="sprint-minutes" type="number" inputmode="numeric" min="1" max="1440" value="20" required><span>分</span>
           <button type="submit" class="study-primary" name="duration" value="custom">開始</button>
         </div>
       </div>
+      <button id="sprint-normal" type="button" hidden>この条件で通常演習</button>
       <p id="sprint-status" role="status"></p>
     </form>
   </dialog>

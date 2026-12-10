@@ -4,7 +4,7 @@ const collator = new Intl.Collator('ja', { numeric: true });
 const format = value => value.toLocaleString('ja-JP');
 const expanded = new Map();
 
-function setupDeckRows(panel, onSelect, onOptions) {
+function setupDeckRows(panel, onSelect, onOptions, onSprint) {
   const rows = panel.querySelector('[data-deck-rows]');
   const status = panel.querySelector('[data-deck-status]');
   let pending = false;
@@ -34,6 +34,15 @@ function setupDeckRows(panel, onSelect, onOptions) {
       menu.setAttribute('aria-label', `${node.name}のデッキオプション`);
       menu.textContent = '•••';
       item.append(menu);
+    }
+    if (onSprint && (node.id !== undefined || all)) {
+      const sprint = document.createElement('button');
+      sprint.type = 'button';
+      sprint.className = 'library-deck-sprint';
+      sprint.dataset.deckSprint = all ? '' : String(node.id);
+      sprint.setAttribute('aria-label', `${node.name}を時間指定Sprintで演習`);
+      sprint.textContent = 'Sprint';
+      item.append(sprint);
     }
     if (today && node.id !== undefined) {
       const availability = today(node.id);
@@ -68,12 +77,14 @@ function setupDeckRows(panel, onSelect, onOptions) {
   }
 
   rows.addEventListener('click', async event => {
-    const button = event.target.closest('button[data-scope],button[data-deck-options]');
+    const button = event.target.closest('button[data-scope],button[data-deck-options],button[data-deck-sprint]');
     if (!button || pending) return;
     pending = true;
     status.textContent = '';
     try {
-      if (button.dataset.deckOptions) await onOptions(Number(button.dataset.deckOptions));
+      if (button.dataset.deckSprint !== undefined) {
+        await onSprint(button.dataset.deckSprint ? Number(button.dataset.deckSprint) : undefined);
+      } else if (button.dataset.deckOptions) await onOptions(Number(button.dataset.deckOptions));
       else {
         const value = button.dataset.scope;
         await onSelect(value ? Number(value) : undefined);
@@ -100,8 +111,8 @@ function setupDeckRows(panel, onSelect, onOptions) {
   return { render, busy: () => pending };
 }
 
-export function setupDeckLibrary(panel, onSelect, onOptions) {
-  return setupDeckRows(panel, onSelect, onOptions).render;
+export function setupDeckLibrary(panel, onSelect, onOptions, onSprint) {
+  return setupDeckRows(panel, onSelect, onOptions, onSprint).render;
 }
 
 export function setupDeckList(dialog, onSelect) {

@@ -23,7 +23,7 @@ import { basicCard, editedCards, editNote, editNoteTags } from './note-edits.js'
 import { listenForGamepad } from './gamepad.js';
 import { commandForButton } from './gamepad-bindings.js';
 import { setupGamepadSettings } from './gamepad-settings.js';
-import { formatRemaining, sprintBlocksStudy, sprintRemaining, startSprint, toggleSprint } from './sprint.js';
+import { formatRemaining, maxSprintMinutes, sprintBlocksStudy, sprintRemaining, startSprint, toggleSprint } from './sprint.js';
 import { setupAppUpdate } from './app-update.js';
 import { setupStudyCardInput } from './study-card-input.js';
 import { progressFile, readProgressFile } from './progress-file.js';
@@ -40,9 +40,10 @@ const flag = document.querySelector('#flag');
 const status = document.querySelector('#status');
 const frame = document.querySelector('#card');
 const tapLayer = document.querySelector('#card-tap-layer');
-const applyTextScale = setupCardTextScale(frame, document.querySelector('#card-text-scale'));
+const textScale = setupCardTextScale(frame, document.querySelector('#card-text-scale'));
 const counts = document.querySelector('#counts');
 const controls = document.querySelector('#controls');
+const fullscreenButton = document.querySelector('#study-fullscreen');
 const reveal = document.querySelector('#reveal');
 const grading = document.querySelector('#grades');
 const scope = document.querySelector('#scope');
@@ -142,7 +143,10 @@ for (const dialog of document.querySelectorAll('dialog')) {
 }
 
 function updateView(next) {
+  const wasStudying = studying;
   studying = next;
+  updateFullscreenButton();
+  if (wasStudying && !next && fullscreenElement()) void leaveFullscreen().catch(() => {});
   history.replaceState({ ...history.state, apkgStudy: next, studyPaused: next && history.state?.studyPaused === true }, '');
   document.body.dataset.view = next ? 'study' : 'library';
   library.hidden = next;
@@ -216,8 +220,8 @@ function update(preferredId) {
   const queue = studyQueue(cards, state.collection, state.progress, now, state.importedAt,
     { ...studyOptions.limitsForDeck(state.settings.scope, studyDayStart(now)),
       reviewMix: options.reviewMix, interdayMix: options.interdayMix, reviewOrder: options.reviewOrder,
-      newGather: state.settings.filteredStudy ? undefined : options.newGather,
-      newSort: state.settings.filteredStudy ? undefined : options.newSort,
+      newGather: !state.settings.filteredStudy || state.settings.filteredPractice ? options.newGather : undefined,
+      newSort: !state.settings.filteredStudy || state.settings.filteredPractice ? options.newSort : undefined,
       relatedDecks: relatedLimitDecks, newCardsIgnoreReviewLimit: state.settings.newCardsIgnoreReviewLimit },
     state.daily, scopeLimits, hiddenToday, false, scopeCards);
   const preferred = preferredId === undefined || hiddenForToday(hiddenToday, now).includes(preferredId)
@@ -229,7 +233,9 @@ function update(preferredId) {
   const filtered = Boolean(state.settings.filteredStudy);
   filteredStudyBar.hidden = !filtered;
   const fromSelection = filtered && state.settings.filteredFromSelection;
-  filteredStudyLabel.textContent = fromSelection ? '選んだカードを演習中' : '検索結果を演習中';
+  const practice = state.settings.filteredPractice;
+  filteredStudyLabel.textContent = practice ? '演習条件で絞り込み中'
+    : fromSelection ? '選んだカードを演習中' : '検索結果を演習中';
   frame.hidden = !current;
   studyEditButton.disabled = !current;
   controls.hidden = false;
@@ -241,7 +247,8 @@ function update(preferredId) {
   status.textContent = current ? '' : queue.capReached
     ? '今日の上限に達しました。'
     : queue.hiddenCount ? '今日だけ非表示にしたカードを出し直せます。'
-      : filtered ? (fromSelection ? '選んだカードにいま出題できるものはありません。' : '検索結果にいま出題できるカードはありません。')
+      : filtered ? (practice ? '演習条件に合う出題可能なカードはありません。'
+        : fromSelection ? '選んだカードにいま出題できるものはありません。' : '検索結果にいま出題できるカードはありません。')
         : 'いま出題できるカードはありません。';
   renderCounts(queue, cardKind(current, state.progress));
   totals.textContent = `${cards.length.toLocaleString('ja-JP')} / 新規 ${remainingNewCount(cards, state.progress).toLocaleString('ja-JP')}`;
@@ -292,6 +299,10 @@ function readScope() {
   scopeCards = orderedCards(collection, selected, studyOptions.forDeck(selected), studyOptions.ordersInScope(selected));
   const ids = state.settings.filteredStudy;
   if (!ids) return scopeCards;
+  if (state.settings.filteredPractice) {
+    const chosen = new Set(ids);
+    return scopeCards.filter(card => chosen.has(card.id));
+  }
   const byId = new Map(scopeCards.map(card => [card.id, card]));
   return ids.map(id => byId.get(id)).filter(Boolean);
 }
@@ -505,11 +516,11 @@ for (const [grade, { label }] of Object.entries(grades)) {
   grading.append(button);
 }
 
-function showStudyToast(message) {
+function showStudyToast(message, duration = 1000) {
   clearTimeout(toastTimer);
   toast.textContent = message;
   toast.hidden = false;
-  toastTimer = setTimeout(() => { toast.hidden = true; }, 1000);
+  toastTimer = setTimeout(() => { toast.hidden = true; }, duration);
 }
 
 function hideCurrentForToday() {
@@ -585,7 +596,7 @@ suspendCardButton.addEventListener('click', suspendCurrentCard);
 restoreHiddenButton.addEventListener('click', restoreHiddenInScope);
 async function selectScope(id, preserveFilter = false) {
   if (id !== state.settings.scope || (!preserveFilter && state.settings.filteredStudy)) {
-    await persist({ settings: { ...state.settings, scope: id, filteredStudy: undefined, filteredFromSelection: undefined } });
+    await persist({ settings: { ...state.settings, scope: id, filteredStudy: undefined, filteredFromSelection: undefined, filteredPractice: undefined } });
     setScope();
   }
   scope.value = state.settings.scope ?? '';
@@ -623,7 +634,7 @@ const libraryRows = setupDeckLibrary(library, selected => run(async () => {
     selected = true;
   }, library.querySelector('[data-deck-status]'));
   if (selected) openOptions();
-});
+}, id => openSprint(id, true));
 const libraryPackages = document.querySelector('#library-packages');
 const libraryCurrent = document.querySelector('#library-current');
 const packageHeading = document.querySelector('#library-current-package');
@@ -651,7 +662,14 @@ function packageRow(item) {
   options.className = 'library-deck-menu';
   options.setAttribute('aria-label', `${name.textContent}のデッキオプション`);
   options.textContent = '•••';
-  row.append(launch, options);
+  const sprint = document.createElement('button');
+  sprint.type = 'button';
+  sprint.dataset.packageId = item.id;
+  sprint.dataset.packageSprint = '';
+  sprint.className = 'library-deck-sprint';
+  sprint.setAttribute('aria-label', `${name.textContent}を時間指定Sprintで演習`);
+  sprint.textContent = 'Sprint';
+  row.append(launch, options, sprint);
   return row;
 }
 
@@ -699,17 +717,19 @@ libraryPackages.addEventListener('click', async event => {
   const button = event.target.closest('button[data-package-id]');
   if (!button || busy) return;
   const options = button.hasAttribute('data-package-options');
+  const sprint = button.hasAttribute('data-package-sprint');
   const id = button.dataset.packageId;
   let opened = false;
   await run(async () => {
     await openPackage(id);
-    if (!options) {
+    if (!options && !sprint) {
       await selectScope(undefined);
       resumeFromLibrary();
     }
     opened = true;
   }, library.querySelector('[data-deck-status]'));
   if (opened && options) openOptions();
+  if (opened && sprint) openSprint(undefined, true);
 });
 resumeStudy.addEventListener('click', () => { if (state && !busy) resumeFromLibrary(true); });
 document.querySelector('#clear-filtered-study').addEventListener('click', () => run(async () => {
@@ -950,7 +970,7 @@ const openCardBrowser = setupCardBrowser(cardBrowser, {
     if (busy) throw new Error('処理が完了してからもう一度お試しください。');
     busy = true;
     try {
-      await persist({ settings: { ...state.settings, filteredStudy: ids, filteredFromSelection: fromSelection, studyPosition: undefined } });
+      await persist({ settings: { ...state.settings, filteredStudy: ids, filteredFromSelection: fromSelection, filteredPractice: undefined, studyPosition: undefined } });
       cardBrowser.close();
       setScope();
     } finally {
@@ -1079,11 +1099,48 @@ function openTools(title) {
   toolsDialog.showModal();
 }
 
+function fullscreenElement() {
+  return document.fullscreenElement ?? document.webkitFullscreenElement;
+}
+
+function updateFullscreenButton() {
+  fullscreenButton.hidden = !studying;
+  fullscreenButton.textContent = fullscreenElement() ? '全画面を終了' : '全画面';
+}
+
+async function leaveFullscreen() {
+  const exit = document.exitFullscreen ?? document.webkitExitFullscreen;
+  if (exit) await exit.call(document);
+}
+
+fullscreenButton.addEventListener('click', async () => {
+  if (!studying) return;
+  if (standalone.matches || navigator.standalone === true) {
+    showStudyToast('ホーム画面から起動した演習は全画面表示です。', 3200);
+    return;
+  }
+  const root = document.documentElement;
+  const enter = root.requestFullscreen ?? root.webkitRequestFullscreen;
+  try {
+    if (fullscreenElement()) await leaveFullscreen();
+    else if (enter) await enter.call(root);
+    else showStudyToast('ホーム画面から起動すると全画面で演習できます。', 3600);
+  } catch {
+    showStudyToast('全画面へ切り替えられませんでした。', 3200);
+  }
+});
+for (const event of ['fullscreenchange', 'webkitfullscreenchange']) {
+  document.addEventListener(event, () => {
+    updateFullscreenButton();
+    reportViewport('fullscreen');
+  });
+}
+
 document.querySelector('#study-tools').addEventListener('click', () => openTools('その他の操作'));
 librarySettings.addEventListener('click', () => openTools('設定'));
 toolsDialog.addEventListener('click', event => {
   const button = event.target.closest('button');
-  if (button && ['decks-button', 'toggle-masks', 'show-image', 'history-button', 'settings', 'gamepad-button', 'study-update', 'suspend-current-card'].includes(button.id)) {
+  if (button && ['decks-button', 'toggle-masks', 'show-image', 'history-button', 'settings', 'study-fullscreen', 'gamepad-button', 'study-update', 'suspend-current-card'].includes(button.id)) {
     toolsDialog.close();
   }
 }, { capture: true });
@@ -1192,27 +1249,113 @@ removePackageButton.addEventListener('click', () => run(async () => {
   library.querySelector('[data-deck-status]').textContent = 'この端末からAPKGを削除しました。';
 }, optionsStatus));
 
-document.querySelector('#start-sprint').addEventListener('click', () => {
-  if (busy || dialogOpen()) return;
-  document.querySelector('#sprint-status').textContent = '';
-  sprintDialog.showModal();
-});
-document.querySelector('#close-sprint').addEventListener('click', () => sprintDialog.close());
 const sprintForm = document.querySelector('#sprint-form');
 const sprintStatus = document.querySelector('#sprint-status');
+const practiceControls = document.querySelector('#sprint-practice-controls');
+const sprintScale = document.querySelector('#sprint-card-scale');
+const sprintScaleValue = document.querySelector('#sprint-scale-value');
+const sprintMinutes = document.querySelector('#sprint-minutes');
+const sprintNormal = document.querySelector('#sprint-normal');
+let sprintTarget;
+
+function openSprint(id, fromLibrary = false) {
+  if (busy || !state || dialogOpen()) return;
+  sprintTarget = { packageId: state.id, scope: id, fromLibrary };
+  const practice = fromLibrary ? undefined : state.settings.filteredPractice;
+  sprintForm.elements['practice-filter'].value = practice?.filter ?? 'all';
+  sprintForm.elements['practice-limit'].value = String(practice?.limit ?? 0);
+  practiceControls.hidden = fromLibrary;
+  sprintNormal.hidden = fromLibrary;
+  sprintScale.value = textScale.getLevel();
+  sprintScaleValue.textContent = `${(sprintScale.valueAsNumber / 10).toFixed(1)}倍`;
+  document.querySelector('#sprint-deck-name').textContent = state.collection.decks.get(id) ?? 'すべてのデッキ';
+  sprintStatus.textContent = '';
+  sprintDialog.showModal();
+}
+
+function practiceCardIds(selectedScope, filter, limit, now) {
+  const collection = { ...state.collection, cards: studySourceCards() };
+  const options = deckStudyOptions(collection.decks, state.settings);
+  const deck = options.forDeck(selectedScope);
+  const all = orderedCards(collection, selectedScope, deck, options.ordersInScope(selectedScope));
+  const { progress, importedAt, settings } = state;
+  const hidden = new Set(hiddenForToday(settings.hiddenToday, now));
+  let candidates = all.filter(card => {
+    const attempt = progress[card.id];
+    const schedule = cardSchedule(card, collection, attempt, importedAt, now, hidden.has(card.id));
+    if (schedule.suspended) return false;
+    if (filter === 'flagged') return (settings.flags?.[card.id] ?? card.original.flag ?? 0) > 0;
+    if (filter === 'missed') return attempt ? ['again', 'hard'].includes(attempt.grade) : card.original.lapses > 0;
+    if (filter === 'unseen') return schedule.newCard || (!schedule.buried && schedule.due <= now);
+    return true;
+  });
+  if (!limit) return candidates.map(card => card.id);
+  const limits = options.limitsInScope(selectedScope);
+  const relatedDecks = options.appliesParentLimits(selectedScope) ? new Map(collection.cards.map(card => [card.id, card.deckId])) : undefined;
+  const queueOptions = {
+    ...options.limitsForDeck(selectedScope, studyDayStart(now)), relatedDecks,
+    newCardsIgnoreReviewLimit: settings.newCardsIgnoreReviewLimit,
+    reviewMix: deck.reviewMix, interdayMix: deck.interdayMix, reviewOrder: deck.reviewOrder,
+    newGather: deck.newGather, newSort: deck.newSort,
+  };
+  const picked = [];
+  let daily = state.daily;
+  for (let index = 0; index < limit && candidates.length; index++) {
+    const { card } = studyQueue(candidates, collection, progress, now, importedAt, queueOptions,
+      daily, limits, settings.hiddenToday, false, all);
+    if (!card) break;
+    picked.push(card.id);
+    daily = recordDailyAnswer(daily, card, progress[card.id], now, {
+      sharedReviewLimit: settings.newCardsIgnoreReviewLimit === false,
+      trackInterday: Boolean(deck.interdayMix && deck.interdayMix !== 'deck'),
+    });
+    candidates = candidates.filter(candidate => candidate.id !== card.id);
+  }
+  return picked;
+}
+
 function beginSprint(minutes) {
+  if (!sprintDialog.open || sprintTarget?.packageId !== state?.id) return;
+  const { scope: selectedScope, fromLibrary } = sprintTarget;
+  const filter = sprintForm.elements['practice-filter'].value;
+  const limit = Number(sprintForm.elements['practice-limit'].value);
   return run(async () => {
-    const sprint = startSprint(minutes, Date.now());
-    if (!sprint) return;
-    await persist({ settings: { ...state.settings, sprint } });
+    if (!Number.isInteger(minutes) || minutes < 0 || minutes > maxSprintMinutes || (!minutes && fromLibrary)) return;
+    const now = Date.now();
+    const sprint = minutes ? startSprint(minutes, now) : undefined;
+    const practice = filter !== 'all' || limit > 0 ? { filter, limit } : undefined;
+    const keepBrowserFilter = !fromLibrary && !practice && !state.settings.filteredPractice && state.settings.filteredStudy;
+    const filteredStudy = practice ? practiceCardIds(selectedScope, filter, limit, now) : keepBrowserFilter || undefined;
+    const selectionChanged = fromLibrary || Boolean(practice || state.settings.filteredPractice);
+    const settings = {
+      ...state.settings, scope: selectedScope, sprint, filteredStudy, filteredPractice: practice,
+      filteredFromSelection: keepBrowserFilter ? state.settings.filteredFromSelection : undefined,
+      studyPosition: selectionChanged ? undefined : state.settings.studyPosition,
+    };
+    await persist({ settings });
+    if (!fromLibrary) textScale.setLevel(sprintScale.valueAsNumber);
     sprintDialog.close();
-    updateSprint();
+    if (selectionChanged) {
+      updateView(true);
+      scope.value = selectedScope ?? '';
+      setScope();
+    } else updateSprint();
   }, sprintStatus);
 }
 
+document.querySelector('#start-sprint').addEventListener('click', () => openSprint(state?.settings.scope));
+document.querySelector('#close-sprint').addEventListener('click', () => sprintDialog.close());
+document.querySelector('#sprint-deck-options').addEventListener('click', () => {
+  sprintDialog.close();
+  void openOptions();
+});
+sprintNormal.addEventListener('click', () => beginSprint(0));
+sprintScale.addEventListener('input', () => {
+  sprintScaleValue.textContent = `${(sprintScale.valueAsNumber / 10).toFixed(1)}倍`;
+});
 sprintForm.addEventListener('submit', event => {
   event.preventDefault();
-  beginSprint(document.querySelector('#sprint-minutes').valueAsNumber);
+  beginSprint(sprintMinutes.valueAsNumber);
 });
 sprintForm.querySelectorAll('[data-sprint-minutes]').forEach(button => {
   button.addEventListener('click', () => beginSprint(Number(button.dataset.sprintMinutes)));
@@ -1338,7 +1481,7 @@ frame.addEventListener('load', () => {
   if (studying && current) {
     updateTapLayer(answer);
     requestAnimationFrame(() => {
-      applyTextScale();
+      textScale.apply();
       reportViewport('card');
       if (document !== frame.contentDocument || frame.hidden || !current || !document?.body?.dataset.apkgFace) return;
       if (savedScroll?.cardId === current.id) {

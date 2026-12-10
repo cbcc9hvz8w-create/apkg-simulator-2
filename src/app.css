@@ -700,3 +700,26 @@ body[data-view="study"] #migration-notice { display: none; }
   #media-manager-list li { grid-template-columns: minmax(0, 1fr) auto; }
   .media-file-actions { grid-column: 1 / -1; }
 }
+
+#sprint-deck-name { overflow-wrap: anywhere; font-weight: 750; }
+#sprint-practice-controls { margin-top: 14px; }
+#sprint-practice-controls fieldset {
+  margin: 8px 0;
+  min-width: 0;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+#sprint-practice-controls fieldset label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 38px;
+  margin-inline-end: 8px;
+}
+.sprint-scale { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.sprint-scale input { flex: 1 1 110px; min-width: 0; }
+#sprint-deck-options, #sprint-normal { margin-top: 10px; padding-inline: 14px; }
+.library-deck:has(> .library-deck-sprint) { grid-template-columns: minmax(0, 1fr) 46px auto; }
+.library-subdeck:has(> .library-deck-sprint) { grid-template-columns: minmax(0, 1fr) 44px auto; }
+.library-deck-sprint { grid-row: 1; grid-column: 3; align-self: center; min-height: 38px; margin-inline-end: 8px; padding: 3px 8px; color: #52759a; }

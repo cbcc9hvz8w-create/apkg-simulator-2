@@ -13,4 +13,6 @@ test('pausing preserves the remaining time and resume resets the deadline', () =
   assert.ok(!sprintBlocksStudy(resumed, 610_100));
   assert.ok(sprintBlocksStudy(resumed, 630_100));
   assert.equal(startSprint(0, 100), undefined);
+  assert.equal(sprintRemaining(startSprint(1440, 100), 100), 86_400_000);
+  assert.equal(startSprint(1441, 100), undefined);
 });

@@ -1,10 +1,12 @@
+export const maxSprintMinutes = 1440;
+
 export function sprintRemaining(sprint, now) {
   if (!sprint) return undefined;
   return Math.max(0, sprint.endsAt === undefined ? sprint.pausedMs : sprint.endsAt - now);
 }
 
 export function startSprint(minutes, now) {
-  if (!Number.isInteger(minutes) || minutes < 1 || minutes > 180) return undefined;
+  if (!Number.isInteger(minutes) || minutes < 1 || minutes > maxSprintMinutes) return undefined;
   return { endsAt: now + minutes * 60_000 };
 }
 
