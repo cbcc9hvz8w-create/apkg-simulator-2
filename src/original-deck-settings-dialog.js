@@ -66,6 +66,7 @@ export function setupOriginalDeckSettings(dialog) {
     name.textContent = preset.name;
     const timer = preset.answerTimer;
     const notes = [];
+    if (preset.fsrs) notes.push('APKGにはFSRSの有効・無効が含まれていません。下のボタンで反映できるのは、現在対応している共通の設定です。');
     if (timer?.maximumAnswerSeconds === 0) notes.push('上限0秒は意味が異なるため、最長回答秒数は現在の値を使います。');
     if (timer?.secondsToShowQuestion > 0 && timer.questionAction !== 0) {
       notes.push('問題面のリマインダー設定では、解答の自動表示を無効にします。');
@@ -78,11 +79,20 @@ export function setupOriginalDeckSettings(dialog) {
     const count = value => Number.isFinite(value) ? `${value.toLocaleString('ja-JP')}枚` : '―';
     const days = value => Number.isFinite(value) ? `${value}日` : '―';
     const seconds = value => Number.isFinite(value) ? `${Number(value.toFixed(3))}秒` : '―';
+    const percent = value => `${Number((value * 100).toFixed(2))}％`;
+    const { fsrs } = preset;
     const toggle = value => typeof value === 'boolean' ? (value ? 'オン' : 'オフ') : '―';
     rows.replaceChildren(...[
       ['習得ステップ', minutes(preset.learn)], ['再習得ステップ', minutes(preset.relearn)],
       ['卒業間隔', days(preset.good)], ['簡単の間隔', days(preset.easy)],
       ['新規カード/日', count(preset.newLimit)], ['復習カード/日', count(preset.reviewLimit)],
+      ...(fsrs ? [
+        ['FSRSプリセットの目標保持率', percent(fsrs.desiredRetention)],
+        ...(fsrs.deckRetention === undefined ? [] : [['このデッキの目標保持率', percent(fsrs.deckRetention)]]),
+        ['過去の保持率', percent(fsrs.historicalRetention)],
+        ['最長復習間隔', days(fsrs.maximumInterval)],
+        ...(fsrs.version ? [['FSRSのパラメータ', `FSRS-${fsrs.version}（${fsrs.weights.length}個）`]] : []),
+      ] : []),
       ...(timer ? [
         ['回答時間を表示', toggle(timer.showTimer)],
         ['解答表示時にタイマーを停止', toggle(timer.stopTimerOnAnswer)],

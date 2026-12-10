@@ -1,4 +1,4 @@
-import { readFields } from './anki-protobuf.js';
+import { fieldText, readFields } from './anki-protobuf.js';
 import { maxLearningSteps } from '../sync/study-options.mjs';
 import { parseDailyLimit, parseInterval } from './practice.js';
 
@@ -39,23 +39,53 @@ function validSteps(values) {
   return Array.isArray(values) ? values.filter(step => Number.isFinite(step) && step > 0) : [];
 }
 
-function steps(fields, field) {
+function packedFloats(fields, field) {
   const values = [];
-  // Learn/relearn steps are repeated float32 values in the Anki 25.09 schema.
   for (const bytes of fields.get(field) ?? []) {
-    if (!(bytes instanceof Uint8Array) || bytes.byteLength % 4 !== 0) throw new Error('Invalid deck steps');
+    if (!(bytes instanceof Uint8Array) || bytes.byteLength % 4 !== 0) throw new Error('Invalid packed float field');
     const buffer = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
     for (let offset = 0; offset < bytes.byteLength; offset += 4) values.push(buffer.getFloat32(offset, true));
   }
-  return validSteps(values);
+  return values;
+}
+
+function steps(fields, field) {
+  return validSteps(packedFloats(fields, field));
+}
+
+function retention(value) {
+  return Number.isFinite(value) && value > 0 && value <= 1 ? value : undefined;
+}
+
+function fsrsSettings({ desiredRetention, historicalRetention, weights4, weights5, weights6, maximumInterval, ignoreReviewsBefore }) {
+  const rates = [desiredRetention, historicalRetention].map(retention);
+  const candidates = [[6, weights6, 21], [5, weights5, 19], [4, weights4, 17]];
+  const model = candidates.find(([, weights, count]) =>
+    Array.isArray(weights) && weights.length === count && weights.every(Number.isFinite));
+  if (!model && !rates.some(rate => rate !== undefined && Math.abs(rate - 0.9) > 1e-6) && !ignoreReviewsBefore) return undefined;
+  return {
+    desiredRetention: rates[0] ?? 0.9,
+    historicalRetention: rates[1] ?? 0.9,
+    maximumInterval: Number.isInteger(maximumInterval) && maximumInterval > 0 ? maximumInterval : 36500,
+    ...(model && { version: model[0], weights: model[1] }),
+    ...(ignoreReviewsBefore && { ignoreReviewsBefore }),
+  };
 }
 
 function settingsForDecks(decks, presets) {
   const result = new Map();
-  for (const [deckId, { preset, newLimit, reviewLimit }] of decks) {
+  for (const [deckId, { preset, newLimit, reviewLimit, desiredRetention }] of decks) {
     const settings = presets.get(preset);
-    if (settings) result.set(deckId, {
-      ...settings, newLimit: newLimit ?? settings.newLimit, reviewLimit: reviewLimit ?? settings.reviewLimit,
+    if (!settings) continue;
+    const override = retention(desiredRetention);
+    const fsrs = override === undefined ? settings.fsrs : {
+      ...(settings.fsrs ?? { desiredRetention: 0.9, historicalRetention: 0.9, maximumInterval: settings.maximumInterval ?? 36500 }),
+      deckRetention: override,
+    };
+    const { maximumInterval, ...deckSettings } = settings;
+    result.set(deckId, {
+      ...deckSettings, newLimit: newLimit ?? settings.newLimit, reviewLimit: reviewLimit ?? settings.reviewLimit,
+      ...(fsrs && { fsrs }),
     });
   }
   return result;
@@ -64,10 +94,20 @@ function settingsForDecks(decks, presets) {
 export function modernDeckSettings(decks, presets) {
   return settingsForDecks(valuesById(decks, row => {
     const normal = readFields(readFields(row.kind).get(1)?.[0] ?? new Uint8Array());
-    return { preset: numeric(normal, 1), newLimit: numeric(normal, 7), reviewLimit: numeric(normal, 6) };
+    return {
+      preset: numeric(normal, 1), newLimit: numeric(normal, 7), reviewLimit: numeric(normal, 6),
+      desiredRetention: float32(normal, 10),
+    };
   }), valuesById(presets, row => {
     const fields = readFields(row.config);
+    const maximumInterval = numeric(fields, 16);
+    const fsrs = fsrsSettings({
+      desiredRetention: float32(fields, 37), historicalRetention: float32(fields, 40),
+      weights4: packedFloats(fields, 3), weights5: packedFloats(fields, 5), weights6: packedFloats(fields, 6),
+      maximumInterval, ignoreReviewsBefore: fieldText(fields, 46),
+    });
     return {
+      maximumInterval, ...(fsrs && { fsrs }),
       name: row.name, learn: steps(fields, 1), relearn: steps(fields, 2),
       newLimit: numeric(fields, 9) ?? 0, reviewLimit: numeric(fields, 10) ?? 0,
       good: numeric(fields, 18), easy: numeric(fields, 19),
@@ -92,24 +132,34 @@ export function modernDeckSettings(decks, presets) {
 export function legacyDeckSettings(decks, presets) {
   return settingsForDecks(valuesById(decks, row => ({
     preset: Number(row.conf), newLimit: row.newLimit, reviewLimit: row.reviewLimit,
-  })), valuesById(presets, row => ({
-    name: row.name, learn: validSteps(row.new?.delays), relearn: validSteps(row.lapse?.delays),
-    newLimit: row.new?.perDay, reviewLimit: row.rev?.perDay, good: row.new?.ints?.[0], easy: row.new?.ints?.[1],
-    initialEase: initialEaseFactor(row.new?.initialFactor),
-    answerTimer: {
-      showTimer: Number.isInteger(row.timer) ? row.timer !== 0 : undefined,
-      stopTimerOnAnswer: row.stopTimerOnAnswer,
-      maximumAnswerSeconds: row.maxTaken,
-      secondsToShowQuestion: row.secondsToShowQuestion,
-      questionAction: row.questionAction ?? 0,
-    },
-    newGather: newGatherOrders[row.newGatherPriority ?? 0],
-    newSort: newDisplayOrders[row.newSortOrder ?? 0],
-    reviewMix: reviewMixes[row.newMix ?? 0],
-    interdayMix: interdayMixes[row.interdayLearningMix ?? 0],
-    reviewOrder: reviewOrders[row.reviewOrder ?? 0],
-    burySiblings: { new: Boolean(row.new?.bury), review: Boolean(row.rev?.bury), interday: Boolean(row.buryInterdayLearning) },
-  })));
+    desiredRetention: Number.isInteger(row.desiredRetention) ? row.desiredRetention / 100 : undefined,
+  })), valuesById(presets, row => {
+    const maximumInterval = row.rev?.maxIvl;
+    const fsrs = fsrsSettings({
+      desiredRetention: row.desiredRetention, historicalRetention: row.sm2Retention,
+      weights4: row.fsrsWeights, weights5: row.fsrsParams5, weights6: row.fsrsParams6,
+      maximumInterval, ignoreReviewsBefore: row.ignoreRevlogsBeforeDate,
+    });
+    return {
+      maximumInterval, ...(fsrs && { fsrs }),
+      name: row.name, learn: validSteps(row.new?.delays), relearn: validSteps(row.lapse?.delays),
+      newLimit: row.new?.perDay, reviewLimit: row.rev?.perDay, good: row.new?.ints?.[0], easy: row.new?.ints?.[1],
+      initialEase: initialEaseFactor(row.new?.initialFactor),
+      answerTimer: {
+        showTimer: Number.isInteger(row.timer) ? row.timer !== 0 : undefined,
+        stopTimerOnAnswer: row.stopTimerOnAnswer,
+        maximumAnswerSeconds: row.maxTaken,
+        secondsToShowQuestion: row.secondsToShowQuestion,
+        questionAction: row.questionAction ?? 0,
+      },
+      newGather: newGatherOrders[row.newGatherPriority ?? 0],
+      newSort: newDisplayOrders[row.newSortOrder ?? 0],
+      reviewMix: reviewMixes[row.newMix ?? 0],
+      interdayMix: interdayMixes[row.interdayLearningMix ?? 0],
+      reviewOrder: reviewOrders[row.reviewOrder ?? 0],
+      burySiblings: { new: Boolean(row.new?.bury), review: Boolean(row.rev?.bury), interday: Boolean(row.buryInterdayLearning) },
+    };
+  }));
 }
 
 function compatibleAnswerTimer(source = {}) {

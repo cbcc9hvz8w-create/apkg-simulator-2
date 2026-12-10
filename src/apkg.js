@@ -116,6 +116,22 @@ export async function readApkg(sql, file) {
   }
 }
 
+function readMemoryState(text) {
+  if (!text || text === '{}') return undefined;
+  try {
+    const { s, d, dr, decay, lrt } = JSON.parse(text);
+    if (!(Number.isFinite(s) && s > 0 && Number.isFinite(d) && d >= 1 && d <= 10)) return undefined;
+    return {
+      stability: s, difficulty: d,
+      ...(Number.isFinite(dr) && dr > 0 && dr <= 1 && { desiredRetention: dr }),
+      ...(Number.isFinite(decay) && decay > 0 && { decay }),
+      ...(Number.isSafeInteger(lrt) && lrt > 0 && { lastReviewSeconds: lrt }),
+    };
+  } catch {
+    return undefined;
+  }
+}
+
 function readCollection(sql, bytes) {
   const db = openCollection(sql, standaloneSqlite(unpackEntry(bytes)));
   try {
@@ -132,12 +148,13 @@ function readCollection(sql, bytes) {
     } catch { /* Deck settings are optional in exports and older APKGs. */ }
 
     const cards = rows(db, `SELECT c.id, c.did, c.ord, c.type, c.queue, c.due, c.ivl, c.factor, c.mod,
-      c.odue, c.odid, c.reps, c.lapses, c.flags, c."left" AS remaining_steps, n.flds, n.mid, n.id AS note_id, n.tags
+      c.odue, c.odid, c.reps, c.lapses, c.flags, c.data, c."left" AS remaining_steps, n.flds, n.mid, n.id AS note_id, n.tags
       FROM cards c JOIN notes n ON c.nid = n.id ORDER BY c.id`).map(row => {
       const model = models.get(row.mid);
       const template = model?.templates[model.cloze ? 0 : row.ord];
       if (!template || !decks.has(row.did)) throw new Error('カードのデッキかテンプレートが見つかりません。');
       const values = row.flds.split('\x1f');
+      const memoryState = readMemoryState(row.data);
       return {
         id: row.id,
         noteId: row.note_id,
@@ -162,6 +179,7 @@ function readCollection(sql, bytes) {
           lapses: row.lapses,
           remainingSteps: row.remaining_steps,
           flag: row.flags & 7,
+          ...(memoryState && { memoryState }),
         },
       };
     });

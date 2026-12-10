@@ -37,6 +37,35 @@ test('reads Anki 25.09 preset values consistently from modern and legacy exports
   }
 });
 
+test('preserves FSRS settings and card memory exported by Anki 25.09 in both APKG formats', async () => {
+  const { fsrs: reference } = JSON.parse(readFileSync(new URL('fixtures/anki-fsrs-reference.json', import.meta.url)));
+  for (const style of ['modern', 'legacy']) {
+    const collection = await read(`fsrs-reference-${style}`);
+    const preset = [...collection.originalDeckSettings.values()].find(preset => preset.name === 'FSRS検証用');
+    assert.equal(preset.fsrs.version, 6);
+    assert.equal(preset.fsrs.weights.length, 21);
+    assert.ok(Math.abs(preset.fsrs.weights[20] - 0.1542) < 1e-6);
+    assert.ok(Math.abs(preset.fsrs.desiredRetention - 0.87) < 1e-6);
+    assert.ok(Math.abs(preset.fsrs.deckRetention - 0.92) < 1e-6);
+    assert.ok(Math.abs(preset.fsrs.historicalRetention - 0.9) < 1e-6);
+    assert.equal(preset.fsrs.maximumInterval, 36500);
+    assert.equal(compatibleDeckSettings(preset).fsrs, undefined);
+    const newCard = collection.cards.find(card => card.fields.Front === '新規');
+    assert.equal(newCard.original.memoryState, undefined);
+    for (const [title, phase] of [['習得中', 'learning'], ['復習', 'review'], ['再習得中', 'relearning']]) {
+      const card = collection.cards.find(card => card.fields.Front === title);
+      const phaseState = reference[title].states.current.normal[phase];
+      const expected = phaseState.memoryState ?? phaseState.learning.memoryState;
+      const { memoryState } = card.original;
+      assert.deepEqual({ stability: memoryState.stability, difficulty: memoryState.difficulty }, expected, title);
+      assert.equal(memoryState.desiredRetention, 0.92);
+      // Anki rounds stored card decay to three decimal places.
+      assert.equal(memoryState.decay, 0.154);
+      assert.ok(Number.isSafeInteger(memoryState.lastReviewSeconds));
+    }
+  }
+});
+
 test('collects then sorts new cards in the same order as Anki 25.09, including after grading', async () => {
   const collection = await read('new-order');
   const { day, cases } = JSON.parse(readFileSync(new URL('fixtures/anki-new-order.json', import.meta.url)));
