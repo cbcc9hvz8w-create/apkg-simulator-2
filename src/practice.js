@@ -161,14 +161,15 @@ export function dailyState(daily, now) {
   return daily?.day === day ? daily : { day, new: [], review: [] };
 }
 
-function studyBucket(card, attempt) {
-  if (isRetry(card, attempt)) return undefined;
-  return !attempt && card.original.type === 0 ? 'new' : 'review';
+function studyBucket(card, attempt, countInterday = false) {
+  if (!isRetry(card, attempt)) return !attempt && card.original.type === 0 ? 'new' : 'review';
+  const intraday = attempt ? earlyRetry(attempt) : isIntradayLearning(card, importedSchedule(card));
+  return countInterday && !intraday ? 'review' : undefined;
 }
 
-export function recordDailyAnswer(daily, card, attempt, now) {
+export function recordDailyAnswer(daily, card, attempt, now, countInterday = false) {
   const current = dailyState(daily, now);
-  const bucket = studyBucket(card, attempt);
+  const bucket = studyBucket(card, attempt, countInterday);
   if (!bucket || current.new.includes(card.id) || current.review.includes(card.id)) return current;
   return { ...current, [bucket]: [...current[bucket], card.id] };
 }
@@ -288,6 +289,7 @@ export function dailyLimitsOnDay(limits, temporary, day) {
 function dailyLimitCheck(cards, today, limits, perDeck, reserve = false) {
   if (!reserve && !today.new.length && !today.review.length) return () => false;
   const deckByCard = new Map(cards.map(card => [card.id, card.deckId]));
+  const sharedReviewLimit = limits.newCardsIgnoreReviewLimit === false;
   const limitsReached = {};
   const introduced = new Set();
   for (const bucket of dailyBuckets) {
@@ -305,14 +307,23 @@ function dailyLimitCheck(cards, today, limits, perDeck, reserve = false) {
     }
     limitsReached[bucket] = { counts, total, rootLimit: limits[bucket] ?? defaultDailyLimit };
   }
+  function limitReached(kind, constraints) {
+    const budget = limitsReached[kind];
+    const extra = sharedReviewLimit && kind === 'review' ? limitsReached.new : undefined;
+    if (budget.rootLimit > 0 && budget.total + (extra?.total ?? 0) >= budget.rootLimit) return true;
+    return constraints.some(({ deck, daily, temporary }) => {
+      const limit = (temporary?.day === today.day ? temporary.limits[kind] : undefined) ?? daily?.[kind];
+      const used = (budget.counts.get(deck) ?? 0) + (extra?.counts.get(deck) ?? 0);
+      return limit > 0 && used >= limit;
+    });
+  }
+
   return (card, bucket) => {
     if (!bucket || introduced.has(card.id)) return false;
     const usage = limitsReached[bucket];
     const constraints = perDeck?.get(card.deckId) ?? [];
-    const blocked = (usage.rootLimit > 0 && usage.total >= usage.rootLimit) || constraints.some(({ deck, daily, temporary }) => {
-      const limit = (temporary?.day === today.day ? temporary.limits[bucket] : undefined) ?? daily?.[bucket];
-      return limit > 0 && (usage.counts.get(deck) ?? 0) >= limit;
-    });
+    const blocked = limitReached(bucket, constraints) ||
+      (sharedReviewLimit && bucket === 'new' && limitReached('review', constraints));
     if (!blocked && reserve) {
       usage.total++;
       for (const { deck } of constraints) usage.counts.set(deck, (usage.counts.get(deck) ?? 0) + 1);
@@ -325,8 +336,9 @@ export function studyQueue(cards, collection, progress, now, importedAt, queueOp
   const today = dailyState(daily, now);
   const nextDay = advanceCalendarDay(today.day, 1);
   const reviewMix = queueOptions.reviewMix ?? 'deck';
+  const sharedReviewLimit = queueOptions.newCardsIgnoreReviewLimit === false;
   const isBlocked = dailyLimitCheck(limitCards, today, queueOptions, perDeck);
-  const isProjectedBlocked = countToday || reviewMix === 'mix'
+  const isProjectedBlocked = sharedReviewLimit || countToday || reviewMix === 'mix'
     ? dailyLimitCheck(limitCards, today, queueOptions, perDeck, true) : undefined;
   const available = { new: 0, review: 0 };
   const hidden = new Set(hiddenForToday(hiddenToday, now));
@@ -347,13 +359,31 @@ export function studyQueue(cards, collection, progress, now, importedAt, queueOp
   let laterRetryAt = Infinity;
   let nextDue = Infinity;
 
+  const gatheredReviews = new Set();
+  if (sharedReviewLimit) {
+    const dayLearning = [];
+    const reviews = [];
+    for (const card of cards) {
+      if (!canShow(card, importedAt, now) || hidden.has(card.id)) continue;
+      const attempt = progress[card.id];
+      if (studyBucket(card, attempt, true) !== 'review' || scheduling(card, collection, attempt).due > now) continue;
+      (isRetry(card, attempt) ? dayLearning : reviews).push(card);
+    }
+    // Anki gathers day learning and reviews before new cards, even when
+    // the display order later places the available new cards first.
+    for (const group of [dayLearning, reviews]) {
+      for (const card of group) if (!isProjectedBlocked(card, 'review')) gatheredReviews.add(card.id);
+    }
+  }
+
   for (const card of cards) {
     if (!canShow(card, importedAt, now)) {
       if (card.original.queue !== -1) nextDue = Math.min(nextDue, nextDay);
       continue;
     }
     const attempt = progress[card.id];
-    if ((attempt?.grade === 'good' || attempt?.grade === 'easy') && !isRetry(card, attempt)) correctCount++;
+    const retrying = isRetry(card, attempt);
+    if ((attempt?.grade === 'good' || attempt?.grade === 'easy') && !retrying) correctCount++;
     if (hidden.has(card.id)) {
       hiddenCount++;
       nextDue = Math.min(nextDue, nextDay);
@@ -361,13 +391,16 @@ export function studyQueue(cards, collection, progress, now, importedAt, queueOp
     }
     const { due, intraday } = scheduling(card, collection, attempt);
     if (isNew(card, progress)) newCount++;
-    if (isRetry(card, attempt)) retryCount++;
-    const bucket = studyBucket(card, attempt);
-    if (isBlocked(card, bucket)) {
+    if (retrying) retryCount++;
+    const bucket = studyBucket(card, attempt, sharedReviewLimit);
+    const blocked = due <= now && sharedReviewLimit && bucket
+      ? (bucket === 'review' ? !gatheredReviews.has(card.id) : isProjectedBlocked(card, bucket))
+      : isBlocked(card, bucket);
+    if (blocked) {
       if (due <= now) capReached = true;
       nextDue = Math.min(nextDue, Math.max(nextDay, due));
     } else if (due <= now) {
-      if (isProjectedBlocked && bucket && !isProjectedBlocked(card, bucket)) available[bucket]++;
+      if (isProjectedBlocked && bucket && !retrying && (sharedReviewLimit || !isProjectedBlocked(card, bucket))) available[bucket]++;
       if (intraday && due < dueRetryAt) {
         dueRetryAt = due;
         dueRetryCard = card;
@@ -376,7 +409,7 @@ export function studyQueue(cards, collection, progress, now, importedAt, queueOp
       if (bucket === 'new') dueNew ??= card;
       else if (!intraday) {
         dueReview ??= card;
-        if (!bucket) dueInterdayCount++;
+        if (retrying) dueInterdayCount++;
       }
     } else {
       // Imported cards use Anki's default learn-ahead window. Local short retries

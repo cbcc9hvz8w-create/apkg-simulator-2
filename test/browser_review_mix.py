@@ -42,6 +42,8 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(QuietServer, directory=ROOT /
         page.get_by_role('button', name='対応する値を入力欄に反映').click()
         expect(display_order).to_have_value('review-first')
         display_order.select_option(mode)
+        # Finish each graded card in one answer so the check isolates display order.
+        page.locator('#interval-good').fill('1d')
         page.get_by_role('button', name='設定を保存', exact=True).click()
         expect(page.locator('#options')).to_be_hidden()
         reveal = page.get_by_role('button', name='答えを表示', exact=True)

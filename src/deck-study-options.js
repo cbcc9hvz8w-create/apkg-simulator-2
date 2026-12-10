@@ -131,6 +131,7 @@ export function saveDeckStudyOptions(settings, scope, next, inherited) {
   const deckStudy = { ...settings.deckStudy };
   if (Object.keys(own).length) deckStudy[scope] = own;
   else delete deckStudy[scope];
-  const common = Object.hasOwn(next, 'applyParentLimits') ? { applyParentLimits: next.applyParentLimits } : {};
+  const common = Object.fromEntries(['applyParentLimits', 'newCardsIgnoreReviewLimit']
+    .filter(key => Object.hasOwn(next, key)).map(key => [key, next[key]]));
   return { ...settings, ...common, deckStudy };
 }

@@ -9,6 +9,7 @@ export function setupStudyOptionsForm(form) {
   const reviewMix = form.querySelector('#new-review-mix');
   const limits = Object.fromEntries(dailyBuckets.map(bucket => [bucket, form.querySelector(`#limit-${bucket}`)]));
   const applyParentLimits = form.querySelector('#apply-parent-limits');
+  const newCardsIgnoreReviewLimit = form.querySelector('#new-ignore-review-limit');
   const todayLimits = Object.fromEntries(dailyBuckets.map(bucket => [bucket, form.querySelector(`#limit-${bucket}-today`)]));
   const siblingControls = Object.fromEntries(siblingQueues.map(queue => [queue, form.querySelector(`#bury-${queue}`)]));
   const intervalControls = new Map();
@@ -84,6 +85,7 @@ export function setupStudyOptionsForm(form) {
     for (const bucket of dailyBuckets) fillLimit(bucket, settings.dailyLimits?.[bucket] ?? defaultDailyLimit);
     fillToday(settings.dailyLimitsToday);
     applyParentLimits.checked = Boolean(settings.applyParentLimits);
+    newCardsIgnoreReviewLimit.checked = settings.newCardsIgnoreReviewLimit !== false;
     fillRelearn(settings.relearnInterval, settings.relearningSteps);
     for (const [queue, input] of Object.entries(siblingControls)) input.checked = settings.burySiblings?.[queue] ?? false;
     order.value = settings.order ?? 'original';
@@ -198,6 +200,8 @@ export function setupStudyOptionsForm(form) {
       return {
         intervals, dailyLimits, dailyLimitsToday, learningSteps, relearnInterval, relearningSteps, burySiblings,
         applyParentLimits: basicOnly ? previous.applyParentLimits : applyParentLimits.checked || undefined,
+        newCardsIgnoreReviewLimit: basicOnly ? previous.newCardsIgnoreReviewLimit
+          : newCardsIgnoreReviewLimit.checked ? undefined : false,
         order: basicOnly ? previous.order ?? 'original' : order.value,
         reviewMix: basicOnly ? previous.reviewMix ?? 'deck' : reviewMix.value,
         orderSeed: previous.orderSeed, optionLabel: basicOnly ? previous.optionLabel : name.value.trim(),

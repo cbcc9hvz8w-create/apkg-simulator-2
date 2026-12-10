@@ -196,7 +196,8 @@ function update(preferredId) {
   const hiddenToday = state.settings.hiddenToday;
   const options = studyOptions.forDeck(state.settings.scope);
   const queue = studyQueue(cards, state.collection, state.progress, now, state.importedAt,
-    { ...studyOptions.limitsForDeck(state.settings.scope, studyDayStart(now)), reviewMix: options.reviewMix, relatedDecks: relatedLimitDecks },
+    { ...studyOptions.limitsForDeck(state.settings.scope, studyDayStart(now)), reviewMix: options.reviewMix,
+      relatedDecks: relatedLimitDecks, newCardsIgnoreReviewLimit: state.settings.newCardsIgnoreReviewLimit },
     state.daily, scopeLimits, hiddenToday, false, scopeCards);
   const preferred = preferredId === undefined || hiddenForToday(hiddenToday, now).includes(preferredId)
     ? undefined : cards.find(card => card.id === preferredId && card.original.queue !== -1);
@@ -389,7 +390,7 @@ async function gradeCard(grade) {
     const learning = Boolean(cardKind(current, state.progress));
     const plan = gradePlan(options, current, previous, grade, now);
     const marked = recordGrade({ progress: state.progress, id: current.id, grade, now, learning, ...plan });
-    const daily = recordDailyAnswer(state.daily, current, previous, now);
+    const daily = recordDailyAnswer(state.daily, current, previous, now, state.settings.newCardsIgnoreReviewLimit === false);
     const reviewId = state.revision + 1;
     const event = { reviewId, cardId: current.id, ...marked.progress[current.id] };
     const buried = Object.values(options.burySiblings ?? {}).some(Boolean) ? burySiblings({
@@ -596,7 +597,7 @@ function renderLibrary() {
     const candidates = orderedCards(collection, id, options, studyOptions.ordersInScope(id));
     const relatedDecks = studyOptions.appliesParentLimits(id) ? allLimitDecks : undefined;
     return studyQueue(candidates, collection, state.progress, now, state.importedAt,
-      { ...studyOptions.limitsForDeck(id, studyDayStart(now)), relatedDecks },
+      { ...studyOptions.limitsForDeck(id, studyDayStart(now)), relatedDecks, newCardsIgnoreReviewLimit: state.settings.newCardsIgnoreReviewLimit },
       state.daily, studyOptions.limitsInScope(id), state.settings.hiddenToday, true).available;
   } });
 
@@ -1048,6 +1049,7 @@ form.addEventListener('submit', event => {
     const orderChanged = (previous.order ?? 'original') !== next.order;
     const mixChanged = (previous.reviewMix ?? 'deck') !== next.reviewMix;
     const capChanged = previous.applyParentLimits !== next.applyParentLimits ||
+      previous.newCardsIgnoreReviewLimit !== next.newCardsIgnoreReviewLimit ||
       JSON.stringify(previous.dailyLimitsToday) !== JSON.stringify(next.dailyLimitsToday) || dailyBuckets.some(bucket =>
       (previous.dailyLimits?.[bucket] ?? defaultDailyLimit) !== next.dailyLimits[bucket]);
     if (orderChanged && next.order === 'shuffle') {

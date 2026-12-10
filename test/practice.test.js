@@ -306,3 +306,22 @@ test('suspension changes queue eligibility without changing the underlying due d
   assert.deepEqual(cards.map(card => card.original.due), source.map(card => card.original.due));
   assert.equal(studyQueue(cards, deck, {}, now).card.id, 3);
 });
+
+test('the shared review limit reserves due reviews before new cards and includes earlier new answers', () => {
+  const fresh = newCard(1);
+  const review = { ...newCard(2), original: { type: 2, queue: 2, due: 0 } };
+  const collection = { ...deck, cards: [fresh, review] };
+  const limits = { review: 1, reviewMix: 'new-first', newCardsIgnoreReviewLimit: false };
+  const queue = studyQueue(collection.cards, collection, {}, now, now, limits, undefined, undefined, undefined, true);
+  assert.equal(queue.card.id, review.id);
+  assert.deepEqual(queue.available, { new: 0, review: 1 });
+
+  const active = { ...limits, newCardsIgnoreReviewLimit: true };
+  assert.equal(studyQueue(collection.cards, collection, {}, now, now, active).card.id, fresh.id);
+  const { progress } = recordGrade({ progress: {}, id: fresh.id, grade: 'good', now, interval: parseInterval('5d') });
+  const daily = recordDailyAnswer(undefined, fresh, undefined, now);
+  const left = studyQueue(collection.cards, collection, progress, now, now, limits, daily);
+  assert.equal(left.card, undefined);
+  assert.equal(left.capReached, true);
+  assert.equal(studyQueue(collection.cards, collection, progress, now, now, { ...limits, review: 0 }, daily).card.id, review.id);
+});
