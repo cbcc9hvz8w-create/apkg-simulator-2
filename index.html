@@ -9,8 +9,8 @@
   <meta name="apple-mobile-web-app-title" content="APKG 新版">
   <meta name="theme-color" content="#f4f5f7">
   <title>APKG Simulator 新版</title>
-  <script type="module" crossorigin src="./assets/index-a-bNbS87.js"></script>
-  <link rel="stylesheet" crossorigin href="./assets/index-BxbWbV9V.css">
+  <script type="module" crossorigin src="./assets/index-DXdGSRxa.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-BQxVSGiE.css">
 </head>
 <body>
   <header id="library-toolbar">
@@ -51,7 +51,7 @@
         </div>
       </nav>
       <div id="filtered-study-bar" hidden>
-        <span>検索結果を演習中</span>
+        <span id="filtered-study-label">検索結果を演習中</span>
         <button id="clear-filtered-study" type="button">通常演習に戻る</button>
       </div>
       <div id="card-stage">
@@ -369,6 +369,8 @@
         </div>
         <div class="browser-study-action">
           <button id="study-search-results" type="button" disabled>検索結果を演習</button>
+          <button id="select-study-cards" type="button">カードを選択</button>
+          <button id="study-selected-cards" type="button" hidden disabled>選んだカードを演習</button>
           <small>選んだカードの採点と復習予定は元のデッキに保存されます。</small>
           <p id="browser-study-status" role="status"></p>
         </div>
