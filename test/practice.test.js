@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { cardKind, orderedCards, recordGrade, studyQueue, undoGrade, parseInterval, formatInterval, recordDailyAnswer, resetStudy, applyStudyReset } from '../src/practice.js';
+import { cardKind, hiddenForToday, hideForToday, orderedCards, recordGrade, restoreHidden, studyQueue, undoGrade, parseInterval, formatInterval, recordDailyAnswer, resetStudy, applyStudyReset } from '../src/practice.js';
 
 const now = new Date(2026, 11, 10, 12).getTime();
 const minute = 60_000;
@@ -10,6 +10,21 @@ const deck = {
   decks: new Map([[1, '親'], [2, '親::子'], [3, 'その他']]),
   cards: [newCard(1), newCard(2), newCard(3, 3)],
 };
+
+test('cards hidden for the day come back at rollover or after restoring their scope', () => {
+  const before = new Date(2026, 11, 10, 3, 59).getTime();
+  const nextDay = new Date(2026, 11, 10, 4).getTime();
+  const record = hideForToday(hideForToday(undefined, 1, before), 3, before);
+  assert.deepEqual(hiddenForToday(record, before), [1, 3]);
+  const queue = studyQueue(deck.cards, deck, {}, before, before, {}, undefined, undefined, record);
+  assert.equal(queue.card.id, 2);
+  assert.equal(queue.hiddenCount, 2);
+  assert.equal(queue.nextDue, nextDay);
+  const restored = restoreHidden(record, new Set([1, 2]));
+  assert.deepEqual(hiddenForToday(restored, before), [3]);
+  assert.equal(studyQueue(deck.cards, deck, {}, nextDay, before, {}, undefined, undefined, record).card.id, 1);
+  assert.deepEqual(hideForToday(record, 2, nextDay).ids, [2]);
+});
 
 test('settings use exact minute delays while formatting hours', () => {
   assert.equal(formatInterval(parseInterval('１８０', 'minute')), '3時間後');

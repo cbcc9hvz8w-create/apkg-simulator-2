@@ -5,8 +5,8 @@ import { showCard } from './render.js';
 import { listPackages, loadReviewHistory, loadSession, saveArchive, savePackage, saveProgress, selectPackage } from './storage.js';
 import {
   cardKind, dailyBuckets, defaultDailyLimit, formatInterval, gradeInterval, grades, orderedCards,
-  applyStudyReset, parseDailyLimit, parseInterval, recordDailyAnswer, recordGrade, remainingNewCount,
-  resetStudy, studyQueue, undoGrade,
+  applyStudyReset, hiddenForToday, hideForToday, parseDailyLimit, parseInterval, recordDailyAnswer, recordGrade,
+  remainingNewCount, resetStudy, restoreHidden, studyQueue, undoGrade,
 } from './practice.js';
 import { deckStudyOptions, saveDeckStudyOptions } from './deck-study-options.js';
 import { setupOriginalDeckSettings } from './original-deck-settings-dialog.js';
@@ -38,6 +38,8 @@ const reveal = document.querySelector('#reveal');
 const grading = document.querySelector('#grades');
 const scope = document.querySelector('#scope');
 const undoButton = document.querySelector('#undo');
+const hideTodayButton = document.querySelector('#hide-today');
+const restoreHiddenButton = document.querySelector('#restore-hidden');
 const options = document.querySelector('#options');
 const form = document.querySelector('#options-form');
 const optionsStatus = document.querySelector('#options-status');
@@ -123,6 +125,7 @@ function updateSprint() {
   }
   const blocked = sprintBlocksStudy(sprint, now);
   reveal.disabled = blocked;
+  hideTodayButton.disabled = blocked;
   for (const button of grading.querySelectorAll('button')) button.disabled = blocked;
 }
 
@@ -145,6 +148,11 @@ function renderCounts(queue, kind) {
   }
 }
 
+function canUndo(entry, now) {
+  return entry && cards.some(card => card.id === entry.id) &&
+    (entry.type !== 'hide-today' || hiddenForToday(state.settings.hiddenToday, now).includes(entry.id));
+}
+
 function update(preferredId) {
   clearTimeout(refreshTimer);
   releaseMedia?.();
@@ -153,15 +161,21 @@ function update(preferredId) {
   if (!studying) return;
 
   const now = Date.now();
+  const hiddenToday = state.settings.hiddenToday;
   const queue = studyQueue(cards, state.collection, state.progress, now,
-    state.importedAt, studyOptions.forDeck(state.settings.scope).dailyLimits, state.daily, scopeLimits);
-  current = (preferredId === undefined ? undefined : cards.find(card => card.id === preferredId)) ?? queue.card;
+    state.importedAt, studyOptions.forDeck(state.settings.scope).dailyLimits, state.daily, scopeLimits, hiddenToday);
+  const preferred = preferredId === undefined || hiddenForToday(hiddenToday, now).includes(preferredId)
+    ? undefined : cards.find(card => card.id === preferredId);
+  current = preferred ?? queue.card;
   frame.hidden = !current;
   controls.hidden = false;
-  undoButton.hidden = !state.undo || !cards.some(card => card.id === state.undo.id);
+  undoButton.hidden = !canUndo(state.undo, now);
+  hideTodayButton.hidden = !current;
+  restoreHiddenButton.hidden = queue.hiddenCount === 0;
+  restoreHiddenButton.textContent = `非表示カードを表示（${queue.hiddenCount.toLocaleString('ja-JP')}枚）`;
   status.textContent = current ? '' : queue.capReached
     ? '今日の上限に達しました。'
-    : 'いま出題できるカードはありません。';
+    : queue.hiddenCount ? '今日だけ非表示にしたカードを出し直せます。' : 'いま出題できるカードはありません。';
   renderCounts(queue, cardKind(current, state.progress));
   totals.textContent = `${cards.length.toLocaleString('ja-JP')} / 新規 ${remainingNewCount(cards, state.progress).toLocaleString('ja-JP')}`;
   totals.hidden = false;
@@ -310,24 +324,60 @@ for (const [grade, { label }] of Object.entries(grades)) {
   grading.append(button);
 }
 
+function showStudyToast(message) {
+  clearTimeout(toastTimer);
+  toast.textContent = message;
+  toast.hidden = false;
+  toastTimer = setTimeout(() => { toast.hidden = true; }, 1000);
+}
+
+function hideCurrentForToday() {
+  return run(async () => {
+    if (!studying || !current || dialogOpen() || isStudyPaused() || frame.hasAttribute('data-preparing')) return;
+    const id = current.id;
+    const hiddenToday = hideForToday(state.settings.hiddenToday, id, Date.now());
+    await persist({ settings: { ...state.settings, hiddenToday }, undo: { type: 'hide-today', id } });
+    answer = false;
+    update();
+    showStudyToast('今日だけ非表示にしました。');
+  });
+}
+
+function restoreHiddenInScope() {
+  return run(async () => {
+    if (!studying || dialogOpen()) return;
+    const hiddenToday = state.settings.hiddenToday;
+    const hiddenIds = new Set(hiddenForToday(hiddenToday, Date.now()));
+    const selected = new Set(cards.filter(card => hiddenIds.has(card.id)).map(card => card.id));
+    if (!selected.size) return;
+    const undo = state.undo?.type === 'hide-today' && selected.has(state.undo.id) ? undefined : state.undo;
+    await persist({ settings: { ...state.settings, hiddenToday: restoreHidden(hiddenToday, selected) }, undo });
+    update(current?.id);
+  });
+}
+
 function undo() {
   return run(async () => {
     const entry = state?.undo;
-    if (!entry || !cards.some(card => card.id === entry.id) || dialogOpen()) return;
-    await persist(
-      { progress: undoGrade(state.progress, entry), daily: entry.daily, undo: undefined },
-      { undo: entry.reviewId },
-    );
+    if (!studying || !canUndo(entry, Date.now()) || dialogOpen()) return;
+    if (entry.type === 'hide-today') {
+      const hiddenToday = restoreHidden(state.settings.hiddenToday, new Set([entry.id]));
+      await persist({ settings: { ...state.settings, hiddenToday }, undo: undefined });
+    } else {
+      await persist(
+        { progress: undoGrade(state.progress, entry), daily: entry.daily, undo: undefined },
+        { undo: entry.reviewId },
+      );
+    }
     answer = false;
     update(entry.id);
-    clearTimeout(toastTimer);
-    toast.textContent = '直前の操作を取り消しました。';
-    toast.hidden = false;
-    toastTimer = setTimeout(() => { toast.hidden = true; }, 1000);
+    showStudyToast('直前の操作を取り消しました。');
   });
 }
 
 undoButton.addEventListener('click', undo);
+hideTodayButton.addEventListener('click', hideCurrentForToday);
+restoreHiddenButton.addEventListener('click', restoreHiddenInScope);
 async function selectScope(id) {
   if (id !== state.settings.scope) {
     await persist({ settings: { ...state.settings, scope: id } });
@@ -647,6 +697,10 @@ listenForGamepad({
     if (busy || dialogOpen() || !state || !studying) return;
     const command = commandForButton(button, answer ? 'answer' : 'question', gamepadSettings.bindings, standard);
     if (command === 'undo') undo();
+    else if (command === 'hideToday') {
+      if (current) hideCurrentForToday();
+      else restoreHiddenInScope();
+    }
     else if (command === 'sprint' && !sprintControls.hidden) {
       if (pauseSprintButton.hidden) endSprintButton.click();
       else pauseSprintButton.click();

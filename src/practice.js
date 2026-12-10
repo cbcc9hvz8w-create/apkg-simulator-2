@@ -45,6 +45,21 @@ function studyDayStart(now) {
   return date.getTime();
 }
 
+export function hiddenForToday(record, now) {
+  return record?.day === studyDayStart(now) ? record.ids : [];
+}
+
+export function hideForToday(record, id, now) {
+  const ids = hiddenForToday(record, now);
+  return { day: studyDayStart(now), ids: ids.includes(id) ? ids : [...ids, id] };
+}
+
+export function restoreHidden(record, selected) {
+  if (!record) return undefined;
+  const ids = record.ids.filter(id => !selected.has(id));
+  return ids.length ? { day: record.day, ids } : undefined;
+}
+
 export function recordGrade({ progress, id, grade, now, interval }) {
   const delay = interval.amount * durations[interval.unit];
   const due = interval.unit === 'day'
@@ -167,10 +182,12 @@ function dailyLimitCheck(cards, today, limits, perDeck) {
   };
 }
 
-export function studyQueue(cards, collection, progress, now, importedAt, limits = {}, daily, perDeck) {
+export function studyQueue(cards, collection, progress, now, importedAt, limits = {}, daily, perDeck, hiddenToday) {
   const today = dailyState(daily, now);
   const nextDay = advanceCalendarDay(today.day, 1);
   const isBlocked = dailyLimitCheck(cards, today, limits, perDeck);
+  const hidden = new Set(hiddenForToday(hiddenToday, now));
+  let hiddenCount = 0;
   let newCount = 0;
   let retryCount = 0;
   let correctCount = 0;
@@ -188,12 +205,17 @@ export function studyQueue(cards, collection, progress, now, importedAt, limits 
       continue;
     }
     const attempt = progress[card.id];
+    if (attempt?.grade === 'good' || attempt?.grade === 'easy') correctCount++;
+    if (hidden.has(card.id)) {
+      hiddenCount++;
+      nextDue = Math.min(nextDue, nextDay);
+      continue;
+    }
     const scheduled = importedSchedule(card);
     const intraday = attempt ? earlyRetry(attempt) : isIntradayLearning(card, scheduled);
     const due = attempt?.due ?? importedDue(card, collection, scheduled, intraday);
     if (isNew(card, progress)) newCount++;
     if (isRetry(card, attempt)) retryCount++;
-    if (attempt?.grade === 'good' || attempt?.grade === 'easy') correctCount++;
     if (isBlocked(card, studyBucket(card, attempt))) {
       if (due <= now) capReached = true;
       nextDue = Math.min(nextDue, Math.max(nextDay, due));
@@ -211,7 +233,7 @@ export function studyQueue(cards, collection, progress, now, importedAt, limits 
       }
     }
   }
-  return { card: dueRetryCard ?? dueCard ?? earlyCard, newCount, retryCount, correctCount, nextDue, capReached };
+  return { card: dueRetryCard ?? dueCard ?? earlyCard, newCount, retryCount, correctCount, nextDue, capReached, hiddenCount };
 }
 
 export function cardKind(card, progress) {
@@ -254,7 +276,7 @@ export function resetStudy(state, cards) {
   };
   const resetIds = [...new Set([...(state.settings.resetIds ?? []), ...selected])];
   return {
-    settings: { ...state.settings, resetIds },
+    settings: { ...state.settings, resetIds, hiddenToday: restoreHidden(state.settings.hiddenToday, selected) },
     progress,
     daily,
     undo: selected.has(state.undo?.id) ? undefined : state.undo,

@@ -6,6 +6,7 @@ export const gamepadCommands = {
   easy: { label: '簡単', buttons: [3], face: 'answer' },
   undo: { label: '1つ戻す', buttons: [4] },
   sprint: { label: 'Sprintを一時停止・再開', buttons: [9] },
+  hideToday: { label: '今日だけ非表示・表示', buttons: [8] },
 };
 
 export function commandButtons(command, bindings, standard = true) {
