@@ -4,7 +4,7 @@ import { importApkg } from './import-apkg.js';
 import { packageMedia } from './zip-media.js';
 import { ArchiveReader } from './archive-reader.js';
 import { cardMediaFaces, followCardLinks, openCardLink, showCard } from './render.js';
-import { listPackages, loadReviewHistory, loadSession, removePackage, saveArchive, savePackage, saveProgress, saveSyncSnapshot, selectPackage } from './storage.js';
+import { listPackages, loadReplacementMedia, loadReviewHistory, loadSession, removePackage, saveArchive, saveMediaEdits, savePackage, saveProgress, saveSyncSnapshot, selectPackage } from './storage.js';
 import {
   burySiblings, cardKind, cardSchedule, formatInterval, gradePlan, grades, orderedCards,
   applyCardSuspensions, applyStudyReset, hiddenForToday, hideForToday, recordDailyAnswer, recordGrade,
@@ -327,7 +327,12 @@ async function startSession(resumeTab = false) {
   releaseMedia?.();
   if (media) await media.close();
   const reader = state.archive?.id ? new ArchiveReader(state.archive) : state.archive;
-  media = packageMedia(reader, state.collection.mediaIndex, state.collection.media);
+  const packageId = state.id;
+  media = packageMedia(reader, state.collection.mediaIndex, state.collection.media, name => {
+    if (state?.id === packageId && state.mediaEdits.entries.get(name)?.replaced) {
+      return loadReplacementMedia(packageId, name);
+    }
+  });
   title.textContent = state.filename;
   refreshScopeChoices();
   document.querySelector('#deck-tools').hidden = false;
@@ -1114,10 +1119,29 @@ document.querySelector('#history-button').addEventListener('click', () => {
 document.querySelector('#options-statistics').addEventListener('click', openScopeHistory);
 document.querySelector('#open-media-manager').addEventListener('click', () => {
   if (busy || !state || !media) return;
-  const { filename, collection, edits } = state;
+  const { id, filename, collection, edits, revision, mediaEdits } = state;
   const stored = state.archive ? collection.mediaIndex : collection.media;
   void openMediaManager({
     filename, cards: editedCards(allSourceCards(), edits), names: new Set(stored?.keys()), media, faces: cardMediaFaces,
+    changes: mediaEdits,
+    async save(expectedVersion, updates) {
+      if (busy || state?.id !== id || state.revision !== revision) {
+        throw new Error('カードや設定が更新されました。メディア管理を開き直してください。');
+      }
+      busy = true;
+      try {
+        const saved = await saveMediaEdits(id, revision, expectedVersion, updates);
+        state = { ...state, mediaEdits: saved };
+        if (studying && current) {
+          savedScroll = { cardId: current.id, top: frame.contentWindow?.scrollY ?? 0 };
+          update(current.id);
+        }
+        return saved;
+      } finally {
+        busy = false;
+        drainImport();
+      }
+    },
   });
 });
 document.querySelector('#settings').addEventListener('click', openOptions);

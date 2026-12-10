@@ -68,10 +68,11 @@ export async function loadSession() {
   try {
     const activeId = await result(db.transaction('settings').objectStore('settings').get('active'));
     if (!activeId) return undefined;
-    const lookup = db.transaction(['packages', 'progress']);
-    const [imported, progress] = await Promise.all([
+    const lookup = db.transaction(['packages', 'progress', 'settings']);
+    const [imported, progress, mediaEdits] = await Promise.all([
       result(lookup.objectStore('packages').get(activeId)),
       result(lookup.objectStore('progress').get(activeId)),
+      result(lookup.objectStore('settings').get(['media-summary', activeId])),
     ]);
     if (imported) {
       const settings = progress?.settings ?? {};
@@ -82,6 +83,7 @@ export async function loadSession() {
         settings, undo: progress?.undo, daily: progress?.daily,
         edits: progress?.edits ?? {}, addedCards: progress?.addedCards ?? [],
         revision: progress?.revision ?? 0,
+        mediaEdits: mediaEdits ?? { version: 0, entries: new Map() },
       };
     }
   } finally {
@@ -249,6 +251,8 @@ export function removePackage(id, expectedRevision) {
         packages.delete(id);
         catalog.delete(id);
         settings.delete(['syncCheckpoint', id]);
+        settings.delete(['media-summary', id]);
+        settings.delete(keys(['media-file', id]));
         transaction.objectStore('reviewHistory').delete(keys([id]));
         chunks.delete(keys([id]));
         const copied = chunks.openKeyCursor(keys(['syncDownload']));
@@ -281,6 +285,57 @@ export async function loadReviewHistory(id) {
   } finally {
     db.close();
   }
+}
+
+export async function loadReplacementMedia(id, name) {
+  const db = await database();
+  try {
+    return await result(db.transaction('settings').objectStore('settings').get(['media-file', id, name]));
+  } finally {
+    db.close();
+  }
+}
+
+export async function saveMediaEdits(id, revision, version, changes) {
+  let updated;
+  await write(['settings', 'progress'], (transaction, reject) => {
+    const settings = transaction.objectStore('settings');
+    const current = transaction.objectStore('progress').get(id);
+    current.onsuccess = () => {
+      if ((current.result?.revision ?? 0) !== revision) {
+        reject(new Error('別の画面でカードが更新されました。このページを開き直してください。'));
+        transaction.abort();
+        return;
+      }
+      const key = ['media-summary', id];
+      const summary = settings.get(key);
+      summary.onsuccess = () => {
+        if ((summary.result?.version ?? 0) !== version) {
+          reject(new Error('別の画面でメディアが更新されました。このページを開き直してください。'));
+          transaction.abort();
+          return;
+        }
+        const entries = new Map(summary.result?.entries);
+        for (const [name, change] of changes) {
+          const mediaKey = ['media-file', id, name];
+          if (change.bytes) {
+            settings.put(change.bytes, mediaKey);
+            entries.set(name, { replaced: true });
+          } else if (change.hidden) {
+            entries.set(name, { ...entries.get(name), hidden: true });
+          } else if (entries.get(name)?.hidden && entries.get(name)?.replaced) {
+            entries.set(name, { replaced: true });
+          } else {
+            settings.delete(mediaKey);
+            entries.delete(name);
+          }
+        }
+        updated = { version: version + 1, entries };
+        settings.put(updated, key);
+      };
+    };
+  });
+  return updated;
 }
 
 function changeHistory(store, id, change) {

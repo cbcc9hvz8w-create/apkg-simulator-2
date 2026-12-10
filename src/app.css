@@ -690,3 +690,13 @@ body[data-view="study"] #migration-notice { display: none; }
 }
 #media-manager-list li span { overflow-wrap: anywhere; }
 #media-manager-list li small { color: #5b635b; }
+
+.media-file-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 5px; }
+.media-file-actions button { padding-inline: .55rem; }
+#confirm-media-organize { margin-top: 10px; padding: 12px; border: 1px solid var(--line); border-radius: 10px; }
+#media-organize-target { margin: 0 0 10px; }
+#media-change-status:empty { display: none; }
+@media (max-width: 520px) {
+  #media-manager-list li { grid-template-columns: minmax(0, 1fr) auto; }
+  .media-file-actions { grid-column: 1 / -1; }
+}

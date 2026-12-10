@@ -399,7 +399,7 @@
       <input id="media-manager-query" type="search" aria-label="ファイル名を検索" placeholder="ファイル名を検索" autocomplete="off">
       <select id="media-manager-scope" aria-label="メディアの参照状況">
         <option value="">すべて</option><option value="used">参照あり</option>
-        <option value="unused">未使用</option><option value="missing">不足</option>
+        <option value="unused">未使用</option><option value="missing">不足</option><option value="hidden">整理済み</option>
       </select>
       <button type="submit">検索</button>
     </form>
@@ -407,7 +407,17 @@
     <figure id="media-manager-preview" hidden></figure>
     <ul id="media-manager-list" aria-label="メディア一覧"></ul>
     <button id="media-manager-more" type="button" hidden>さらに表示</button>
-    <div class="browser-actions"><button id="back-from-media-manager" type="button">デッキオプションへ戻る</button></div>
+    <input id="replace-media-file" type="file" hidden>
+    <div id="confirm-media-organize" role="group" aria-label="未使用ファイルの整理を確認" hidden>
+      <p id="media-organize-target"></p>
+      <button id="cancel-media-organize" type="button">キャンセル</button>
+      <button id="apply-media-organize" type="button">一覧から除く</button>
+    </div>
+    <p id="media-change-status" role="status"></p>
+    <div class="browser-actions">
+      <button id="prepare-media-organize" type="button" aria-expanded="false" aria-controls="confirm-media-organize" disabled>未使用を整理</button>
+      <button id="back-from-media-manager" type="button">デッキオプションへ戻る</button>
+    </div>
   </dialog>
   <dialog id="rename-deck-dialog" class="study-dialog" aria-labelledby="rename-deck-title">
     <h2 id="rename-deck-title">デッキ名を変更</h2>

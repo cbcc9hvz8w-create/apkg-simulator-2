@@ -23,7 +23,7 @@ export async function openZip(file) {
 const CACHE_LIMIT = 16 * 1024 * 1024;
 const CACHE_ENTRIES = 16;
 
-export function packageMedia(archive, index, legacy) {
+export function packageMedia(archive, index, legacy, readReplacement) {
   const cache = new Map();
   const pending = new Map();
   let size = 0;
@@ -44,6 +44,12 @@ export function packageMedia(archive, index, legacy) {
   return {
     async read(name) {
       if (closed) return undefined;
+      const replacement = readReplacement?.(name);
+      if (replacement) {
+        const bytes = await replacement;
+        if (closed) return undefined;
+        if (bytes) return bytes;
+      }
       if (!archive) return legacy?.get(name);
       const entry = index?.get(name);
       if (entry === undefined) return undefined;
