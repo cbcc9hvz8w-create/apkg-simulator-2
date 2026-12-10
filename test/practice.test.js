@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { burySiblings, cardKind, gradeInterval, usesRelearnInterval, hiddenForToday, hideForToday, orderedCards, recordGrade, restoreHidden, studyQueue, undoGrade, parseInterval, formatInterval, recordDailyAnswer, resetStudy, applyStudyReset } from '../src/practice.js';
+import { burySiblings, cardKind, gradeInterval, gradePlan, parseLearningSteps, usesRelearnInterval, hiddenForToday, hideForToday, orderedCards, recordGrade, restoreHidden, studyQueue, undoGrade, parseInterval, formatInterval, recordDailyAnswer, resetStudy, applyStudyReset } from '../src/practice.js';
 
 const now = new Date(2026, 11, 10, 12).getTime();
 const minute = 60_000;
@@ -239,4 +239,28 @@ test('new/review ordering mixes equal groups across answers and keeps due learni
   ({ progress } = recordGrade({ progress, id: 1, grade: 'good', now, interval: parseInterval('5', 'day') }));
   assert.equal(queue('mix', progress, daily).card.id, 4);
   assert.equal(queue('new-first', progress, daily, cards, 1).card.id, 4);
+});
+
+test('multi-step new cards advance, reset, and graduate; imported remaining counts resume correctly', () => {
+  const { steps } = parseLearningSteps('3m 30m', 'minute');
+  const settings = { learningSteps: steps, intervals: { good: parseInterval('5d'), easy: parseInterval('7d') } };
+  const card = newCard(1);
+  const again = gradePlan(settings, card, undefined, 'again', now);
+  const hard = gradePlan(settings, card, undefined, 'hard', now);
+  assert.deepEqual([again.learningStep, again.interval.amount, hard.interval.amount], [0, 3, 16.5]);
+  assert.equal(formatInterval(hard.interval), '17分後');
+  const good = gradePlan(settings, card, undefined, 'good', now);
+  assert.deepEqual([good.learningStep, good.interval.amount], [1, 30]);
+  const { progress } = recordGrade({ progress: {}, id: card.id, grade: 'good', now, ...good });
+  assert.equal(progress[card.id].due - now, 30 * minute);
+  assert.equal(cardKind(card, progress), 'retry');
+  assert.equal(studyQueue([card], deck, progress, now).correctCount, 0);
+  assert.equal(gradePlan(settings, card, progress[card.id], 'again', now).learningStep, 0);
+  assert.deepEqual(gradePlan(settings, card, progress[card.id], 'good', now).interval, { amount: 5, unit: 'day' });
+
+  const imported = { ...card, original: { ...card.original, type: 1, queue: 1, remainingSteps: 1001 } };
+  assert.equal(gradePlan(settings, imported, undefined, 'hard', now).interval.amount, 30);
+  assert.equal(gradePlan(settings, imported, undefined, 'good', now).learningStep, undefined);
+  const afterMidnight = new Date(2026, 11, 10, 3, 45).getTime();
+  assert.deepEqual(gradePlan(settings, card, undefined, 'good', afterMidnight).interval, { amount: 1, unit: 'day' });
 });

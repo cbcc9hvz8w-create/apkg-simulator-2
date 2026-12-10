@@ -27,7 +27,9 @@ test('reads Anki 25.09 preset values consistently from modern and legacy exports
       dailyLimits: { new: 17, review: 8000 },
       relearnInterval: { amount: 60, unit: 'minute' }, burySiblings, reviewMix: 'mix',
     });
-    assert.deepEqual(compatibleDeckSettings(multiple), { intervals: {}, dailyLimits: { new: 123 },
+    assert.deepEqual(compatibleDeckSettings(multiple), {
+      intervals: { again: { amount: 3, unit: 'minute' }, good: { amount: 4, unit: 'day' }, easy: { amount: 9, unit: 'day' } },
+      learningSteps: [{ amount: 3, unit: 'minute' }, { amount: 30, unit: 'minute' }], dailyLimits: { new: 123 },
       relearnInterval: { amount: 10, unit: 'minute' }, burySiblings, reviewMix: 'mix' });
   }
 });

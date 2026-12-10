@@ -27,6 +27,7 @@ async function call(path, options) {
     const response = await fetch(apiBase + path, { ...options, credentials: 'omit', cache: 'no-store', signal: request.signal });
     if (response.status === 401) return { keyRequired: true };
     if (response.status === 409) return { conflict: true };
+    if (response.status === 426) throw new Error('更新確認でアプリを更新してから同期してください。');
     if (response.status === 413) throw new Error('学習記録が同期できる容量を超えています。');
     if (!response.ok) throw new Error('同期先と通信できませんでした。');
     return await response.json();
@@ -47,7 +48,7 @@ export async function synchronizeProgress({ id, collection, revision }, key, app
   const allowedDecks = new Set(collection.decks.keys());
   if (!validateSnapshot(local.snapshot, allowedCards, allowedDecks)) throw new Error('この端末の学習記録の形式を確認できませんでした。');
 
-  const route = '/progress/' + encodeURIComponent(id) + '?deckOptions=1&cards=1';
+  const route = '/progress/' + encodeURIComponent(id) + '?deckOptions=1&cards=1&steps=1';
   const accountHeader = { Authorization: `Bearer ${key}`, 'X-APKG-Sync-Account': account };
   const remote = await call(route, { headers: accountHeader });
   if (remote.keyRequired) return 'key-required';

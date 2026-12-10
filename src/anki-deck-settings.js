@@ -1,4 +1,5 @@
 import { readFields } from './anki-protobuf.js';
+import { maxLearningSteps } from '../sync/study-options.mjs';
 import { parseDailyLimit, parseInterval } from './practice.js';
 
 const reviewMixes = ['mix', 'review-first', 'new-first'];
@@ -72,14 +73,17 @@ export function legacyDeckSettings(decks, presets) {
 
 export function compatibleDeckSettings(preset) {
   const intervals = {};
-  if (preset.learn.length === 1) {
+  const steps = preset.learn.map(value => value >= 1440 && value % 1440 === 0
+    ? parseInterval(String(value / 1440), 'day') : parseInterval(String(value), 'minute'));
+  const validLearn = steps.length >= 1 && steps.length <= maxLearningSteps && steps.every(Boolean);
+  if (validLearn) {
     const good = parseInterval(String(preset.good), 'day');
     const easy = parseInterval(String(preset.easy), 'day');
     if (good) intervals.good = good;
     if (easy) intervals.easy = easy;
-    const again = parseInterval(String(preset.learn[0]), 'minute');
-    if (again) intervals.again = again;
+    intervals.again = steps[0];
   }
+  const learningSteps = validLearn && steps.length > 1 ? steps : undefined;
   const dailyLimits = {};
   for (const [bucket, raw] of [['new', preset.newLimit], ['review', preset.reviewLimit]]) {
     const limit = parseDailyLimit(String(raw));
@@ -87,5 +91,5 @@ export function compatibleDeckSettings(preset) {
     if (limit) dailyLimits[bucket] = limit;
   }
   const relearnInterval = preset.relearn.length === 1 ? parseInterval(String(preset.relearn[0]), 'minute') : undefined;
-  return { intervals, dailyLimits, relearnInterval, burySiblings: preset.burySiblings, reviewMix: preset.reviewMix };
+  return { intervals, dailyLimits, ...(learningSteps && { learningSteps }), relearnInterval, burySiblings: preset.burySiblings, reviewMix: preset.reviewMix };
 }

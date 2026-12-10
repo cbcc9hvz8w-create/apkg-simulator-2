@@ -9,6 +9,9 @@ function validate(state, snapshot) {
   if (!validateSnapshot(snapshot, new Set(state.collection.cards.map(card => card.id)))) {
     throw new Error('学習記録の内容を確認できませんでした。');
   }
+  if (Object.values(snapshot.progress).some(attempt => attempt.learningStep !== undefined)) {
+    throw new Error('途中の習得ステップを移すには、同期IDを使ってください。');
+  }
   if (!hasProgress(snapshot)) throw new Error('移せる学習記録がありません。');
 }
 

@@ -1,5 +1,8 @@
+export const maxLearningSteps = 32;
+
 const optionChecks = {
   intervals: value => fields(value, ['again', 'hard', 'good', 'easy'], interval),
+  learningSteps: value => value === null || Array.isArray(value) && value.length >= 2 && value.length <= maxLearningSteps && value.every(interval),
   relearnInterval: value => value === null || interval(value),
   dailyLimits: value => fields(value, ['new', 'review'], limit => Number.isInteger(limit) && limit >= 0 && limit <= 9999),
   order: value => ['original', 'shuffle'].includes(value),

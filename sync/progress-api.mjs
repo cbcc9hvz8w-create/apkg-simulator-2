@@ -1,4 +1,4 @@
-import { validateSnapshot } from './snapshot.mjs';
+import { hasLearningSteps, validateSnapshot } from './snapshot.mjs';
 import { authorizeSync, json, readJson, trustedWriteOrigin } from './http.mjs';
 
 const path = /^\/api\/sync\/v1\/progress\/([a-f0-9]{64})$/;
@@ -15,6 +15,8 @@ export async function syncProgress(request, database, permittedOrigin) {
 
   const withCards = url.searchParams.get('cards') === '1';
   const withOptions = url.searchParams.get('deckOptions') === '1';
+  const withSteps = withOptions && url.searchParams.get('steps') === '1';
+  const requiresUpdate = snapshot => (!withCards && snapshot.cardChanges) || (!withSteps && hasLearningSteps(snapshot));
   const load = () => database.prepare(
     'SELECT revision, snapshot FROM sync_progress WHERE account_id = ? AND package_id = ?',
   ).bind(accountId, packageId).first();
@@ -23,7 +25,7 @@ export async function syncProgress(request, database, permittedOrigin) {
     const row = await load();
     if (!row) return json({ revision: 0, snapshot: null });
     const snapshot = JSON.parse(row.snapshot);
-    if (!withCards && snapshot.cardChanges) return json({ code: 'client_update_required' }, 426);
+    if (requiresUpdate(snapshot)) return json({ code: 'client_update_required' }, 426);
     if (!withOptions) delete snapshot.deckOptions;
     return json({ revision: row.revision, snapshot });
   }
@@ -42,15 +44,14 @@ export async function syncProgress(request, database, permittedOrigin) {
     return json({ code: 'invalid_snapshot' }, 422);
   }
 
-  // A version that only knows the original cards must never replace changes
-  // or reviews of cards that were added by a newer version.
-  if (!withCards && snapshot.cardChanges) return json({ code: 'client_update_required' }, 426);
+  // Older clients must not overwrite features they cannot restore.
+  if (requiresUpdate(snapshot)) return json({ code: 'client_update_required' }, 426);
   if (!withOptions) delete snapshot.deckOptions;
-  if (revision > 0 && (!withCards || !withOptions)) {
+  if (revision > 0 && (!withCards || !withOptions || !withSteps)) {
     const previous = await load();
     if (previous?.revision !== revision) return json({ code: 'stale_revision' }, 409);
     const stored = JSON.parse(previous.snapshot);
-    if (!withCards && stored.cardChanges) return json({ code: 'client_update_required' }, 426);
+    if (requiresUpdate(stored)) return json({ code: 'client_update_required' }, 426);
     if (!withOptions && stored.deckOptions) snapshot.deckOptions = stored.deckOptions;
   }
   const stored = JSON.stringify(snapshot);

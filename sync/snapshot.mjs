@@ -1,5 +1,5 @@
 import { validateCardChanges } from './card-changes.mjs';
-import { validateStudyOptions } from './study-options.mjs';
+import { maxLearningSteps, validateStudyOptions } from './study-options.mjs';
 
 const grades = new Set(['again', 'hard', 'good', 'easy']);
 const cardId = value => Number.isSafeInteger(value) && value !== 0;
@@ -8,7 +8,17 @@ const record = value => value && typeof value === 'object' && !Array.isArray(val
 const ids = value => Array.isArray(value) && value.every(cardId);
 const answer = value => record(value) && grades.has(value.grade) && time(value.answered) && time(value.due) &&
   (value.earlyRetry === undefined || typeof value.earlyRetry === 'boolean') &&
-  (value.relearning === undefined || typeof value.relearning === 'boolean');
+  (value.relearning === undefined || typeof value.relearning === 'boolean') &&
+  (value.learningStep === undefined || Number.isInteger(value.learningStep) && value.learningStep >= 0 &&
+    value.learningStep < maxLearningSteps && value.grade !== 'easy' && !value.relearning);
+
+export function hasLearningSteps(snapshot) {
+  const options = snapshot.deckOptions;
+  return options?.learningSteps !== undefined ||
+    Object.values(options?.deckStudy ?? {}).some(deck => deck.learningSteps !== undefined) ||
+    Object.values(snapshot.progress).some(attempt => attempt.learningStep !== undefined) ||
+    snapshot.reviews.some(attempt => attempt.learningStep !== undefined);
+}
 
 export function validateSnapshot(value, allowedCards, allowedDecks) {
   if (!record(value) || value.format !== 1 || !record(value.progress) ||

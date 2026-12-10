@@ -130,7 +130,7 @@ function readCollection(sql, bytes) {
     } catch { /* Deck settings are optional in exports and older APKGs. */ }
 
     const cards = rows(db, `SELECT c.id, c.did, c.ord, c.type, c.queue, c.due, c.ivl,
-      c.odue, c.odid, c.reps, c.lapses, c.flags, n.flds, n.mid, n.id AS note_id, n.tags
+      c.odue, c.odid, c.reps, c.lapses, c.flags, c."left" AS remaining_steps, n.flds, n.mid, n.id AS note_id, n.tags
       FROM cards c JOIN notes n ON c.nid = n.id ORDER BY c.id`).map(row => {
       const model = models.get(row.mid);
       const template = model?.templates[model.cloze ? 0 : row.ord];
@@ -155,6 +155,7 @@ function readCollection(sql, bytes) {
           originalDeckId: row.odid,
           reps: row.reps,
           lapses: row.lapses,
+          remainingSteps: row.remaining_steps,
           flag: row.flags & 7,
         },
       };

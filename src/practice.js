@@ -1,3 +1,5 @@
+import { maxLearningSteps } from '../sync/study-options.mjs';
+
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
@@ -37,11 +39,27 @@ export function parseInterval(text, selectedUnit) {
   return { amount, unit };
 }
 
+export function parseLearningSteps(text, unit) {
+  const entries = text.normalize('NFKC').trim().split(/\s+(?=\d)/u);
+  if (entries.length === 1) {
+    const interval = parseInterval(entries[0], unit);
+    return interval && { interval };
+  }
+  if (entries.length > maxLearningSteps) return undefined;
+  const steps = entries.map(entry => parseInterval(entry, unit));
+  return steps.every(Boolean) ? { interval: steps[0], steps } : undefined;
+}
+
+export function formatLearningSteps(steps) {
+  const suffix = { minute: 'm', hour: 'h', day: 'd' };
+  return steps.map(({ amount, unit }) => amount + suffix[unit]).join(' ');
+}
+
 export function formatInterval({ amount, unit }) {
   if (unit === 'day') return `${amount}日後`;
   if (unit === 'hour') return `${amount}時間後`;
   if (amount >= 60) return `${Number((amount / 60).toFixed(2))}時間後`;
-  return `${amount}分後`;
+  return `${Math.round(amount)}分後`;
 }
 
 function advanceCalendarDay(timestamp, dayCount) {
@@ -55,6 +73,30 @@ function studyDayStart(now) {
   date.setHours(4, 0, 0, 0);
   if (date.getTime() > now) date.setDate(date.getDate() - 1);
   return date.getTime();
+}
+
+export function gradePlan(settings, card, attempt, grade, now) {
+  const relearning = usesRelearnInterval(card, attempt);
+  const fallback = { interval: gradeInterval(settings, grade, relearning), relearning };
+  const steps = settings.learningSteps;
+  if (!steps || relearning || card.original.type > 1 || grade === 'easy') return fallback;
+
+  const remaining = card.original.remainingSteps;
+  const importedIndex = card.original.type === 1 && remaining > 0 ? steps.length - (remaining % 1000) : 0;
+  const index = Math.min(steps.length - 1, Math.max(0, attempt ? attempt.learningStep ?? 0 : importedIndex));
+  const learningStep = grade === 'again' ? 0 : grade === 'good' ? index + 1 : index;
+  const step = steps[learningStep];
+  if (!step) return fallback;
+  let delay = step.amount * durations[step.unit];
+  if (grade === 'hard' && index === 0) {
+    delay = (delay + steps[1].amount * durations[steps[1].unit]) / 2;
+    if (delay > DAY) delay = Math.round(delay / DAY) * DAY;
+  }
+  const rollover = advanceCalendarDay(studyDayStart(now), 1) - now;
+  const interval = delay >= rollover
+    ? { amount: 1 + Math.floor((delay - rollover) / DAY), unit: 'day' }
+    : { amount: delay / MINUTE, unit: 'minute' };
+  return { interval, learningStep, relearning };
 }
 
 export function hiddenForToday(record, now) {
@@ -72,13 +114,14 @@ export function restoreHidden(record, selected) {
   return ids.length ? { day: record.day, ids } : undefined;
 }
 
-export function recordGrade({ progress, id, grade, now, interval, learning = false, relearning = false }) {
+export function recordGrade({ progress, id, grade, now, interval, learning = false, relearning = false, learningStep }) {
   const delay = interval.amount * durations[interval.unit];
   const due = interval.unit === 'day'
     ? advanceCalendarDay(studyDayStart(now), interval.amount)
     : now + delay;
-  const earlyRetry = delay < DAY && (grade === 'again' || (grade === 'hard' && learning));
+  const earlyRetry = delay < DAY && (learningStep !== undefined || grade === 'again' || (grade === 'hard' && learning));
   const attempt = { grade, answered: now, due, earlyRetry };
+  if (learningStep !== undefined) attempt.learningStep = learningStep;
   if (relearning && (grade === 'again' || earlyRetry)) attempt.relearning = true;
   return {
     progress: { ...progress, [id]: attempt },
@@ -183,13 +226,13 @@ export function orderedCards(collection, scope, settings = {}, subdeckOrders = n
 }
 
 function earlyRetry(progress) {
-  if (progress?.grade === 'hard') return progress.earlyRetry === true;
+  if (progress?.learningStep !== undefined || progress?.grade === 'hard') return progress.earlyRetry === true;
   return progress?.grade === 'again' &&
     (progress.earlyRetry ?? progress.due - progress.answered < DAY);
 }
 
 function isRetry(card, attempt) {
-  if (attempt) return attempt.grade === 'again' || earlyRetry(attempt);
+  if (attempt) return attempt.learningStep !== undefined || attempt.grade === 'again' || earlyRetry(attempt);
   return card.original.type === 1 || card.original.type === 3;
 }
 
@@ -300,7 +343,7 @@ export function studyQueue(cards, collection, progress, now, importedAt, queueOp
       continue;
     }
     const attempt = progress[card.id];
-    if (attempt?.grade === 'good' || attempt?.grade === 'easy') correctCount++;
+    if ((attempt?.grade === 'good' || attempt?.grade === 'easy') && !isRetry(card, attempt)) correctCount++;
     if (hidden.has(card.id)) {
       hiddenCount++;
       nextDue = Math.min(nextDue, nextDay);

@@ -1,4 +1,5 @@
 import { compatibleDeckSettings } from './anki-deck-settings.js';
+import { formatLearningSteps } from './practice.js';
 
 export function setupOriginalDeckSettings(dialog) {
   const details = dialog.querySelector('#anki-preset');
@@ -14,6 +15,10 @@ export function setupOriginalDeckSettings(dialog) {
       input.value = amount;
       input.setCustomValidity('');
       dialog.querySelector(`#unit-${grade}`).value = unit;
+    }
+    if (compatible.learningSteps) {
+      dialog.querySelector('#interval-again').value = formatLearningSteps(compatible.learningSteps);
+      dialog.querySelector('#unit-again').value = 'minute';
     }
     if (compatible.relearnInterval) {
       const input = dialog.querySelector('#interval-relearn');

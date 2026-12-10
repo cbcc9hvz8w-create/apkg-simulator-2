@@ -6,9 +6,9 @@ import { ArchiveReader } from './archive-reader.js';
 import { followCardLinks, openCardLink, showCard } from './render.js';
 import { listPackages, loadReviewHistory, loadSession, removePackage, saveArchive, savePackage, saveProgress, saveSyncSnapshot, selectPackage } from './storage.js';
 import {
-  burySiblings, cardKind, cardSchedule, dailyBuckets, defaultDailyLimit, formatInterval, gradeInterval, grades, orderedCards,
+  burySiblings, cardKind, cardSchedule, dailyBuckets, defaultDailyLimit, formatInterval, gradePlan, grades, orderedCards,
   applyStudyReset, hiddenForToday, hideForToday, recordDailyAnswer, recordGrade,
-  remainingNewCount, resetStudy, restoreHidden, studyQueue, undoGrade, usesRelearnInterval,
+  remainingNewCount, resetStudy, restoreHidden, studyQueue, undoGrade,
 } from './practice.js';
 import { displayDeckNames, renameDeck } from './deck-names.js';
 import { deckStudyOptions, saveDeckStudyOptions } from './deck-study-options.js';
@@ -239,9 +239,9 @@ function update(preferredId) {
   }
   releaseMedia = showCard(frame, current, media, answer);
   const currentOptions = studyOptions.forDeck(current.deckId);
-  const relearning = usesRelearnInterval(current, state.progress[current.id]);
   for (const interval of grading.querySelectorAll('small')) {
-    interval.textContent = formatInterval(gradeInterval(currentOptions, interval.parentElement.dataset.grade, relearning));
+    const grade = interval.parentElement.dataset.grade;
+    interval.textContent = formatInterval(gradePlan(currentOptions, current, state.progress[current.id], grade, now).interval);
   }
 }
 
@@ -374,12 +374,11 @@ async function gradeCard(grade) {
   await run(async () => {
     if (!answer || !current || dialogOpen() || isStudyPaused() || frame.hasAttribute('data-preparing')) return;
     const previous = state.progress[current.id];
-    const relearning = usesRelearnInterval(current, previous);
     const options = studyOptions.forDeck(current.deckId);
-    const interval = gradeInterval(options, grade, relearning);
     const now = Date.now();
     const learning = Boolean(cardKind(current, state.progress));
-    const marked = recordGrade({ progress: state.progress, id: current.id, grade, now, interval, learning, relearning });
+    const plan = gradePlan(options, current, previous, grade, now);
+    const marked = recordGrade({ progress: state.progress, id: current.id, grade, now, learning, ...plan });
     const daily = recordDailyAnswer(state.daily, current, previous, now);
     const reviewId = state.revision + 1;
     const event = { reviewId, cardId: current.id, ...marked.progress[current.id] };

@@ -1,4 +1,4 @@
-import { dailyBuckets, defaultDailyLimit, formatInterval, gradeInterval, grades, parseDailyLimit, parseInterval, siblingQueues } from './practice.js';
+import { dailyBuckets, defaultDailyLimit, formatLearningSteps, formatInterval, gradeInterval, grades, parseDailyLimit, parseInterval, parseLearningSteps, siblingQueues } from './practice.js';
 
 const quickGrades = ['again', 'good'];
 
@@ -54,6 +54,15 @@ export function setupStudyOptionsForm(form) {
     limits[bucket].value = limit;
   }
 
+  function fillGrades(settings, gradesToFill) {
+    for (const grade of gradesToFill) fillInterval(grade, gradeInterval(settings, grade));
+    if (settings.learningSteps) {
+      const { input, units } = intervalControls.get('again');
+      input.value = formatLearningSteps(settings.learningSteps);
+      units.value = 'minute';
+    }
+  }
+
   function fillRelearn(interval) {
     relearn.setCustomValidity('');
     relearn.value = interval?.amount ?? '';
@@ -61,7 +70,7 @@ export function setupStudyOptionsForm(form) {
   }
 
   function fill(settings) {
-    for (const grade of intervalControls.keys()) fillInterval(grade, gradeInterval(settings, grade));
+    fillGrades(settings, intervalControls.keys());
     for (const bucket of dailyBuckets) fillLimit(bucket, settings.dailyLimits?.[bucket] ?? defaultDailyLimit);
     fillRelearn(settings.relearnInterval);
     for (const [queue, input] of Object.entries(siblingControls)) input.checked = settings.burySiblings?.[queue] ?? false;
@@ -108,24 +117,27 @@ export function setupStudyOptionsForm(form) {
       current = active;
       choice.options[0].textContent = label(active);
       choice.value = 'current';
-      for (const grade of quickGrades) fillInterval(grade, gradeInterval(active, grade));
+      fillGrades(active, quickGrades);
       fillRelearn(active.relearnInterval);
     },
     read(previous, action) {
       const basicOnly = action === 'intervals' || action === 'exam';
       const intervals = {};
+      let learningSteps = previous.learningSteps ? null : previous.learningSteps;
       for (const [grade, { input, units }] of intervalControls) {
         if (basicOnly && !quickGrades.includes(grade)) {
           intervals[grade] = gradeInterval(previous, grade);
           continue;
         }
-        const interval = parseInterval(input.value, units.value);
+        const entries = grade === 'again' ? parseLearningSteps(input.value, units.value) : undefined;
+        const interval = grade === 'again' ? entries?.interval : parseInterval(input.value, units.value);
         if (!interval) {
           input.setCustomValidity('1分以上の間隔を入力してください。例は30m、4.5h、5dです。');
           input.reportValidity();
           return undefined;
         }
         intervals[grade] = interval;
+        if (entries?.steps) learningSteps = entries.steps;
       }
       const dailyLimits = {};
       for (const bucket of dailyBuckets) {
@@ -150,7 +162,7 @@ export function setupStudyOptionsForm(form) {
       const burySiblings = basicOnly ? previous.burySiblings
         : Object.fromEntries(Object.entries(siblingControls).map(([queue, input]) => [queue, input.checked]));
       return {
-        intervals, dailyLimits, relearnInterval, burySiblings, order: basicOnly ? previous.order ?? 'original' : order.value,
+        intervals, dailyLimits, learningSteps, relearnInterval, burySiblings, order: basicOnly ? previous.order ?? 'original' : order.value,
         reviewMix: basicOnly ? previous.reviewMix ?? 'deck' : reviewMix.value,
         orderSeed: previous.orderSeed, optionLabel: basicOnly ? previous.optionLabel : name.value.trim(),
       };

@@ -16,14 +16,14 @@ test('shared hosts keep accounts separate and reject a stale sync write', async 
     };
     const origin = 'https://example.test';
     const url = origin + '/api/sync/v1/progress/' + 'a'.repeat(64);
-    async function request(key, body, from = origin, withOptions = false, withCards = false) {
+    async function request(key, body, from = origin, withOptions = false, withCards = false, withSteps = false) {
       const headers = { origin: from };
       if (key) {
         headers.Authorization = `Bearer ${key}`;
         headers['X-APKG-Sync-Account'] = await syncKeyId(key);
       }
       if (body) headers['content-type'] = 'application/json';
-      return syncProgress(new Request(url + '?' + new URLSearchParams({ deckOptions: withOptions ? '1' : '0', cards: withCards ? '1' : '0' }), {
+      return syncProgress(new Request(url + '?' + new URLSearchParams({ deckOptions: withOptions ? '1' : '0', cards: withCards ? '1' : '0', steps: withSteps ? '1' : '0' }), {
         method: body ? 'PUT' : 'GET', headers, body: body ? JSON.stringify(body) : undefined,
       }), database);
     }
@@ -84,6 +84,19 @@ test('shared hosts keep accounts separate and reject a stale sync write', async 
     assert.equal((await request(firstKey, { revision: 6, snapshot: first }, origin, true)).status, 426);
     assert.deepEqual(await (await request(firstKey, undefined, origin, true, true)).json(), {
       revision: 6, snapshot: withChanges,
+    });
+
+    const stepped = {
+      ...first,
+      deckOptions: { learningSteps: [{ amount: 3, unit: 'minute' }, { amount: 30, unit: 'minute' }] },
+      progress: { 42: { grade: 'good', answered: 1, due: 1_800_001, learningStep: 1, earlyRetry: true } },
+    };
+    assert.equal((await request(firstKey, { revision: 6, snapshot: stepped }, origin, true, true)).status, 426);
+    assert.equal((await request(firstKey, { revision: 6, snapshot: stepped }, origin, true, true, true)).status, 200);
+    assert.equal((await request(firstKey, undefined, origin, true, true)).status, 426);
+    assert.equal((await request(firstKey, { revision: 7, snapshot: first }, origin, true, true)).status, 426);
+    assert.deepEqual(await (await request(firstKey, undefined, origin, true, true, true)).json(), {
+      revision: 7, snapshot: stepped,
     });
   } finally {
     sqlite.close();
