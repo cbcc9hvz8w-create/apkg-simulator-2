@@ -80,6 +80,7 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(QuietServer, directory=ROOT /
                 page.locator('#reveal').click()
                 page.locator('[data-grade="good"]').click()
                 if fixture == 'modern' and choice == 'due' and index == 0:
+                    expect(card).to_have_text(expected[1])
                     page.locator('#back-to-library').click()
                     omit_cached_modification_times(page)
                     page.reload()
@@ -87,8 +88,7 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(QuietServer, directory=ROOT /
                     start.evaluate("button => button.setAttribute('data-before-reimport', '')")
                     page.locator('#file').set_input_files(fixtures / 'review-order-modern.apkg')
                     expect(page.locator('[data-before-reimport]')).to_have_count(0, timeout=15000)
-                    start.click()
-                    choose_study_option(page, page.locator('#scope'), label='復習順の検証')
+                    page.locator('#library-resume').click()
                     expect(card).to_have_text(expected[1])
             expect(page.locator('#status')).to_have_text('いま出題できるカードはありません。')
             print(f'{engine}/{fixture}: {choice} matched Anki 25.09 across reloads, including equal sort keys.')
