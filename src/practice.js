@@ -1,6 +1,7 @@
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
+const IMPORTED_LEARN_AHEAD = 20 * MINUTE;
 const durations = { minute: MINUTE, hour: HOUR, day: DAY };
 export const dailyBuckets = ['new', 'review'];
 export const defaultDailyLimit = 9999;
@@ -60,13 +61,14 @@ export function restoreHidden(record, selected) {
   return ids.length ? { day: record.day, ids } : undefined;
 }
 
-export function recordGrade({ progress, id, grade, now, interval }) {
+export function recordGrade({ progress, id, grade, now, interval, learning = false }) {
   const delay = interval.amount * durations[interval.unit];
   const due = interval.unit === 'day'
     ? advanceCalendarDay(studyDayStart(now), interval.amount)
     : now + delay;
+  const earlyRetry = delay < DAY && (grade === 'again' || (grade === 'hard' && learning));
   return {
-    progress: { ...progress, [id]: { grade, answered: now, due, earlyRetry: grade === 'again' && delay < DAY } },
+    progress: { ...progress, [id]: { grade, answered: now, due, earlyRetry } },
     undo: { id, previous: progress[id] },
   };
 }
@@ -147,12 +149,13 @@ export function orderedCards(collection, scope, settings = {}) {
 }
 
 function earlyRetry(progress) {
+  if (progress?.grade === 'hard') return progress.earlyRetry === true;
   return progress?.grade === 'again' &&
     (progress.earlyRetry ?? progress.due - progress.answered < DAY);
 }
 
 function isRetry(card, attempt) {
-  if (attempt) return attempt.grade === 'again';
+  if (attempt) return attempt.grade === 'again' || earlyRetry(attempt);
   return card.original.type === 1 || card.original.type === 3;
 }
 
@@ -250,8 +253,11 @@ export function studyQueue(cards, collection, progress, now, importedAt, limits 
       }
       dueCard ??= card;
     } else {
-      nextDue = Math.min(nextDue, due);
-      if (earlyRetry(attempt) && due < retryAt) {
+      // Imported cards use Anki's default learn-ahead window. Local short retries
+      // remain available after other cards run out, for last-minute practice.
+      const availableAt = !intraday ? due : attempt ? now : due - IMPORTED_LEARN_AHEAD;
+      nextDue = Math.min(nextDue, availableAt > now ? availableAt : due);
+      if (availableAt <= now && due < retryAt) {
         retryAt = due;
         earlyCard = card;
       }

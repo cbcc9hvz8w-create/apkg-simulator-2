@@ -347,7 +347,8 @@ async function gradeCard(grade) {
     if (!answer || !current || dialogOpen() || isStudyPaused() || frame.hasAttribute('data-preparing')) return;
     const interval = gradeInterval(studyOptions.forDeck(current.deckId), grade);
     const now = Date.now();
-    const marked = recordGrade({ progress: state.progress, id: current.id, grade, now, interval });
+    const learning = Boolean(cardKind(current, state.progress));
+    const marked = recordGrade({ progress: state.progress, id: current.id, grade, now, interval, learning });
     const daily = recordDailyAnswer(state.daily, current, state.progress[current.id], now);
     const reviewId = state.revision + 1;
     const event = { reviewId, cardId: current.id, ...marked.progress[current.id] };

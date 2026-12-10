@@ -143,3 +143,33 @@ test('a filtered queue uses daily limits and answers from its whole deck', () =>
   assert.equal(queue.capReached, true);
   assert.equal(queue.card, undefined);
 });
+
+
+test('imported learning is available up to twenty minutes early once other cards run out', () => {
+  const near = { id: 11, original: { type: 1, queue: 1, due: (now + 20 * minute) / 1000 } };
+  const far = { id: 12, original: { type: 3, queue: 1, due: (now + 25 * minute) / 1000 } };
+  const dayLearning = { id: 13, original: { type: 1, queue: 3, due: 1 } };
+  assert.equal(studyQueue([near, far, newCard(1)], deck, {}, now).card.id, 1);
+  assert.equal(studyQueue([far, near], deck, {}, now).card.id, near.id);
+  const waiting = studyQueue([far, dayLearning], deck, {}, now);
+  assert.equal(waiting.card, undefined);
+  assert.equal(waiting.nextDue, now + 5 * minute);
+  assert.equal(studyQueue([far], deck, {}, now + 5 * minute).card.id, far.id);
+});
+
+test('short Hard stays in learning and leaves daily review slots available', () => {
+  const review = { id: 11, deckId: 2, original: { type: 2, queue: 2, due: 0 } };
+  const interval = parseInterval('45', 'minute');
+  const { progress } = recordGrade({ progress: {}, id: 1, grade: 'hard', now, interval, learning: true });
+  const learning = deck.cards[0];
+  const firstAnswer = recordDailyAnswer(undefined, learning, undefined, now);
+  const afterRetry = recordDailyAnswer(firstAnswer, learning, progress[1], now + 45 * minute);
+  assert.deepEqual(firstAnswer, afterRetry);
+  assert.equal(cardKind(learning, progress), 'retry');
+  assert.equal(studyQueue([learning, review], deck, progress, now, now).card.id, review.id);
+  assert.equal(studyQueue([review, learning], deck, progress, now + 45 * minute, now).card.id, learning.id);
+  assert.equal(studyQueue([learning], deck, progress, now, now).correctCount, 0);
+  const ordinaryHard = recordGrade({ progress: {}, id: review.id, grade: 'hard', now, interval });
+  assert.equal(cardKind(review, ordinaryHard.progress), undefined);
+  assert.equal(studyQueue([review], deck, ordinaryHard.progress, now).card, undefined);
+});
