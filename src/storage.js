@@ -112,24 +112,63 @@ export async function loadArchiveChunk(id, index) {
   }
 }
 
+function packageSummary(name, cards, progress, settings, addedCards = []) {
+  const resets = new Set(settings?.resetIds);
+  let fresh = 0;
+  for (const group of [cards, addedCards]) {
+    for (const card of group) {
+      if (!progress?.[card.id] && (resets.has(card.id) || (card.original.type === 0 && card.original.queue !== -1))) fresh++;
+    }
+  }
+  return { name, total: cards.length + addedCards.length, fresh };
+}
+
 export async function savePackage(id, filename, collection, archive, byteSize) {
-  await write(['packages', 'settings', 'catalog'], transaction => {
+  await write(['packages', 'settings', 'catalog', 'progress'], transaction => {
     const packages = transaction.objectStore('packages');
     const existing = packages.get(id);
     existing.onsuccess = () => packages.put({
       filename, collection, archive, byteSize, importedAt: existing.result?.importedAt ?? Date.now(),
     }, id);
     transaction.objectStore('settings').put(id, 'active');
-    transaction.objectStore('catalog').put(filename, id);
+    const current = transaction.objectStore('progress').get(id);
+    current.onsuccess = () => {
+      const { answers, settings, addedCards } = current.result ?? {};
+      transaction.objectStore('catalog').put(packageSummary(filename, collection.cards, answers, settings, addedCards), id);
+    };
   });
 }
 
-export async function listPackages() {
+export async function listPackages(active) {
   const db = await database();
   try {
     const catalog = db.transaction('catalog').objectStore('catalog');
-    const [ids, names] = await Promise.all([result(catalog.getAllKeys()), result(catalog.getAll())]);
-    return ids.map((id, index) => ({ id, name: names[index] }));
+    const [ids, records] = await Promise.all([result(catalog.getAllKeys()), result(catalog.getAll())]);
+    const packages = [];
+    for (const [index, id] of ids.entries()) {
+      let info = records[index];
+      if (typeof info === 'string') {
+        if (active?.id === id) {
+          info = packageSummary(active.filename, active.collection.cards, active.progress, active.settings, active.addedCards);
+        } else {
+          const lookup = db.transaction(['packages', 'progress']);
+          const [entry, stored] = await Promise.all([
+            result(lookup.objectStore('packages').get(id)),
+            result(lookup.objectStore('progress').get(id)),
+          ]);
+          if (!entry) continue;
+          info = packageSummary(entry.filename, entry.collection.cards, stored?.answers, stored?.settings, stored?.addedCards);
+        }
+        // Fill the old name-only catalog without replacing a concurrent write.
+        await write(['catalog'], transaction => {
+          const store = transaction.objectStore('catalog');
+          const last = store.get(id);
+          last.onsuccess = () => { if (typeof last.result === 'string') store.put(info, id); };
+        });
+      }
+      packages.push({ id, ...info });
+    }
+    return packages;
   } finally {
     db.close();
   }
@@ -163,8 +202,9 @@ function changeHistory(store, id, change) {
   }
 }
 
-export function saveProgress({ id, revision, progress, settings, undo, daily, edits, addedCards }, historyChange) {
-  const stores = historyChange ? ['progress', 'reviewHistory'] : ['progress'];
+export function saveProgress({ id, filename, collection, revision, progress, settings, undo, daily, edits, addedCards }, historyChange) {
+  const stores = ['progress', 'catalog'];
+  if (historyChange) stores.push('reviewHistory');
   return write(stores, (transaction, reject) => {
     const store = transaction.objectStore('progress');
     const read = store.get(id);
@@ -175,6 +215,7 @@ export function saveProgress({ id, revision, progress, settings, undo, daily, ed
         return;
       }
       store.put({ revision: revision + 1, answers: progress, settings, undo, daily, edits, addedCards }, id);
+      transaction.objectStore('catalog').put(packageSummary(filename, collection.cards, progress, settings, addedCards), id);
       if (historyChange) changeHistory(transaction.objectStore('reviewHistory'), id, historyChange);
     };
   });
@@ -207,7 +248,7 @@ export async function readSyncSnapshot(id) {
 }
 
 export function saveSyncSnapshot(id, expectedRevision, checkpoint, snapshot) {
-  const stores = snapshot ? ['progress', 'reviewHistory'] : ['progress'];
+  const stores = snapshot ? ['progress', 'reviewHistory', 'catalog'] : ['progress'];
   return write(stores, (transaction, reject) => {
     const progress = transaction.objectStore('progress');
     const lookup = progress.get(id);
@@ -238,6 +279,12 @@ export function saveSyncSnapshot(id, expectedRevision, checkpoint, snapshot) {
       settings.studyPosition = undefined;
       for (const entry of snapshot.reviews) next.revision = Math.max(next.revision, entry.reviewId + 1);
       progress.put(next, id);
+      const catalog = transaction.objectStore('catalog');
+      const metadata = catalog.get(id);
+      metadata.onsuccess = () => {
+        const name = typeof metadata.result === 'string' ? metadata.result : metadata.result?.name;
+        if (name) catalog.put(name, id);
+      };
       const reviews = transaction.objectStore('reviewHistory');
       const existing = reviews.index('packageId').openKeyCursor(IDBKeyRange.only(id));
       existing.onsuccess = () => {

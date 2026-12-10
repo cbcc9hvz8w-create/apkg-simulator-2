@@ -270,7 +270,7 @@ async function startSession() {
   scope.value = state.settings.scope ?? '';
   document.querySelector('#deck-tools').hidden = false;
   librarySettings.disabled = false;
-  availablePackages = await listPackages();
+  availablePackages = await listPackages(state);
   packages.replaceChildren(...availablePackages.map(item => new Option(item.name, item.id)));
   packages.value = state.id;
   document.querySelector('#packages-label').hidden = availablePackages.length < 2;
@@ -457,35 +457,81 @@ const libraryRows = setupDeckLibrary(library, selected => run(async () => {
   if (selected) openOptions();
 });
 const libraryPackages = document.querySelector('#library-packages');
-const libraryPackagePicker = document.querySelector('#library-package-picker');
+const libraryCurrent = document.querySelector('#library-current');
+const packageHeading = document.querySelector('#library-current-package');
+const packageName = name => name.replace(/\.apkg$/i, '');
+const libraryNumber = value => value.toLocaleString('ja-JP');
+const packageSort = new Intl.Collator('ja', { numeric: true });
+
+function packageRow(item) {
+  const row = document.createElement('li');
+  row.className = 'library-deck library-other-package';
+  const launch = document.createElement('button');
+  launch.type = 'button';
+  launch.dataset.packageId = item.id;
+  launch.className = 'deck-list-row';
+  const name = document.createElement('strong');
+  name.textContent = packageName(item.name);
+  const count = document.createElement('span');
+  count.textContent = Number.isSafeInteger(item.total) && Number.isSafeInteger(item.fresh)
+    ? `${libraryNumber(item.total)} / 新規 ${libraryNumber(item.fresh)}` : '';
+  launch.append(name, count);
+  const options = document.createElement('button');
+  options.type = 'button';
+  options.dataset.packageId = item.id;
+  options.dataset.packageOptions = '';
+  options.className = 'library-deck-menu';
+  options.setAttribute('aria-label', `${name.textContent}のデッキオプション`);
+  options.textContent = '•••';
+  row.append(launch, options);
+  return row;
+}
 
 function renderLibrary() {
   status.textContent = '';
   document.querySelector('#library-empty').hidden = Boolean(state);
-  document.querySelector('#library-current').hidden = !state;
+  libraryCurrent.hidden = !state;
   if (!state) return;
-  libraryPackagePicker.hidden = availablePackages.length < 2;
-  libraryPackages.replaceChildren(...availablePackages.map(({ id, name }) => new Option(name, id)));
-  libraryPackages.value = state.id;
+
+  const title = packageName(state.filename);
+  libraryCurrent.dataset.package = state.id;
   resumeStudy.hidden = !Object.keys(state.progress).length && !state.settings.scope && !state.settings.studyPosition && !state.settings.filteredStudy;
-  libraryPackagePicker.parentElement.hidden = libraryPackagePicker.hidden && resumeStudy.hidden;
   const entry = deckListState();
   const collection = { ...entry.collection, cards: entry.cards };
   const now = Date.now();
-  const totals = libraryRows({ ...entry, today: id => {
+  const totals = libraryRows({ ...entry, title: availablePackages.length > 1 ? title : undefined, today: id => {
     const options = studyOptions.forDeck(id);
     const candidates = orderedCards(collection, id, options);
     return studyQueue(candidates, collection, state.progress, now, state.importedAt, options.dailyLimits,
       state.daily, studyOptions.limitsInScope(id), state.settings.hiddenToday, true).available;
   } });
+
+  packageHeading.textContent = title;
+  packageHeading.hidden = availablePackages.length < 2 || totals.decks === 1;
+  const ordered = [...availablePackages].sort((a, b) => packageSort.compare(a.name, b.name));
+  libraryPackages.replaceChildren(...ordered.map(item => item.id === state.id ? libraryCurrent : packageRow(item)));
   const summary = document.querySelector('#library-summary');
   summary.hidden = false;
-  summary.textContent = `表示中 ${totals.decks.toLocaleString('ja-JP')}デッキ · ${totals.cards.toLocaleString('ja-JP')}枚`;
+  const total = ordered.reduce((sum, item) => sum + (item.id === state.id ? totals.cards : item.total ?? 0), 0);
+  summary.textContent = ordered.length > 1 ? `${libraryNumber(ordered.length)}件のAPKG · 全${libraryNumber(total)}枚`
+    : `${libraryNumber(totals.decks)}デッキ · 全${libraryNumber(total)}枚`;
 }
 
-libraryPackages.addEventListener('change', () => {
-  const id = libraryPackages.value;
-  if (id && id !== state?.id) run(() => openPackage(id));
+libraryPackages.addEventListener('click', async event => {
+  const button = event.target.closest('button[data-package-id]');
+  if (!button || busy) return;
+  const options = button.hasAttribute('data-package-options');
+  const id = button.dataset.packageId;
+  let opened = false;
+  await run(async () => {
+    await openPackage(id);
+    if (!options) {
+      await selectScope(undefined);
+      resumeFromLibrary();
+    }
+    opened = true;
+  }, library.querySelector('[data-deck-status]'));
+  if (opened && options) openOptions();
 });
 resumeStudy.addEventListener('click', () => { if (state && !busy) resumeFromLibrary(true); });
 document.querySelector('#clear-filtered-study').addEventListener('click', () => run(async () => {

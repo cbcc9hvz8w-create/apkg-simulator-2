@@ -51,9 +51,44 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(QuietServer, directory=ROOT /
     expect(page.locator('#controls')).to_be_hidden()
     page.locator('#file').set_input_files(ROOT / 'test/fixtures/legacy.apkg')
     saved = page.locator('#library-packages')
-    expect(saved.locator('option:checked')).to_have_text('legacy.apkg')
-    saved.select_option(label='modern.apkg')
-    expect(saved.locator('option:checked')).to_have_text('modern.apkg')
+    expect(saved.locator(':scope > li')).to_have_count(2)
+    expect(saved.get_by_role('button', name='legacy', exact=False).first).to_be_visible()
+    modern = saved.get_by_role('button', name='modern 3 / 新規 2', exact=True)
+    expect(modern).to_be_visible()
+    expect(library.locator('#library-summary')).to_contain_text('2件のAPKG')
+    page.evaluate('''() => new Promise((resolve, reject) => {
+      const open = indexedDB.open('apkg-simulator-next-v1');
+      open.onerror = () => reject(open.error);
+      open.onsuccess = () => {
+        const database = open.result;
+        const transaction = database.transaction('catalog', 'readwrite');
+        transaction.oncomplete = () => { database.close(); resolve(); };
+        transaction.onerror = () => reject(transaction.error);
+        const entries = transaction.objectStore('catalog').openCursor();
+        entries.onsuccess = () => {
+          const entry = entries.result;
+          if (!entry) return;
+          entry.update(entry.value.name);
+          entry.continue();
+        };
+      };
+    })''')
+    page.reload()
+    expect(saved.locator(':scope > li')).to_have_count(2)
+    expect(modern).to_be_visible()
+    modern.click()
+    expect(card).to_contain_text('検証問題 2')
+    page.get_by_role('button', name='← 一覧', exact=True).click()
+    expect(saved.locator(':scope > li')).to_have_count(2)
+    legacy_options = saved.get_by_role('button', name='legacyのデッキオプション', exact=True)
+    legacy_options.click()
+    expect(page.locator('#options')).to_be_visible()
+    page.locator('#options').get_by_role('button', name='閉じる', exact=True).tap()
+    expect(modern).to_be_visible()
+    modern.click()
+    expect(card).to_contain_text('検証問題 2')
+    page.get_by_role('button', name='← 一覧', exact=True).click()
+    expect(library).to_be_visible()
     page.reload()
     expect(library).to_be_visible()
     library.get_by_role('button', name='続きから演習', exact=True).click()

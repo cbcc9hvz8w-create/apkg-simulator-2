@@ -28,16 +28,14 @@
       <h2 id="library-title">デッキ</h2>
       <p id="library-summary" hidden></p>
       <p id="library-empty">「.apkgを読み込む」から、Ankiで書き出したデッキを読み込めます。</p>
-      <div id="library-current" hidden>
-        <div class="library-heading">
-          <label id="library-package-picker" hidden>読込済みのAPKG
-            <select id="library-packages"></select>
-          </label>
+      <p data-deck-status role="status"></p>
+      <ul id="library-packages" aria-label="読込済みのAPKG">
+        <li id="library-current" hidden>
+          <h3 id="library-current-package" hidden></h3>
+          <ul data-deck-rows></ul>
           <button id="library-resume" type="button" hidden>続きから演習</button>
-        </div>
-        <p data-deck-status role="status"></p>
-        <ul data-deck-rows></ul>
-      </div>
+        </li>
+      </ul>
     </section>
     <section id="deck" aria-label="演習" hidden>
       <nav id="study-nav" aria-label="カード操作">

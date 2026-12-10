@@ -80,14 +80,14 @@ function setupDeckRows(panel, onSelect, onOptions) {
       pending = false;
     }
   });
-  const render = ({ id, collection, cards, progress, selected, today }) => {
+  const render = ({ id, collection, cards, progress, selected, today, title }) => {
     const root = deckTree(collection.decks, cards, progress);
     if (!expanded.has(id)) expanded.set(id, new Set());
     const expansion = expanded.get(id);
     const children = [...root.children.values()].filter(child => child.total)
       .sort((left, right) => collator.compare(left.name, right.name));
     const single = today && children.length === 1;
-    const entries = children.map(child => row(child, selected, expansion, true, today, single));
+    const entries = children.map(child => row(single && title ? { ...child, name: title } : child, selected, expansion, true, today, single));
     if (!single) entries.unshift(row(root, selected, expansion, false));
     rows.replaceChildren(...entries);
     status.textContent = '';

@@ -518,18 +518,19 @@ select, input[inputmode] {
 #library-title, #library-summary { margin: 0 12px; }
 #library-title { font-size: 18px; color: #52759a; }
 #library-summary { font-size: 13px; color: #686b63; }
-.library-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .6rem; margin-top: 1.1rem; }
-#library-package-picker { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; color: #4a535f; min-width: 0; flex: 1 1 350px; font-size: .875rem; }
-#library-packages { flex: 1 1 210px; width: 100%; overflow: hidden; text-overflow: ellipsis; }
-#library-resume { color: #305a99; font-weight: 650; }
+#library-packages { display: grid; gap: 8px; margin: 10px 0; }
+#library-current-package { margin: 0 0 6px; color: #4a535f; font-size: .9rem; overflow-wrap: anywhere; }
+#library-resume { margin-top: 6px; color: #305a99; font-weight: 650; }
 #viewport-report, #progress-sync-panel { width: 100%; }
 #progress-sync-panel p { margin: .4rem 0; }
 #viewport-report-text { display: block; width: 100%; margin-block: 6px; font: .8rem ui-monospace, monospace; resize: vertical; }
 #viewport-report-status:empty { display: none; }
-#library [data-deck-rows] { margin: 8px 0; }
+#library [data-deck-rows] { margin: 0; }
 .library-deck { display: grid; grid-template-columns: minmax(0, 1fr) 46px; grid-template-rows: minmax(53px, auto) auto auto; background: white; border: 1px solid #dedbd1; border-radius: 12px; }
 .library-deck > .deck-list-row { align-self: stretch; padding-inline: 14px 4px; border: 0; background: transparent; }
 .library-deck > .deck-list-row span { color: #52759a; font-size: 1rem; }
+.library-other-package { grid-template-rows: minmax(58px, auto); }
+.library-other-package strong { overflow: visible; white-space: normal; overflow-wrap: anywhere; }
 .library-deck-menu { border: 0; background: transparent; color: #686b63; }
 .library-deck-today { grid-column: 1; text-align: right; padding: 0 4px 4px; color: #686b63; font-size: 12px; line-height: 16px; }
 .library-deck-today span { margin-left: 8px; color: #52759a; }
