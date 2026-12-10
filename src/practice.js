@@ -65,12 +65,19 @@ function isNew(card, progress) {
   return !progress[card.id] && card.original.type === 0;
 }
 
-function importedDue(card, collection) {
-  const { due, originalDue, originalDeckId, queue, type } = card.original;
-  if (type === 0) return 0;
-  const scheduled = originalDeckId && originalDue > 0 ? originalDue : due;
-  if (queue === 1 || ((type === 1 || type === 3) && scheduled > 1_000_000_000)) return scheduled * 1000;
-  return advanceCalendarDay(collection.createdAt * 1000, scheduled);
+function importedSchedule(card) {
+  const { due, originalDue, originalDeckId } = card.original;
+  return originalDeckId && originalDue > 0 ? originalDue : due;
+}
+
+function isIntradayLearning(card, scheduled) {
+  // Anki stores Unix seconds for intraday learning even when the card is buried.
+  return card.original.queue === 1 || (isRetry(card) && scheduled > 1_000_000_000);
+}
+
+function importedDue(card, collection, scheduled, intraday) {
+  if (card.original.type === 0) return 0;
+  return intraday ? scheduled * 1000 : advanceCalendarDay(collection.createdAt * 1000, scheduled);
 }
 
 export function dailyState(daily, now) {
@@ -79,8 +86,7 @@ export function dailyState(daily, now) {
 }
 
 function studyBucket(card, attempt) {
-  if (attempt?.grade === 'again') return undefined;
-  if (!attempt && (card.original.type === 1 || card.original.type === 3)) return undefined;
+  if (isRetry(card, attempt)) return undefined;
   return !attempt && card.original.type === 0 ? 'new' : 'review';
 }
 
@@ -128,6 +134,11 @@ function earlyRetry(progress) {
     (progress.earlyRetry ?? progress.due - progress.answered < DAY);
 }
 
+function isRetry(card, attempt) {
+  if (attempt) return attempt.grade === 'again';
+  return card.original.type === 1 || card.original.type === 3;
+}
+
 export function studyQueue(cards, collection, progress, now, importedAt, limits = {}, daily) {
   const today = dailyState(daily, now);
   const nextDay = advanceCalendarDay(today.day, 1);
@@ -137,6 +148,8 @@ export function studyQueue(cards, collection, progress, now, importedAt, limits 
   let correctCount = 0;
   let capReached = false;
   let dueCard;
+  let dueRetryCard;
+  let dueRetryAt = Infinity;
   let earlyCard;
   let retryAt = Infinity;
   let nextDue = Infinity;
@@ -147,9 +160,11 @@ export function studyQueue(cards, collection, progress, now, importedAt, limits 
       continue;
     }
     const attempt = progress[card.id];
-    const due = attempt?.due ?? importedDue(card, collection);
+    const scheduled = importedSchedule(card);
+    const intraday = attempt ? earlyRetry(attempt) : isIntradayLearning(card, scheduled);
+    const due = attempt?.due ?? importedDue(card, collection, scheduled, intraday);
     if (isNew(card, progress)) newCount++;
-    if (attempt?.grade === 'again') retryCount++;
+    if (isRetry(card, attempt)) retryCount++;
     if (attempt?.grade === 'good' || attempt?.grade === 'easy') correctCount++;
     const bucket = studyBucket(card, attempt);
     const limit = limits[bucket] ?? 9999;
@@ -157,8 +172,13 @@ export function studyQueue(cards, collection, progress, now, importedAt, limits 
     if (blocked) {
       if (due <= now) capReached = true;
       nextDue = Math.min(nextDue, Math.max(nextDay, due));
-    } else if (due <= now) dueCard ??= card;
-    else {
+    } else if (due <= now) {
+      if (intraday && due < dueRetryAt) {
+        dueRetryAt = due;
+        dueRetryCard = card;
+      }
+      dueCard ??= card;
+    } else {
       nextDue = Math.min(nextDue, due);
       if (earlyRetry(attempt) && due < retryAt) {
         retryAt = due;
@@ -166,13 +186,13 @@ export function studyQueue(cards, collection, progress, now, importedAt, limits 
       }
     }
   }
-  return { card: dueCard ?? earlyCard, newCount, retryCount, correctCount, nextDue, capReached };
+  return { card: dueRetryCard ?? dueCard ?? earlyCard, newCount, retryCount, correctCount, nextDue, capReached };
 }
 
 export function cardKind(card, progress) {
   if (!card) return undefined;
   if (isNew(card, progress)) return 'new';
-  if (progress[card.id]?.grade === 'again') return 'retry';
+  if (isRetry(card, progress[card.id])) return 'retry';
   return undefined;
 }
 

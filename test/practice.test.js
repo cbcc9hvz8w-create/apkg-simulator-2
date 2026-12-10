@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { orderedCards, recordGrade, studyQueue, undoGrade, parseInterval, formatInterval, recordDailyAnswer, resetStudy, applyStudyReset } from '../src/practice.js';
+import { cardKind, orderedCards, recordGrade, studyQueue, undoGrade, parseInterval, formatInterval, recordDailyAnswer, resetStudy, applyStudyReset } from '../src/practice.js';
 
 const now = new Date(2026, 11, 10, 12).getTime();
 const minute = 60_000;
@@ -40,6 +40,40 @@ test('Anki review dates are used and suspended cards stay out', () => {
   assert.equal(queue.card.id, 11);
   assert.equal(queue.newCount, 0);
   assert.equal(queue.nextDue, new Date(2026, 11, 11, 4).getTime());
+});
+
+test('a timed retry interrupts both sorted and shuffled new cards only once due', () => {
+  const cards = [newCard(1), newCard(2), newCard(3), newCard(4)];
+  const collection = { ...deck, cards };
+  const interval = parseInterval('30', 'minute');
+  let { progress } = recordGrade({ progress: {}, id: 4, grade: 'again', now, interval });
+  ({ progress } = recordGrade({ progress, id: 3, grade: 'again', now: now + minute, interval }));
+  for (const settings of [{}, { order: 'shuffle', orderSeed: 13 }]) {
+    const ordered = orderedCards(collection, '', settings);
+    const before = studyQueue(ordered, collection, progress, now + 30 * minute - 1);
+    assert.ok([1, 2].includes(before.card.id));
+    assert.equal(studyQueue(ordered, collection, progress, now + 30 * minute).card.id, 4);
+    assert.equal(studyQueue(ordered, collection, progress, now + 31 * minute).card.id, 4);
+    const correct = recordGrade({ progress, id: 4, grade: 'good', now: now + 31 * minute, interval: parseInterval('5', 'day') });
+    assert.equal(studyQueue(ordered, collection, correct.progress, now + 31 * minute).card.id, 3);
+  }
+});
+
+test('Anki learning and relearning cards are shown in the retry counter', () => {
+  const due = { id: 11, original: { type: 3, queue: 1, due: now / 1000 } };
+  const later = { id: 12, original: { type: 1, queue: 1, due: now / 1000 + 1800 } };
+  const dayLearning = { id: 13, original: { type: 1, queue: 3, due: 1 } };
+  const suspended = { id: 14, original: { type: 3, queue: -1, due: now / 1000 } };
+  const queue = studyQueue([newCard(1), later, dayLearning, suspended, due], deck, {}, now);
+  assert.equal(queue.card.id, due.id);
+  assert.equal(queue.retryCount, 3);
+  assert.equal(cardKind(due, {}), 'retry');
+  assert.equal(cardKind(dayLearning, {}), 'retry');
+  const correct = recordGrade({ progress: {}, id: due.id, grade: 'good', now, interval: parseInterval('5', 'day') });
+  const after = studyQueue([newCard(1), later, dayLearning, due], deck, correct.progress, now);
+  assert.equal(after.card.id, 1);
+  assert.equal(after.retryCount, 2);
+  assert.equal(after.correctCount, 1);
 });
 
 
