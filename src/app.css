@@ -124,7 +124,7 @@ select, input[inputmode] {
 #counts [aria-current="true"] { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; }
 #counts [data-kind="retry"] { color: #9d332a; }
 
-#options, #gamepad-settings, #install-guide, #pause-dialog, #study-tools-dialog {
+#gamepad-settings, #install-guide, #pause-dialog, #study-tools-dialog {
   width: min(calc(100% - 1.5rem), 31rem);
   max-height: 90dvh;
   border: 1px solid var(--line);
@@ -140,15 +140,63 @@ select, input[inputmode] {
 #gamepad-settings li { display: flex; align-items: center; justify-content: space-between; gap: .8rem; padding: .25rem 0; }
 #gamepad-settings li button { min-width: 4rem; flex-shrink: 0; }
 #gamepad-settings [role="status"]:empty { display: none; }
-#intervals { display: grid; gap: .5rem; margin-top: .6rem; }
-.interval-control { display: grid; grid-template-columns: 5rem minmax(0, 1fr) 5rem; gap: .5rem; align-items: center; }
+#options {
+  width: min(calc(100% - 38px), 1120px);
+  height: 92dvh;
+  max-height: 92dvh;
+  padding: 28px;
+  border: 0;
+  border-radius: 28px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  color: #191b18;
+  background: #fff;
+  box-shadow: 0 20px 55px rgba(48, 43, 32, .18);
+}
+#options::backdrop { background: rgba(49, 44, 37, .54); backdrop-filter: blur(5px); }
+#options-form { display: grid; gap: 12px; min-width: 0; }
+.options-heading { align-items: flex-start; gap: .6rem; }
+.options-heading > div { min-width: 0; }
+#options-deck { margin: 0; font-size: 26px; line-height: 37px; }
+#options-meta { color: #686b63; margin: 8px 0 0; font-size: 16px; line-height: 23px; }
+#close-options { flex: 0 0 46px; width: 46px; height: 46px; padding: 0; border: 0; border-radius: 50%; font-size: 26px; font-weight: 400; background: #ede9df; }
+.options-card { min-width: 0; padding: 14px; border: 1px solid #dedbd1; border-radius: 10px; }
+.options-card h3 { margin: 0 0 14px; padding-bottom: 6px; border-bottom: 1px solid #dedbd1; font-size: 16px; line-height: 21px; }
+#options-quick { padding: 12px; min-height: 184px; border-radius: 8px; }
+#options-quick h3 { padding: 0; border: 0; }
+#intervals-basic, #intervals-extra { display: grid; gap: 12px; }
+#intervals-basic { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.interval-control { display: grid; grid-template-columns: max-content minmax(0, 1fr) min(102px, 38%); gap: 8px; align-items: center; }
+#options input, #options select { width: 100%; min-width: 0; min-height: 44px; padding: 8px 12px; border: 1px solid #dedbd1; border-radius: 12px; font: inherit; color: inherit; background: white; }
+#options select { overflow: hidden; text-overflow: ellipsis; }
+.quick-actions { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.quick-actions p { margin: 0; color: #686b63; font-size: 14px; }
+#options button:not(#close-options) { border-radius: 15px; border-color: #dedbd1; font-weight: 700; white-space: normal; }
+#options button.option-primary { background: #dd593d; color: white; border-color: #dd593d; }
+.options-preset-actions { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 8px; }
+.options-preset-actions button { min-height: 50px; }
+.options-stacked { display: grid; gap: 6px; margin: 8px 0; font-weight: 700; }
+.options-name input { max-width: 320px; }
+.options-columns { display: grid; gap: 18px; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; margin-top: 4px; }
+#daily-limits label { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 9px 0; font-weight: 650; }
+#daily-limits label + label { border-top: 1px solid #dedbd1; }
+#daily-limits small { display: block; color: #686b63; font-weight: 400; }
+#daily-limits label span:last-child { white-space: nowrap; }
+#daily-limits input { width: clamp(65px, 14vw, 142px); text-align: right; font-variant-numeric: tabular-nums; }
+#options-status { margin: 8px 0 0; font-size: 14px; color: #607a65; }
 #options-status:empty { display: none; }
-#options-deck { overflow-wrap: anywhere; color: #5b635b; }
-#anki-preset { padding: .65rem .8rem; border: 1px solid var(--line); border-radius: .5rem; }
+#anki-preset { padding: .65rem .8rem; border: 1px solid var(--line); border-radius: .5rem; margin-top: 8px; }
 #anki-preset p, #anki-preset dd { overflow-wrap: anywhere; }
 #anki-preset dl { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: .2rem .7rem; }
 #anki-preset dd { margin: 0; }
-#options button[type="submit"] { margin-top: .7rem; }
+@media (max-width: 680px) {
+  #intervals-basic, .options-columns { grid-template-columns: minmax(0, 1fr); }
+  #options-quick { min-height: 286px; }
+  .quick-actions { align-items: flex-start; flex-direction: column; }
+  .options-preset-actions { grid-template-columns: minmax(0, 1fr) auto; }
+  #options-preset-choice { grid-column: 1 / -1; }
+  .options-heading { gap: 8px; }
+}
 #toast {
   position: fixed;
   z-index: 1;
@@ -202,9 +250,6 @@ select, input[inputmode] {
 #sprint-status:empty { display: none; }
 #sprint-controls { display: flex; justify-content: center; flex-wrap: wrap; align-items: center; gap: .4rem; margin-bottom: .5rem; }
 #sprint-clock { font-variant-numeric: tabular-nums; font-weight: 600; }
-#daily-limits { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin: .65rem 0 0; border: 1px solid var(--line); border-radius: .45rem; }
-#daily-limits label { display: flex; gap: .3rem; align-items: center; }
-#daily-limits input { width: 5rem; }
 
 #card-browser {
   width: min(calc(100% - 1.5rem), 46rem);

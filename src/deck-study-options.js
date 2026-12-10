@@ -69,6 +69,7 @@ export function saveDeckStudyOptions(settings, scope, next, inherited) {
     own.order = next.order;
     own.orderSeed = next.orderSeed;
   }
+  if ((next.optionLabel ?? '') !== (inherited.optionLabel ?? '')) own.optionLabel = next.optionLabel;
   const deckStudy = { ...settings.deckStudy };
   if (Object.keys(own).length) deckStudy[scope] = own;
   else delete deckStudy[scope];

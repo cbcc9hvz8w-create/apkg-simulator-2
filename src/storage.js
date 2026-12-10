@@ -112,12 +112,12 @@ export async function loadArchiveChunk(id, index) {
   }
 }
 
-export async function savePackage(id, filename, collection, archive) {
+export async function savePackage(id, filename, collection, archive, byteSize) {
   await write(['packages', 'settings', 'catalog'], transaction => {
     const packages = transaction.objectStore('packages');
     const existing = packages.get(id);
     existing.onsuccess = () => packages.put({
-      filename, collection, archive, importedAt: existing.result?.importedAt ?? Date.now(),
+      filename, collection, archive, byteSize, importedAt: existing.result?.importedAt ?? Date.now(),
     }, id);
     transaction.objectStore('settings').put(id, 'active');
     transaction.objectStore('catalog').put(filename, id);

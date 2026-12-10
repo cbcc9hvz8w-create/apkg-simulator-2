@@ -5,11 +5,12 @@ import { showCard } from './render.js';
 import { listPackages, loadReviewHistory, loadSession, saveArchive, savePackage, saveProgress, selectPackage } from './storage.js';
 import {
   cardKind, dailyBuckets, defaultDailyLimit, formatInterval, gradeInterval, grades, orderedCards,
-  applyStudyReset, hiddenForToday, hideForToday, parseDailyLimit, parseInterval, recordDailyAnswer, recordGrade,
+  applyStudyReset, hiddenForToday, hideForToday, recordDailyAnswer, recordGrade,
   remainingNewCount, resetStudy, restoreHidden, studyQueue, undoGrade,
 } from './practice.js';
 import { deckStudyOptions, saveDeckStudyOptions } from './deck-study-options.js';
 import { setupOriginalDeckSettings } from './original-deck-settings-dialog.js';
+import { setupStudyOptionsForm } from './study-options-form.js';
 import { setupImageViewer } from './image-viewer.js';
 import { setupCardBrowser } from './card-browser.js';
 import { setupHistoryDialog } from './history-dialog.js';
@@ -43,10 +44,10 @@ const restoreHiddenButton = document.querySelector('#restore-hidden');
 const options = document.querySelector('#options');
 const form = document.querySelector('#options-form');
 const optionsStatus = document.querySelector('#options-status');
+const studyOptionsForm = setupStudyOptionsForm(form);
 const showOriginalDeckSettings = setupOriginalDeckSettings(options);
 const inheritOptions = document.querySelector('#inherit-options');
 const toast = document.querySelector('#toast');
-const order = document.querySelector('#order');
 const packages = document.querySelector('#packages');
 const imageViewer = document.querySelector('#image-viewer');
 const cardBrowser = document.querySelector('#card-browser');
@@ -287,7 +288,7 @@ async function importFile(chosen) {
   const archive = collection.mediaIndex.size ? await saveArchive(id, chosen, (saved, total) => {
     status.textContent = `端末に保存しています（${Math.floor(saved / total * 100)}％）`;
   }) : undefined;
-  await savePackage(id, chosen.name, collection, archive);
+  await savePackage(id, chosen.name, collection, archive, chosen.size);
   state = await loadSession();
   await startSession();
 }
@@ -527,41 +528,18 @@ function openOptions() {
   optionsStatus.textContent = '';
   const selected = state.settings.scope;
   const active = studyOptions.forDeck(selected);
-  document.querySelector('#options-deck').textContent = state.collection.decks.get(selected) ?? 'すべてのデッキ（共通設定）';
+  const roots = new Set(cards.map(card => state.collection.decks.get(card.deckId)?.split('::')[0]));
+  const title = state.collection.decks.get(selected) ??
+    (roots.size === 1 ? roots.values().next().value : 'すべてのデッキ（共通設定）');
+  document.querySelector('#options-deck').textContent = title;
+  const size = state.byteSize ?? state.archive?.size;
+  const sizeLabel = size >= 1024 ** 2 ? `${Math.round(size / 1024 ** 2)} MB` : size ? `${Math.round(size / 1024)} KB` : '';
+  document.querySelector('#options-meta').textContent = [`${cards.length.toLocaleString('ja-JP')}枚`, sizeLabel, state.collection.format].filter(Boolean).join(' · ');
   showOriginalDeckSettings(state.collection.originalDeckSettings?.get(selected));
   inheritOptions.hidden = !studyOptions.hasOverride(selected);
-  order.value = active.order ?? 'original';
-  for (const bucket of dailyBuckets) {
-    const input = document.querySelector(`#limit-${bucket}`);
-    input.value = active.dailyLimits?.[bucket] ?? defaultDailyLimit;
-    input.setCustomValidity('');
-  }
-  const fields = document.querySelector('#intervals');
-  fields.replaceChildren();
-  for (const [grade, { label }] of Object.entries(grades)) {
-    const { amount, unit } = gradeInterval(active, grade);
-    const line = document.createElement('div');
-    line.className = 'interval-control';
-    const name = document.createElement('label');
-    name.htmlFor = `interval-${grade}`;
-    name.textContent = label;
-    const input = document.createElement('input');
-    input.id = name.htmlFor;
-    input.inputMode = 'numeric';
-    input.value = String(amount);
-    input.addEventListener('input', () => input.setCustomValidity(''));
-    const units = document.createElement('select');
-    units.id = `unit-${grade}`;
-    units.setAttribute('aria-label', `${label}の単位`);
-    units.add(new Option('分', 'minute'));
-    units.add(new Option('時間', 'hour'));
-    units.add(new Option('日', 'day'));
-    units.value = unit;
-    units.addEventListener('change', () => input.setCustomValidity(''));
-    line.append(name, input, units);
-    fields.append(line);
-  }
+  studyOptionsForm.show({ active, inherited: studyOptions.inherited(selected), title, scoped: selected !== undefined });
   options.showModal();
+  options.scrollTop = 0;
 }
 
 const openCardBrowser = setupCardBrowser(cardBrowser, {
@@ -612,9 +590,6 @@ document.querySelector('#history-button').addEventListener('click', () => {
   if (!busy && state && !dialogOpen()) openHistory(state.id, cards);
 });
 document.querySelector('#settings').addEventListener('click', openOptions);
-for (const input of document.querySelectorAll('#daily-limits input')) {
-  input.addEventListener('input', () => input.setCustomValidity(''));
-}
 document.querySelector('#close-options').addEventListener('click', () => options.close());
 inheritOptions.addEventListener('click', () => run(async () => {
   const deckStudy = { ...state.settings.deckStudy };
@@ -674,43 +649,27 @@ endSprintButton.addEventListener('click', () => run(async () => {
 
 form.addEventListener('submit', event => {
   event.preventDefault();
+  const action = event.submitter?.value ?? 'all';
   run(async () => {
-    const intervals = {};
-    for (const grade of Object.keys(grades)) {
-      const input = document.querySelector(`#interval-${grade}`);
-      const unit = document.querySelector(`#unit-${grade}`).value;
-      const interval = parseInterval(input.value, unit);
-      if (!interval) {
-        input.setCustomValidity('1以上の整数を入力してください。');
-        input.reportValidity();
-        return;
-      }
-      intervals[grade] = interval;
-    }
-    const dailyLimits = {};
-    for (const bucket of dailyBuckets) {
-      const input = document.querySelector(`#limit-${bucket}`);
-      const limit = parseDailyLimit(input.value);
-      if (limit === undefined) {
-        input.setCustomValidity('0〜9999の整数を入力してください。');
-        input.reportValidity();
-        return;
-      }
-      dailyLimits[bucket] = limit;
-    }
     const selected = state.settings.scope;
     const previous = studyOptions.forDeck(selected);
-    const orderChanged = (previous.order ?? 'original') !== order.value;
+    const next = studyOptionsForm.read(previous, action);
+    if (!next) return;
+    const orderChanged = (previous.order ?? 'original') !== next.order;
     const capChanged = dailyBuckets.some(bucket =>
-      (previous.dailyLimits?.[bucket] ?? defaultDailyLimit) !== dailyLimits[bucket]);
-    const next = { intervals, dailyLimits, order: order.value, orderSeed: previous.orderSeed };
+      (previous.dailyLimits?.[bucket] ?? defaultDailyLimit) !== next.dailyLimits[bucket]);
     if (orderChanged && next.order === 'shuffle') {
       next.orderSeed = crypto.getRandomValues(new Uint32Array(1))[0];
     }
     const settings = saveDeckStudyOptions(state.settings, selected, next, studyOptions.inherited(selected));
     await persist({ settings });
     cards = readScope();
-    options.close();
+    if (action === 'all') options.close();
+    else {
+      studyOptionsForm.updateSaved(studyOptions.forDeck(selected));
+      optionsStatus.textContent = action === 'exam'
+        ? '不正解30分・正解5日・上限9999枚を保存しました。' : '不正解と正解の間隔を保存しました。';
+    }
     if (capChanged || orderChanged) answer = false;
     update(capChanged || orderChanged ? undefined : current?.id);
     if (!studying) renderLibrary();

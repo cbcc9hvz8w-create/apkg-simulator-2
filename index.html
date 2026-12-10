@@ -138,37 +138,61 @@
       <li>ホーム画面の「APKG 新版」を開き、「.apkgを読み込む」から学習を始めます。</li>
     </ol>
   </dialog>
-  <dialog id="options">
+  <dialog id="options" aria-labelledby="options-deck">
     <form id="options-form">
-      <div class="dialog-heading">
-        <h2>デッキオプション</h2>
+      <div class="dialog-heading options-heading">
+        <div>
+          <h2 id="options-deck"></h2>
+          <p id="options-meta"></p>
+        </div>
         <button id="close-options" type="button" aria-label="閉じる">×</button>
       </div>
-      <p id="options-deck"></p>
-      <details id="anki-preset" hidden>
-        <summary>Ankiの元設定</summary>
-        <p id="anki-preset-name"></p>
-        <dl></dl>
-        <p>1段階の習得間隔と、1〜9999枚の上限を入力欄に反映できます。不正解の間隔は、習得と再習得が同じ長さの場合に反映します。</p>
-        <button type="button">対応する値を入力欄に反映</button>
-      </details>
-      <label class="order-control">出題順
-        <select id="order">
-          <option value="original">順番通り</option>
-          <option value="shuffle">ランダム</option>
-        </select>
-      </label>
-      <div id="intervals"></div>
-      <fieldset id="daily-limits">
-        <legend>1日の上限</legend>
-        <label>新規<input id="limit-new" inputmode="numeric" aria-label="新規カードの上限">枚</label>
-        <label>復習<input id="limit-review" inputmode="numeric" aria-label="復習カードの上限">枚</label>
-        <small>0で無制限</small>
-      </fieldset>
-      <p id="options-status" role="status"></p>
+      <section class="options-card" id="options-quick" aria-labelledby="interval-heading">
+        <h3 id="interval-heading">次の出題までの間隔</h3>
+        <div id="intervals-basic"></div>
+        <div class="quick-actions">
+          <p>下の設定を編集中でも、不正解と正解の間隔だけ保存できます。</p>
+          <button class="option-primary" type="submit" name="save" value="intervals" formnovalidate>間隔を保存</button>
+        </div>
+        <p id="options-status" role="status"></p>
+      </section>
+      <section class="options-card" id="options-preset" aria-labelledby="preset-heading">
+        <h3 id="preset-heading">デッキオプション</h3>
+        <div class="options-preset-actions">
+          <select id="options-preset-choice" aria-label="設定を読み込む"></select>
+          <button class="option-primary" type="submit" name="save" value="all" aria-label="設定を保存">保存</button>
+          <button id="inherit-options" type="button" aria-label="上のデッキの設定に戻す" hidden>継承に戻す</button>
+        </div>
+        <label class="options-stacked">出題順
+          <select id="order">
+            <option value="original">順番通り</option>
+            <option value="shuffle">ランダム</option>
+          </select>
+        </label>
+        <button id="options-exam-defaults" type="submit" name="save" value="exam" formnovalidate>不正解30分・正解5日・上限9999枚を適用</button>
+        <label class="options-stacked options-name">プリセット名
+          <input id="options-name" type="text" maxlength="80">
+        </label>
+        <details id="anki-preset" hidden>
+          <summary>Ankiの元設定</summary>
+          <p id="anki-preset-name"></p>
+          <dl></dl>
+          <p>1段階の習得間隔と、1〜9999枚の上限を入力欄に反映できます。不正解の間隔は、習得と再習得が同じ長さの場合に反映します。</p>
+          <button type="button">対応する値を入力欄に反映</button>
+        </details>
+      </section>
+      <div class="options-columns">
+        <section class="options-card" id="daily-limits" aria-labelledby="daily-limits-heading">
+          <h3 id="daily-limits-heading">1日の上限</h3>
+          <label><span>新規カード/日<small>0は無制限</small></span><span><input id="limit-new" inputmode="numeric" aria-label="新規カードの上限"> 枚</span></label>
+          <label><span>復習カード/日<small>0は無制限</small></span><span><input id="limit-review" inputmode="numeric" aria-label="復習カードの上限"> 枚</span></label>
+        </section>
+        <section class="options-card" aria-labelledby="extra-interval-heading">
+          <h3 id="extra-interval-heading">難しい・簡単の間隔</h3>
+          <div id="intervals-extra"></div>
+        </section>
+      </div>
       <div class="browser-actions">
-        <button type="submit">設定を保存</button>
-        <button id="inherit-options" type="button" hidden>上のデッキの設定に戻す</button>
         <button id="reset-study" type="button">全カードを新規に戻す</button>
       </div>
     </form>

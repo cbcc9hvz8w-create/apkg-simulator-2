@@ -1,0 +1,124 @@
+import { dailyBuckets, defaultDailyLimit, formatInterval, gradeInterval, grades, parseDailyLimit, parseInterval } from './practice.js';
+
+const quickGrades = ['again', 'good'];
+
+export function setupStudyOptionsForm(form) {
+  const choice = form.querySelector('#options-preset-choice');
+  const name = form.querySelector('#options-name');
+  const order = form.querySelector('#order');
+  const limits = Object.fromEntries(dailyBuckets.map(bucket => [bucket, form.querySelector(`#limit-${bucket}`)]));
+  const intervalControls = new Map();
+  let current;
+  let parent;
+  let deckTitle;
+
+  function clearValidity(event) { event.currentTarget.setCustomValidity(''); }
+
+  for (const input of Object.values(limits)) input.addEventListener('input', clearValidity);
+  for (const [grade, { label }] of Object.entries(grades)) {
+    const row = document.createElement('div');
+    row.className = 'interval-control';
+    const caption = document.createElement('label');
+    caption.htmlFor = `interval-${grade}`;
+    caption.textContent = label;
+    const input = document.createElement('input');
+    input.id = caption.htmlFor;
+    input.inputMode = 'numeric';
+    input.addEventListener('input', clearValidity);
+    const units = document.createElement('select');
+    units.id = `unit-${grade}`;
+    units.setAttribute('aria-label', `${label}の単位`);
+    units.add(new Option('分', 'minute'));
+    units.add(new Option('時間', 'hour'));
+    units.add(new Option('日', 'day'));
+    units.addEventListener('change', () => input.setCustomValidity(''));
+    intervalControls.set(grade, { input, units });
+    row.append(caption, input, units);
+    form.querySelector(quickGrades.includes(grade) ? '#intervals-basic' : '#intervals-extra').append(row);
+  }
+
+  function fillInterval(grade, { amount, unit }) {
+    const { input, units } = intervalControls.get(grade);
+    input.setCustomValidity('');
+    input.value = String(amount);
+    units.value = unit;
+  }
+
+  function fillLimit(bucket, limit) {
+    limits[bucket].setCustomValidity('');
+    limits[bucket].value = limit;
+  }
+
+  function fill(settings) {
+    for (const grade of intervalControls.keys()) fillInterval(grade, gradeInterval(settings, grade));
+    for (const bucket of dailyBuckets) fillLimit(bucket, settings.dailyLimits?.[bucket] ?? defaultDailyLimit);
+    order.value = settings.order ?? 'original';
+    name.value = settings.optionLabel ?? '';
+  }
+
+  function fillExamDefaults() {
+    for (const grade of quickGrades) fillInterval(grade, grades[grade].interval);
+    for (const bucket of dailyBuckets) fillLimit(bucket, defaultDailyLimit);
+  }
+
+  function label(settings) {
+    const delays = quickGrades.map(grade => formatInterval(gradeInterval(settings, grade)).replace(/後$/, '')).join('／');
+    return settings.optionLabel || `${deckTitle} · ${delays}`;
+  }
+
+  choice.addEventListener('change', () => {
+    if (choice.value === 'exam') fillExamDefaults();
+    else fill(choice.value === 'parent' ? parent : current);
+  });
+  form.querySelector('#options-exam-defaults').addEventListener('click', fillExamDefaults);
+
+  return {
+    show({ active, inherited, title, scoped }) {
+      current = active;
+      parent = inherited;
+      deckTitle = title;
+      const entries = [new Option(label(active), 'current')];
+      if (scoped) entries.push(new Option('上のデッキの設定', 'parent'));
+      entries.push(new Option('不正解30分・正解5日・上限9999枚', 'exam'));
+      choice.replaceChildren(...entries);
+      fill(active);
+      name.placeholder = title;
+    },
+    updateSaved(active) {
+      current = active;
+      choice.options[0].textContent = label(active);
+    },
+    read(previous, action) {
+      const basicOnly = action === 'intervals' || action === 'exam';
+      const intervals = {};
+      for (const [grade, { input, units }] of intervalControls) {
+        if (basicOnly && !quickGrades.includes(grade)) {
+          intervals[grade] = gradeInterval(previous, grade);
+          continue;
+        }
+        const interval = parseInterval(input.value, units.value);
+        if (!interval) {
+          input.setCustomValidity('1以上の整数を入力してください。');
+          input.reportValidity();
+          return undefined;
+        }
+        intervals[grade] = interval;
+      }
+      const dailyLimits = {};
+      for (const bucket of dailyBuckets) {
+        const input = limits[bucket];
+        const limit = action === 'intervals' ? previous.dailyLimits?.[bucket] ?? defaultDailyLimit : parseDailyLimit(input.value);
+        if (limit === undefined) {
+          input.setCustomValidity(`0〜${defaultDailyLimit}の整数を入力してください。`);
+          input.reportValidity();
+          return undefined;
+        }
+        dailyLimits[bucket] = limit;
+      }
+      return {
+        intervals, dailyLimits, order: basicOnly ? previous.order ?? 'original' : order.value,
+        orderSeed: previous.orderSeed, optionLabel: basicOnly ? previous.optionLabel : name.value.trim(),
+      };
+    },
+  };
+}
