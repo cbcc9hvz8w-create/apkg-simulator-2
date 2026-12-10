@@ -19,14 +19,35 @@ class QuietServer(SimpleHTTPRequestHandler):
         pass
 
 
+def omit_cached_modification_times(page):
+    page.evaluate("""() => new Promise((resolve, reject) => {
+      const open = indexedDB.open('apkg-simulator-next-v1');
+      open.onerror = () => reject(open.error);
+      open.onsuccess = () => {
+        const db = open.result;
+        const write = db.transaction('packages', 'readwrite');
+        write.onerror = () => reject(write.error);
+        write.oncomplete = () => { db.close(); resolve(); };
+        const cursor = write.objectStore('packages').openCursor();
+        cursor.onsuccess = () => {
+          const entry = cursor.result;
+          const cached = entry.value;
+          for (const card of cached.collection.cards) delete card.original.modifiedAt;
+          entry.update(cached);
+        };
+      };
+    })""")
+
+
 with ThreadingHTTPServer(('127.0.0.1', 0), partial(QuietServer, directory=ROOT / 'dist')) as server, sync_playwright() as p:
     Thread(target=server.serve_forever, daemon=True).start()
     browser = getattr(p, engine).launch(**options)
     url = sys.argv[3] if len(sys.argv) > 3 else f'http://127.0.0.1:{server.server_port}/'
+    ties = ['同順位 B', '同順位 A', '同順位 C']
     cases = [
-        ('due', ['中間の間隔', '長い間隔', '短い間隔']),
-        ('short-interval', ['短い間隔', '中間の間隔', '長い間隔']),
-        ('long-interval', ['長い間隔', '中間の間隔', '短い間隔']),
+        ('due', [*ties, '長い間隔', '短い間隔']),
+        ('short-interval', ['短い間隔', *ties, '長い間隔']),
+        ('long-interval', ['長い間隔', *ties, '短い間隔']),
     ]
     for fixture in ('modern', 'legacy'):
         for choice, expected in cases:
@@ -58,7 +79,18 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(QuietServer, directory=ROOT /
                     dialog.get_by_role('button', name='閉じる').click()
                 page.locator('#reveal').click()
                 page.locator('[data-grade="good"]').click()
+                if fixture == 'modern' and choice == 'due' and index == 0:
+                    page.locator('#back-to-library').click()
+                    omit_cached_modification_times(page)
+                    page.reload()
+                    start = page.locator('#library button[data-scope=""]')
+                    start.evaluate("button => button.setAttribute('data-before-reimport', '')")
+                    page.locator('#file').set_input_files(fixtures / 'review-order-modern.apkg')
+                    expect(page.locator('[data-before-reimport]')).to_have_count(0, timeout=15000)
+                    start.click()
+                    choose_study_option(page, page.locator('#scope'), label='復習順の検証')
+                    expect(card).to_have_text(expected[1])
             expect(page.locator('#status')).to_have_text('いま出題できるカードはありません。')
-            print(f'{engine}/{fixture}: {choice} matched Anki 25.09 across reloads.')
+            print(f'{engine}/{fixture}: {choice} matched Anki 25.09 across reloads, including equal sort keys.')
             page.close()
     browser.close()

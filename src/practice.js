@@ -272,6 +272,23 @@ function scheduling(card, collection, attempt) {
   return { due, intraday };
 }
 
+function reviewTieKey(id, modifiedAt) {
+  // Anki orders SQLite's signed FNV-1a result over two little-endian i64s.
+  let hash = 0xcbf29ce484222325n;
+  for (const number of [id, modifiedAt]) {
+    let value = BigInt(number);
+    for (let index = 0; index < 8; index++) {
+      hash = BigInt.asUintN(64, (hash ^ (value & 0xffn)) * 0x100000001b3n);
+      value >>= 8n;
+    }
+  }
+  return BigInt.asIntN(64, hash);
+}
+
+function tieKey(review) {
+  return review.tieKey ??= reviewTieKey(review.card.id, review.modifiedAt);
+}
+
 function orderDueReviews(cards, collection, progress, importedAt, now, hidden, order) {
   if (!order || order === 'deck') return cards;
   const reviews = [];
@@ -290,11 +307,20 @@ function orderDueReviews(cards, collection, progress, importedAt, now, hidden, o
         ? Math.round((due - studyDayStart(attempt.answered)) / DAY) * DAY
         : due - attempt.answered;
     }
-    (isRetry(card, attempt) ? learning : reviews).push({ index, card, due, interval });
+    const modifiedAt = attempt ? Math.floor(attempt.answered / 1000) : card.original.modifiedAt;
+    (isRetry(card, attempt) ? learning : reviews).push({ index, card, due, interval, modifiedAt: modifiedAt ?? 0 });
   }
   const ordered = cards.slice();
-  const compare = order === 'due' ? (a, b) => a.due - b.due
+  const byOrder = order === 'due' ? (a, b) => a.due - b.due
     : order === 'short-interval' ? (a, b) => a.interval - b.interval : (a, b) => b.interval - a.interval;
+  const compare = (a, b) => {
+    const primary = byOrder(a, b);
+    if (primary) return primary;
+    const left = tieKey(a);
+    const right = tieKey(b);
+    if (left === right) return a.card.id - b.card.id;
+    return left < right ? -1 : 1;
+  };
   for (const group of [learning, reviews]) {
     const sorted = group.slice().sort(compare);
     group.forEach(({ index }, position) => { ordered[index] = sorted[position].card; });

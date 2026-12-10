@@ -129,7 +129,7 @@ function readCollection(sql, bytes) {
         : legacyDeckSettings(deckRows, Object.values(JSON.parse(rows(db, 'SELECT dconf FROM col')[0].dconf)));
     } catch { /* Deck settings are optional in exports and older APKGs. */ }
 
-    const cards = rows(db, `SELECT c.id, c.did, c.ord, c.type, c.queue, c.due, c.ivl,
+    const cards = rows(db, `SELECT c.id, c.did, c.ord, c.type, c.queue, c.due, c.ivl, c.mod,
       c.odue, c.odid, c.reps, c.lapses, c.flags, c."left" AS remaining_steps, n.flds, n.mid, n.id AS note_id, n.tags
       FROM cards c JOIN notes n ON c.nid = n.id ORDER BY c.id`).map(row => {
       const model = models.get(row.mid);
@@ -151,6 +151,7 @@ function readCollection(sql, bytes) {
           queue: row.queue,
           due: row.due,
           interval: row.ivl,
+          modifiedAt: row.mod,
           originalDue: row.odue,
           originalDeckId: row.odid,
           reps: row.reps,

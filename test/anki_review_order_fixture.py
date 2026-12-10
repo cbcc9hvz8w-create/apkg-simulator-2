@@ -18,24 +18,33 @@ with TemporaryDirectory() as work, closing(Collection(str(Path(work) / 'review.a
     collection.decks.set_config_id_for_deck_dict(row, preset['id'])
     collection.decks.select(deck_id)
 
-    for title, due, interval in [('短い間隔', -1, 3), ('中間の間隔', -3, 8), ('長い間隔', -2, 20)]:
+    cards = [
+        ('同順位 A', -3, 8), ('同順位 B', -3, 8), ('同順位 C', -3, 8),
+        ('短い間隔', -1, 3), ('長い間隔', -2, 20),
+    ]
+    for index, (title, due, interval) in enumerate(cards):
         note = collection.new_note(collection.models.by_name('Basic'))
         note['Front'], note['Back'] = title, '合成カード'
         collection.add_note(note, deck_id)
         card = note.cards()[0]
         card.type, card.queue, card.due, card.ivl, card.factor = 2, 2, due, interval, 2500
         collection.update_card(card)
+        collection.db.execute(
+            'UPDATE cards SET id = ?, mod = ? WHERE id = ?',
+            1_700_000_000_000 + index, 1_600_000_000 + index % 3, card.id,
+        )
 
+    ties = ['同順位 B', '同順位 A', '同順位 C']
     for order, expected in [
-        (0, ['中間の間隔', '長い間隔', '短い間隔']),
-        (3, ['短い間隔', '中間の間隔', '長い間隔']),
-        (4, ['長い間隔', '中間の間隔', '短い間隔']),
+        (0, [*ties, '長い間隔', '短い間隔']),
+        (3, ['短い間隔', *ties, '長い間隔']),
+        (4, ['長い間隔', *ties, '短い間隔']),
     ]:
         preset['reviewOrder'] = order
         collection.decks.update_config(preset)
         actual = [
             collection.get_card(item.card.id).note()['Front']
-            for item in collection.sched.get_queued_cards(fetch_limit=3).cards
+            for item in collection.sched.get_queued_cards(fetch_limit=len(cards)).cards
         ]
         assert actual == expected, (order, actual)
         print(f'Anki 25.09 review order {order}: {actual}')
