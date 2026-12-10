@@ -1,11 +1,23 @@
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-export function reviewSummary(history, now) {
-  let correct = 0;
-  let recent = 0;
-  for (const entry of history) {
-    if (entry.grade === 'good' || entry.grade === 'easy') correct++;
-    if (entry.answered > now - 30 * DAY_MS && entry.answered <= now) recent++;
+const HOUR_MS = 3_600_000;
+const JST_OFFSET_MS = 9 * HOUR_MS;
+
+export function reviewPeriod(history, now, days) {
+  const lastDay = Math.floor((now + JST_OFFSET_MS) / DAY_MS);
+  const firstDay = lastDay - days + 1;
+  const daily = Array(days).fill(0);
+  const hourly = Array(24).fill(0);
+  const ratings = { again: 0, hard: 0, good: 0, easy: 0 };
+  let total = 0;
+  for (const { grade, answered } of history) {
+    const local = answered + JST_OFFSET_MS;
+    const day = Math.floor(local / DAY_MS);
+    if (day < firstDay || answered > now) continue;
+    daily[day - firstDay]++;
+    hourly[Math.floor((local - day * DAY_MS) / HOUR_MS)]++;
+    ratings[grade]++;
+    total++;
   }
-  return { total: history.length, correct, recent };
+  return { total, ratings, daily, hourly, firstDayAt: firstDay * DAY_MS - JST_OFFSET_MS };
 }

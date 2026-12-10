@@ -1,16 +1,25 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { reviewSummary } from '../src/review-history.js';
+import { reviewPeriod } from '../src/review-history.js';
 
-test('review percentage counts repeated attempts, with hard excluded from correct', () => {
-  const now = Date.UTC(2026, 11, 10);
-  const day = 86_400_000;
+test('counts repeated ratings by date and hour in Japan, excluding future and earlier dates', () => {
+  const opening = Date.parse('2026-12-02T00:00+09:00');
+  const now = Date.parse('2026-12-08T15:00+09:00');
   const attempts = [
-    { cardId: 1, grade: 'again', answered: now - day },
+    { cardId: 1, grade: 'again', answered: opening },
     { cardId: 1, grade: 'good', answered: now },
-    { cardId: 2, grade: 'hard', answered: now },
-    { cardId: 3, grade: 'easy', answered: now - 30 * day },
+    { cardId: 2, grade: 'hard', answered: now - 60_000 },
+    { cardId: 3, grade: 'easy', answered: opening - 1 },
+    { cardId: 3, grade: 'easy', answered: now + 1 },
   ];
-  assert.deepEqual(reviewSummary(attempts, now), { total: 4, correct: 2, recent: 3 });
-  assert.deepEqual(reviewSummary([], now), { total: 0, correct: 0, recent: 0 });
+  const week = reviewPeriod(attempts, now, 7);
+  assert.equal(week.firstDayAt, opening);
+  assert.equal(week.total, 3);
+  assert.deepEqual(week.ratings, { again: 1, hard: 1, good: 1, easy: 0 });
+  assert.deepEqual(week.daily, [1, 0, 0, 0, 0, 0, 2]);
+  assert.equal(week.hourly[0], 1);
+  assert.equal(week.hourly[14], 1);
+  assert.equal(week.hourly[15], 1);
+  assert.equal(reviewPeriod(attempts, now, 30).total, 4);
+  assert.equal(reviewPeriod([], now, 90).total, 0);
 });

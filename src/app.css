@@ -399,25 +399,54 @@ select, input[inputmode] {
 #card[data-preparing] + #card-loading { display: block; }
 
 #history-dialog {
-  width: min(calc(100% - 1.5rem), 48rem);
-  max-height: 88dvh;
+  width: min(calc(100% - 38px), 1120px);
+  height: 92dvh;
+  max-height: 92dvh;
+  padding: 28px;
   overflow: auto;
-  border: 1px solid var(--line);
-  border-radius: .75rem;
+  overscroll-behavior: contain;
+  border: 0;
+  border-radius: 28px;
   background: white;
   color: inherit;
 }
-#history-stats {
+#history-dialog > header { align-items: flex-start; padding: 0; }
+#history-title { font-size: 26px; letter-spacing: -.03em; }
+#history-deck, #history-status { margin: 7px 0 0; color: #5b635b; overflow-wrap: anywhere; }
+#history-status { margin-block: 14px; font-size: .875rem; }
+#close-history { width: 46px; min-height: 46px; padding: 0; flex: none; border: 0; border-radius: 50%; background: #eeebe2; font-size: 22px; }
+#history-period { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+#history-period button { min-height: 50px; border-radius: 12px; font-weight: 750; }
+#history-period button[aria-pressed="true"] { background: #a93621; border-color: #a93621; color: white; }
+.history-stat-grid, .history-rating-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin: 0; }
+.history-stat-grid div { display: flex; flex-direction: column-reverse; justify-content: flex-end; gap: 4px; padding: 14px; border: 1px solid var(--line); border-radius: 12px; background: #f4f1e9; }
+.history-stat-grid dt { font-size: .8rem; color: #5b635b; }
+.history-stat-grid dd { margin: 0; font-size: 1.5rem; font-weight: 750; font-variant-numeric: tabular-nums; }
+.history-section { margin-top: 18px; }
+.history-section h3 { margin: 0 0 8px; font-size: 1rem; }
+.history-rating-grid div { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 8px; padding: 10px 5px; border: 1px solid var(--line); border-radius: 10px; }
+.history-rating-grid dd { margin: 0; font-weight: 750; }
+.history-chart {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));
-  gap: .5rem;
+  grid-template-columns: repeat(var(--bar-count), minmax(26px, 1fr));
+  gap: 3px;
+  height: 210px;
+  overflow-x: auto;
+  margin: 0;
+  padding: 6px 0 0;
+  border-bottom: 1px solid var(--line);
+  list-style: none;
 }
-#history-stats div {
-  border-block-start: 1px solid var(--line);
-  padding: .45rem .3rem;
+.history-chart li { position: relative; display: grid; grid-template-rows: minmax(0, 1fr) auto; align-items: end; gap: 5px; min-width: 0; }
+.history-chart li > span:first-child { height: var(--bar-level); min-height: 0; border-radius: 4px 4px 0 0; background: #b94d37; }
+.history-chart small { overflow: hidden; color: #5b635b; text-align: center; font-size: 10px; white-space: nowrap; }
+.history-hours { height: auto; border: 0; }
+.history-hours li { grid-template-rows: 32px auto; gap: 2px; }
+.history-hours li > span:first-child { display: grid; place-items: center; height: 100%; border-radius: 5px; background: color-mix(in srgb, #b94d37 calc(var(--bar-level) * .5), #f4f1e9); font-size: 11px; }
+.history-bar-description { position: absolute; inset: 0 auto auto 0; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; }
+@media (max-width: 560px) {
+  .history-stat-grid, .history-rating-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
-#history-stats dt { font-size: .875rem; }
-#history-stats dd { margin: .25rem 0 0; font-size: 1.25rem; font-weight: 650; }
 #history-list { margin: 0; padding: 0; list-style: none; }
 #history-list li {
   display: grid;
@@ -428,9 +457,9 @@ select, input[inputmode] {
 }
 #history-list strong { overflow-wrap: anywhere; }
 #history-list time { grid-column: 1 / -1; font-size: .85rem; color: #555c56; }
-#history-list [data-result="again"] { color: #a7352d; }
-#history-list [data-result="hard"] { color: #855409; }
-#history-list [data-result="good"], #history-list [data-result="easy"] { color: #27654e; }
+#history-dialog [data-result="again"] { color: #a7352d; }
+#history-dialog [data-result="hard"] { color: #855409; }
+#history-dialog [data-result="good"], #history-dialog [data-result="easy"] { color: #27654e; }
 
 #deck-list {
   width: min(calc(100% - 1.5rem), 44rem);

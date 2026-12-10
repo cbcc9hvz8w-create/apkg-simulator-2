@@ -193,6 +193,7 @@
         </section>
       </div>
       <div class="browser-actions">
+        <button id="options-statistics" type="button">統計</button>
         <button id="reset-study" type="button">全カードを新規に戻す</button>
       </div>
     </form>
@@ -247,18 +248,46 @@
     <ul data-deck-rows id="deck-list-rows"></ul>
   </dialog>
   <dialog id="history-dialog" aria-labelledby="history-title">
-    <div class="dialog-heading">
-      <h2 id="history-title">学習履歴</h2>
+    <header class="dialog-heading">
+      <div>
+        <h2 id="history-title">学習履歴と統計</h2>
+        <p id="history-deck"></p>
+      </div>
       <button id="close-history" type="button" aria-label="閉じる">×</button>
-    </div>
+    </header>
     <p id="history-status" role="status"></p>
-    <dl id="history-stats" hidden>
-      <div><dt>正答率</dt><dd id="history-accuracy">—</dd></div>
-      <div><dt>採点回数</dt><dd id="history-total">—</dd></div>
-      <div><dt>過去30日の採点</dt><dd id="history-recent">—</dd></div>
-    </dl>
-    <ol id="history-list"></ol>
-    <button id="more-history" type="button" hidden>さらに表示</button>
+    <div id="history-stats" hidden>
+      <div id="history-period" role="group" aria-label="統計期間">
+        <button type="button" value="7" aria-pressed="false">7日</button>
+        <button type="button" value="30" aria-pressed="true">30日</button>
+        <button type="button" value="90" aria-pressed="false">90日</button>
+      </div>
+      <dl class="history-stat-grid">
+        <div><dt>全カード</dt><dd id="history-card-count"></dd></div>
+        <div><dt>新規</dt><dd id="history-new"></dd></div>
+        <div><dt>習得中・再習得中</dt><dd id="history-learning"></dd></div>
+        <div><dt>一時停止</dt><dd id="history-suspended"></dd></div>
+        <div><dt>期間内の正答率</dt><dd id="history-accuracy"></dd></div>
+        <div><dt>全期間の採点回数</dt><dd id="history-total"></dd></div>
+      </dl>
+      <section class="history-section" aria-labelledby="history-ratings-title">
+        <h3 id="history-ratings-title">回答ボタン</h3>
+        <dl class="history-rating-grid" id="history-ratings"></dl>
+      </section>
+      <section class="history-section" aria-labelledby="history-days-title">
+        <h3 id="history-days-title"><span id="history-days-label"></span>間の回答数（<span id="history-recent"></span>）</h3>
+        <ol id="history-days" class="history-chart"></ol>
+      </section>
+      <section class="history-section" aria-labelledby="history-hours-title">
+        <h3 id="history-hours-title">時間帯別の回答数</h3>
+        <ol id="history-hours" class="history-chart history-hours"></ol>
+      </section>
+      <section class="history-section" aria-labelledby="history-records-title">
+        <h3 id="history-records-title">全期間の回答履歴</h3>
+        <ol id="history-list"></ol>
+        <button id="more-history" type="button" hidden>さらに表示</button>
+      </section>
+    </div>
   </dialog>
   <dialog id="card-browser" aria-labelledby="browser-title">
     <header class="card-browser-header">

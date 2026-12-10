@@ -528,14 +528,20 @@ document.querySelector('#decks-button').addEventListener('click', () => {
   openDeckList(deckListState());
 });
 
+function currentScopeTitle() {
+  const { decks } = state.collection;
+  const selected = decks.get(state.settings.scope);
+  if (selected) return selected;
+  const roots = new Set(cards.map(card => decks.get(card.deckId)?.split('::')[0]).filter(Boolean));
+  return roots.size === 1 ? roots.values().next().value : 'すべてのデッキ（共通設定）';
+}
+
 function openOptions() {
   if (busy || !state || dialogOpen()) return;
   optionsStatus.textContent = '';
   const selected = state.settings.scope;
   const active = studyOptions.forDeck(selected);
-  const roots = new Set(cards.map(card => state.collection.decks.get(card.deckId)?.split('::')[0]));
-  const title = state.collection.decks.get(selected) ??
-    (roots.size === 1 ? roots.values().next().value : 'すべてのデッキ（共通設定）');
+  const title = currentScopeTitle();
   document.querySelector('#options-deck').textContent = title;
   const size = state.byteSize ?? state.archive?.size;
   const sizeLabel = size >= 1024 ** 2 ? `${Math.round(size / 1024 ** 2)} MB` : size ? `${Math.round(size / 1024)} KB` : '';
@@ -592,9 +598,14 @@ toolsDialog.addEventListener('click', event => {
 document.querySelector('#cards-button').addEventListener('click', () => {
   if (!busy && state && !dialogOpen()) openCardBrowser();
 });
+function openScopeHistory() {
+  if (busy || !state) return;
+  openHistory({ id: state.id, cards, progress: state.progress, title: currentScopeTitle() });
+}
 document.querySelector('#history-button').addEventListener('click', () => {
-  if (!busy && state && !dialogOpen()) openHistory(state.id, cards);
+  if (!dialogOpen()) openScopeHistory();
 });
+document.querySelector('#options-statistics').addEventListener('click', openScopeHistory);
 document.querySelector('#settings').addEventListener('click', openOptions);
 document.querySelector('#close-options').addEventListener('click', () => options.close());
 inheritOptions.addEventListener('click', () => run(async () => {
