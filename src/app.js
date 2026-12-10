@@ -4,7 +4,7 @@ import { importApkg } from './import-apkg.js';
 import { packageMedia } from './zip-media.js';
 import { ArchiveReader } from './archive-reader.js';
 import { followCardLinks, openCardLink, showCard } from './render.js';
-import { listPackages, loadReviewHistory, loadSession, saveArchive, savePackage, saveProgress, saveSyncSnapshot, selectPackage } from './storage.js';
+import { listPackages, loadReviewHistory, loadSession, removePackage, saveArchive, savePackage, saveProgress, saveSyncSnapshot, selectPackage } from './storage.js';
 import {
   burySiblings, cardKind, cardSchedule, dailyBuckets, defaultDailyLimit, formatInterval, gradeInterval, grades, orderedCards,
   applyStudyReset, hiddenForToday, hideForToday, recordDailyAnswer, recordGrade,
@@ -65,6 +65,7 @@ const studyAddButton = document.querySelector('#study-add');
 const studyEditButton = document.querySelector('#study-edit');
 const toolsDialog = document.querySelector('#study-tools-dialog');
 const librarySettings = document.querySelector('#library-settings');
+const removePackageButton = document.querySelector('#remove-package');
 const cloudSyncEnabled = Boolean(apiBase);
 if (cloudSyncEnabled) librarySettings.disabled = false;
 const resumeStudy = document.querySelector('#library-resume');
@@ -544,7 +545,12 @@ function renderLibrary() {
   status.textContent = '';
   document.querySelector('#library-empty').hidden = Boolean(state);
   libraryCurrent.hidden = !state;
-  if (!state) return;
+  const summary = document.querySelector('#library-summary');
+  summary.hidden = !state;
+  if (!state) {
+    libraryPackages.replaceChildren(libraryCurrent);
+    return;
+  }
 
   const title = packageName(state.filename);
   libraryCurrent.dataset.package = state.id;
@@ -565,8 +571,6 @@ function renderLibrary() {
   packageHeading.hidden = availablePackages.length < 2 || (totals.decks === 1 && !renamedRoot);
   const ordered = [...availablePackages].sort((a, b) => packageSort.compare(a.name, b.name));
   libraryPackages.replaceChildren(...ordered.map(item => item.id === state.id ? libraryCurrent : packageRow(item)));
-  const summary = document.querySelector('#library-summary');
-  summary.hidden = false;
   const total = ordered.reduce((sum, item) => sum + (item.id === state.id ? totals.cards : item.total ?? 0), 0);
   summary.textContent = ordered.length > 1 ? `${libraryNumber(ordered.length)}件のAPKG · 全${libraryNumber(total)}枚`
     : `${libraryNumber(totals.decks)}デッキ · 全${libraryNumber(total)}枚`;
@@ -698,6 +702,7 @@ function openOptions() {
   const title = currentScopeTitle();
   document.querySelector('#options-deck').textContent = title;
   renameButton.hidden = !state.collection.decks.has(selected);
+  removePackageButton.hidden = studying || (state.collection.decks.get(selected)?.includes('::') ?? false);
   const size = state.byteSize ?? state.archive?.size;
   const sizeLabel = size >= 1024 ** 2 ? `${Math.round(size / 1024 ** 2)} MB` : size ? `${Math.round(size / 1024)} KB` : '';
   document.querySelector('#options-meta').textContent = [`${scopeCards.length.toLocaleString('ja-JP')}枚`, sizeLabel, state.collection.format].filter(Boolean).join(' · ');
@@ -871,6 +876,23 @@ document.querySelector('#reset-study').addEventListener('click', () => run(async
   options.close();
   setScope();
   if (!studying) renderLibrary();
+}, optionsStatus));
+
+removePackageButton.addEventListener('click', () => run(async () => {
+  if (studying || !state || removePackageButton.hidden) return;
+  const { id, filename, revision } = state;
+  if (!window.confirm(`「${filename}」のデッキ・画像・学習記録をこの端末から削除しますか？`)) return;
+  await removePackage(id, revision);
+  options.close();
+  state = await loadSession();
+  if (state) await startSession();
+  else {
+    await media?.close();
+    media = undefined;
+    librarySettings.disabled = !cloudSyncEnabled;
+    renderLibrary();
+  }
+  library.querySelector('[data-deck-status]').textContent = 'この端末からAPKGを削除しました。';
 }, optionsStatus));
 
 document.querySelector('#start-sprint').addEventListener('click', () => {
@@ -1096,7 +1118,7 @@ async function syncCurrentProgress(key, background, receivedId) {
   if (!state) return 'no-deck';
   const id = state.id;
   if (receivedId && receivedId !== id) return 'download-pending';
-  return synchronizeProgress(id, state.collection, key, async (revision, checkpoint, snapshot) => {
+  return synchronizeProgress(state, key, async (revision, checkpoint, snapshot) => {
     if (busy || state?.id !== id || (background && (studying || dialogOpen() || document.hidden))) return false;
     busy = true;
     try {

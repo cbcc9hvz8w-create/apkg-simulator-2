@@ -38,10 +38,10 @@ async function call(path, options) {
   }
 }
 
-export async function synchronizeProgress(id, collection, key, applyDownload, { downloadOnly = false } = {}) {
+export async function synchronizeProgress({ id, collection, revision }, key, applyDownload, { downloadOnly = false } = {}) {
   if (!isSyncKey(key)) return 'key-required';
   const account = await syncKeyId(key);
-  const local = await readSyncSnapshot(id, { withOptions: true, withCards: true });
+  const local = await readSyncSnapshot(id, { withOptions: true, withCards: true, sinceRevision: revision });
   if (local.checkpoint && local.checkpoint.account !== account) return 'account-changed';
   const allowedCards = new Map(collection.cards.map(card => [card.id, card]));
   const allowedDecks = new Set(collection.decks.keys());
@@ -84,7 +84,7 @@ export async function synchronizeProgress(id, collection, key, applyDownload, { 
     if (saved.conflict) return 'conflict';
     if (saved.revision !== remote.revision + 1) throw new Error('同期先の版を確認できませんでした。');
     const hash = plan === 'upload' ? localHash : await snapshotHash(snapshot);
-    await saveSyncCheckpoint(id, { account, revision: saved.revision, hash, base: snapshot });
+    await saveSyncCheckpoint(id, { account, revision: saved.revision, hash, base: snapshot }, local.revision);
     return plan === 'upload' ? 'uploaded' : 'merged';
   }
 
@@ -94,7 +94,7 @@ export async function synchronizeProgress(id, collection, key, applyDownload, { 
   }
 
   if (remote.revision && (remote.revision !== local.checkpoint?.revision || !local.checkpoint?.base)) {
-    await saveSyncCheckpoint(id, { account, revision: remote.revision, hash: remoteHash, base: remote.snapshot });
+    await saveSyncCheckpoint(id, { account, revision: remote.revision, hash: remoteHash, base: remote.snapshot }, local.revision);
   }
   return 'unchanged';
 }

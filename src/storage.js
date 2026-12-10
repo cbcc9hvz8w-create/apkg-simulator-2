@@ -209,7 +209,66 @@ export async function listPackages(active) {
 }
 
 export function selectPackage(id) {
-  return write(['settings'], transaction => transaction.objectStore('settings').put(id, 'active'));
+  return write(['packages', 'settings'], (transaction, reject) => {
+    const request = transaction.objectStore('packages').getKey(id);
+    request.onsuccess = () => {
+      if (request.result === undefined) {
+        reject(new Error('このAPKGは別の画面で削除されました。ページを開き直してください。'));
+        transaction.abort();
+        return;
+      }
+      transaction.objectStore('settings').put(id, 'active');
+    };
+  });
+}
+
+export function removePackage(id, expectedRevision) {
+  return write(['packages', 'progress', 'settings', 'catalog', 'reviewHistory', 'archiveChunks'], (transaction, reject) => {
+    const packages = transaction.objectStore('packages');
+    const progress = transaction.objectStore('progress');
+    const settings = transaction.objectStore('settings');
+    const catalog = transaction.objectStore('catalog');
+    const chunks = transaction.objectStore('archiveChunks');
+    const request = progress.get(id);
+    const keys = prefix => IDBKeyRange.bound(prefix, [...prefix, []]);
+
+    request.onsuccess = () => {
+      const revision = request.result?.revision ?? 0;
+      if (revision !== expectedRevision) {
+        reject(new Error('別の画面で学習記録が変わりました。ページを開き直してください。'));
+        transaction.abort();
+        return;
+      }
+      const loaded = packages.getKey(id);
+      loaded.onsuccess = () => {
+        if (!loaded.result) return;
+        // Keep only the version boundary so old tabs cannot restore deleted records.
+        progress.put({ revision: revision + 1, removedAtRevision: revision + 1 }, id);
+        packages.delete(id);
+        catalog.delete(id);
+        settings.delete(['syncCheckpoint', id]);
+        transaction.objectStore('reviewHistory').delete(keys([id]));
+        chunks.delete(keys([id]));
+        const copied = chunks.openKeyCursor(keys(['syncDownload']));
+        copied.onsuccess = () => {
+          const entry = copied.result;
+          if (!entry) return;
+          if (entry.key[2] === id) chunks.delete(entry.primaryKey);
+          entry.continue();
+        };
+
+        const active = settings.get('active');
+        active.onsuccess = () => {
+          if (active.result !== id) return;
+          const remaining = catalog.openKeyCursor();
+          remaining.onsuccess = () => {
+            if (remaining.result) settings.put(remaining.result.key, 'active');
+            else settings.delete('active');
+          };
+        };
+      };
+    };
+  });
 }
 
 export async function loadReviewHistory(id) {
@@ -248,7 +307,10 @@ export function saveProgress({ id, filename, collection, revision, progress, set
         transaction.abort();
         return;
       }
-      store.put({ revision: revision + 1, answers: progress, settings, undo, daily, edits, addedCards }, id);
+      store.put({
+        removedAtRevision: read.result?.removedAtRevision,
+        revision: revision + 1, answers: progress, settings, undo, daily, edits, addedCards,
+      }, id);
       transaction.objectStore('catalog').put(packageSummary(filename, collection.cards, progress, settings, addedCards), id);
       if (historyChange) changeHistory(transaction.objectStore('reviewHistory'), id, historyChange);
     };
@@ -264,7 +326,7 @@ function learningSnapshot(progress, history) {
   };
 }
 
-export async function readSyncSnapshot(id, { withOptions = false, withCards = false } = {}) {
+export async function readSyncSnapshot(id, { withOptions = false, withCards = false, sinceRevision } = {}) {
   const db = await database();
   try {
     const lookup = db.transaction(['progress', 'reviewHistory', 'settings']);
@@ -273,6 +335,9 @@ export async function readSyncSnapshot(id, { withOptions = false, withCards = fa
       result(lookup.objectStore('reviewHistory').index('packageId').getAll(id)),
       result(lookup.objectStore('settings').get(['syncCheckpoint', id])),
     ]);
+    if (sinceRevision !== undefined && progress?.removedAtRevision > sinceRevision) {
+      throw new Error('このAPKGは別の画面で削除されました。');
+    }
     const cardChanges = readCardChanges(progress);
     if (!withCards && cardChanges) {
       throw new Error('カードを追加・編集したデッキを移すには、同期IDを使ってください。');
@@ -292,10 +357,17 @@ export async function readSyncSnapshot(id, { withOptions = false, withCards = fa
   }
 }
 
-export function saveSyncCheckpoint(id, checkpoint) {
-  return write(['settings'], (transaction, reject) => {
+export function saveSyncCheckpoint(id, checkpoint, sinceRevision) {
+  return write(['settings', 'progress'], (transaction, reject) => {
     const settings = transaction.objectStore('settings');
     const key = ['syncCheckpoint', id];
+    const progress = transaction.objectStore('progress').get(id);
+    progress.onsuccess = () => {
+      if (progress.result?.removedAtRevision > sinceRevision) {
+        reject(new Error('このAPKGは別の画面で削除されました。'));
+        transaction.abort();
+      }
+    };
     const lookup = settings.get(key);
     lookup.onsuccess = () => {
       const previous = lookup.result;
