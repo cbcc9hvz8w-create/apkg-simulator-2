@@ -10,6 +10,12 @@
 
 [新リポジトリ](https://github.com/cbcc9hvz8w-create/apkg-simulator-2) · [CodexのGitHub連携設定](https://github.com/settings/installations/173223355) · [GitHub公式のPages公開手順](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site)
 
+## iPadのホーム画面から使う
+
+公開ページをSafariで開き、共有ボタンから「ホーム画面に追加」を選びます。「Webアプリとして開く」が表示されたらオンにして「追加」を押します。ホーム画面の「APKG 新版」を開いたら、アプリ内の「APKGを選ぶ」から読み込みます。Safari上の「ホーム画面に追加」ボタンでも手順を確認できます。
+
+[APKG Simulator 2 公開ページ](https://cbcc9hvz8w-create.github.io/apkg-simulator-2/)
+
 ## 現在通る範囲
 
 - Anki 25.09の現行APKGと旧形式を読み込みます。別スレッドでカード、テンプレート、親子デッキ名、元の学習状態を読み、元のAPKGは小分けにして端末へ保管します。画像とCSSは表示するときに必要なファイルだけを読み込みます。

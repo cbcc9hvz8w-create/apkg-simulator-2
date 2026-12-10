@@ -53,9 +53,22 @@ const pauseSprintButton = document.querySelector('#toggle-sprint');
 const endSprintButton = document.querySelector('#end-sprint');
 const gamepadDialog = document.querySelector('#gamepad-settings');
 const gamepadSettings = setupGamepadSettings(gamepadDialog);
+const installGuide = document.querySelector('#install-guide');
+const installButton = document.querySelector('#install-app');
+const standalone = matchMedia('(display-mode: standalone)');
+const appleMobile = /iPad|iPhone|iPod/.test(navigator.userAgent) ||
+  (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+function updateInstallButton() {
+  installButton.hidden = !appleMobile || standalone.matches || navigator.standalone === true;
+}
+updateInstallButton();
+standalone.addEventListener('change', updateInstallButton);
+installButton.addEventListener('click', () => {
+  if (!dialogOpen()) installGuide.showModal();
+});
 
 function dialogOpen() {
-  return options.open || imageViewer.open || sprintDialog.open || cardBrowser.open || historyDialog.open || deckList.open || gamepadDialog.open;
+  return options.open || imageViewer.open || sprintDialog.open || cardBrowser.open || historyDialog.open || deckList.open || gamepadDialog.open || installGuide.open;
 }
 
 let media;

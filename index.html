@@ -5,6 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="APKG 新版">
   <meta name="theme-color" content="#f9f8f4">
   <title>APKG Simulator 新版</title>
   <script type="module" src="/src/app.js"></script>
@@ -14,6 +16,7 @@
     <h1>APKG Simulator</h1>
     <label id="packages-label" hidden>APKG <select id="packages" aria-label="読み込んだAPKG"></select></label>
     <button id="update-app" type="button" hidden>更新確認</button>
+    <button id="install-app" type="button" hidden>ホーム画面に追加</button>
     <label class="file-action">APKGを選ぶ<input id="file" type="file" accept=".apkg"></label>
   </header>
   <main>
@@ -64,6 +67,18 @@
     <button id="reveal" type="button">答えを表示</button>
     <div id="grades" hidden></div>
   </footer>
+  <dialog id="install-guide" aria-labelledby="install-guide-title">
+    <div class="dialog-heading">
+      <h2 id="install-guide-title">ホーム画面に追加</h2>
+      <form method="dialog"><button type="submit" aria-label="閉じる">×</button></form>
+    </div>
+    <ol>
+      <li>このページをSafariで開きます。別のアプリ内で開いている場合は、メニューから「Safariで開く」を選びます。</li>
+      <li>Safariの共有ボタン（四角から上向きの矢印）を押し、「ホーム画面に追加」を選びます。</li>
+      <li>「Webアプリとして開く」が表示されたらオンにして、「追加」を押します。</li>
+      <li>ホーム画面の「APKG 新版」を開き、「APKGを選ぶ」から学習を始めます。</li>
+    </ol>
+  </dialog>
   <dialog id="options">
     <form id="options-form">
       <div class="dialog-heading">

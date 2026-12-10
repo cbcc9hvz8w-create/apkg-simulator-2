@@ -87,7 +87,7 @@ select, input[inputmode] {
 #counts [aria-current="true"] { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; }
 #counts [data-kind="retry"] { color: #9d332a; }
 
-#options, #gamepad-settings {
+#options, #gamepad-settings, #install-guide {
   width: min(calc(100% - 1.5rem), 31rem);
   max-height: 90dvh;
   border: 1px solid var(--line);
@@ -95,6 +95,8 @@ select, input[inputmode] {
   color: inherit;
   background: #fff;
 }
+#install-guide ol { padding-inline-start: 1.5rem; margin-bottom: 0; }
+#install-guide li + li { margin-block-start: .55rem; }
 #gamepad-settings ul { padding: 0; list-style: none; }
 #gamepad-settings li { display: flex; align-items: center; justify-content: space-between; gap: .8rem; padding: .25rem 0; }
 #gamepad-settings li button { min-width: 4rem; flex-shrink: 0; }
