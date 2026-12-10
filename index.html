@@ -9,8 +9,8 @@
   <meta name="apple-mobile-web-app-title" content="APKG 新版">
   <meta name="theme-color" content="#f4f5f7">
   <title>APKG Simulator 新版</title>
-  <script type="module" crossorigin src="./assets/index-g4MrHHl8.js"></script>
-  <link rel="stylesheet" crossorigin href="./assets/index-C7hYnJ1z.css">
+  <script type="module" crossorigin src="./assets/index-7vJEz5Tz.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-B1fD3qWF.css">
 </head>
 <body>
   <header id="library-toolbar">
@@ -29,16 +29,14 @@
       <h2 id="library-title">デッキ</h2>
       <p id="library-summary" hidden></p>
       <p id="library-empty">「.apkgを読み込む」から、Ankiで書き出したデッキを読み込めます。</p>
-      <div id="library-current" hidden>
-        <div class="library-heading">
-          <label id="library-package-picker" hidden>読込済みのAPKG
-            <select id="library-packages"></select>
-          </label>
+      <p data-deck-status role="status"></p>
+      <ul id="library-packages" aria-label="読込済みのAPKG">
+        <li id="library-current" hidden>
+          <h3 id="library-current-package" hidden></h3>
+          <ul data-deck-rows></ul>
           <button id="library-resume" type="button" hidden>続きから演習</button>
-        </div>
-        <p data-deck-status role="status"></p>
-        <ul data-deck-rows></ul>
-      </div>
+        </li>
+      </ul>
     </section>
     <section id="deck" aria-label="演習" hidden>
       <nav id="study-nav" aria-label="カード操作">
@@ -122,6 +120,12 @@
       <button id="settings" type="button">演習設定</button>
       <button id="gamepad-button" type="button" hidden>ゲームパッド</button>
       <button id="study-update" type="button" hidden>更新確認</button>
+      <button id="progress-sync" type="button" hidden>学習記録を同期</button>
+      <div id="progress-sync-panel" hidden>
+        <p>別の端末にも同じAPKGを読み込んでください。採点、復習予定、履歴、フラグを同期します。</p>
+        <p id="progress-sync-status" role="status"></p>
+        <a href="/signin-with-chatgpt" target="_top" hidden>ChatGPTでサインイン</a>
+      </div>
       <button id="viewport-report-button" type="button">表示診断</button>
       <details id="viewport-report" hidden>
         <summary>画面サイズの記録</summary>
