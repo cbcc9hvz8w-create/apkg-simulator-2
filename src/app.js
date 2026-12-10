@@ -251,7 +251,7 @@ function readScope() {
   const selected = state.settings.scope;
   studyOptions = deckStudyOptions(collection.decks, state.settings);
   scopeLimits = studyOptions.limitsInScope(selected);
-  scopeCards = orderedCards(collection, selected, studyOptions.forDeck(selected));
+  scopeCards = orderedCards(collection, selected, studyOptions.forDeck(selected), studyOptions.ordersInScope(selected));
   const ids = state.settings.filteredStudy;
   if (!ids) return scopeCards;
   const byId = new Map(scopeCards.map(card => [card.id, card]));
@@ -544,7 +544,7 @@ function renderLibrary() {
     state.settings.deckNames?.[id] && !state.originalDecks.get(id).includes('::'));
   const totals = libraryRows({ ...entry, title: availablePackages.length > 1 && !renamedRoot ? title : undefined, today: id => {
     const options = studyOptions.forDeck(id);
-    const candidates = orderedCards(collection, id, options);
+    const candidates = orderedCards(collection, id, options, studyOptions.ordersInScope(id));
     return studyQueue(candidates, collection, state.progress, now, state.importedAt, options.dailyLimits,
       state.daily, studyOptions.limitsInScope(id), state.settings.hiddenToday, true).available;
   } });

@@ -139,17 +139,38 @@ export function cardsInScope(collection, scope) {
     !name || card.deckId === scope || collection.decks.get(card.deckId)?.startsWith(name + '::'));
 }
 
-export function orderedCards(collection, scope, settings = {}) {
-  const cards = cardsInScope(collection, scope)
-    .sort((left, right) => left.original.due - right.original.due || left.id - right.id);
-  if (settings.order !== 'shuffle') return cards;
-  let seed = settings.orderSeed >>> 0;
+function shuffleCards(cards, orderSeed) {
+  let seed = orderSeed >>> 0;
   for (let index = cards.length - 1; index > 0; index--) {
     seed = (Math.imul(seed, 1_664_525) + 1_013_904_223) >>> 0;
     const other = Math.floor(seed / 4_294_967_296 * (index + 1));
     [cards[index], cards[other]] = [cards[other], cards[index]];
   }
-  return cards;
+}
+
+export function orderedCards(collection, scope, settings = {}, subdeckOrders = new Map()) {
+  const cards = cardsInScope(collection, scope)
+    .sort((left, right) => left.original.due - right.original.due || left.id - right.id);
+  const groups = new Map();
+  for (const card of cards) {
+    const options = subdeckOrders.get(card.deckId);
+    if (!options) continue;
+    if (!groups.has(options)) groups.set(options, { cards: [], used: 0 });
+    groups.get(options).cards.push(card);
+  }
+
+  if (settings.order === 'shuffle') shuffleCards(cards, settings.orderSeed);
+  if (groups.size === 0) return cards;
+
+  // Keep each subdeck's positions in the parent queue, but fill those
+  // positions in the order chosen for that subdeck.
+  for (const [options, group] of groups) {
+    if (options.order === 'shuffle') shuffleCards(group.cards, options.orderSeed);
+  }
+  return cards.map(card => {
+    const group = groups.get(subdeckOrders.get(card.deckId));
+    return group ? group.cards[group.used++] : card;
+  });
 }
 
 function earlyRetry(progress) {

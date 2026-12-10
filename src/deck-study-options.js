@@ -46,9 +46,25 @@ export function deckStudyOptions(decks, settings) {
     return result;
   }
 
+  function ordersInScope(scope) {
+    const result = new Map();
+    for (const [id, parents] of ancestors) {
+      for (const deck of [...parents, id].reverse()) {
+        if (deck === scope) break;
+        const own = overrides[deck];
+        if (own?.order) {
+          result.set(id, own);
+          break;
+        }
+      }
+    }
+    return result;
+  }
+
   return {
     forDeck,
     limitsInScope,
+    ordersInScope,
     hasOverride: id => Object.hasOwn(overrides, id),
     inherited: id => forDeck(ancestors.get(id)?.at(-1)),
   };
