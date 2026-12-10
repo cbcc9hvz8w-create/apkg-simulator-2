@@ -6,6 +6,7 @@ from threading import Thread
 import sys
 
 from playwright.sync_api import expect, sync_playwright
+from browser_helpers import start_from_library
 
 ROOT = Path(__file__).resolve().parents[1]
 engine = sys.argv[1]
@@ -47,6 +48,7 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(QuietServer, directory=ROOT /
     page = browser.new_page(viewport={'width': 1280, 'height': 960}, has_touch=True)
     page.goto(f'http://127.0.0.1:{server.server_port}/')
     page.locator('#file').set_input_files(ROOT / 'test/fixtures/exam-layout.apkg')
+    start_from_library(page)
     body = page.frame_locator('#card').locator('body')
     expect(body.get_by_text('国試の合成問題 1')).to_be_visible()
     front = ['.qb-question-header', '.question-main', '.multiple-answer-options']

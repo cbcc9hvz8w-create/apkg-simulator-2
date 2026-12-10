@@ -8,6 +8,7 @@ from threading import Thread
 import sys
 
 from playwright.sync_api import expect, sync_playwright
+from browser_helpers import start_from_library
 
 ROOT = Path(__file__).resolve().parents[1]
 old_build = Path(sys.argv[1])
@@ -36,6 +37,7 @@ with TemporaryDirectory() as temp, sync_playwright() as playwright:
         page.goto(url)
         fixture = ROOT / 'test/fixtures/legacy.apkg'
         page.locator('#file').set_input_files(fixture)
+        start_from_library(page)
         initial = page.frame_locator('#card').locator('body')
         expect(initial.get_by_role('img', name='Synthetic test image')).to_have_js_property('naturalWidth', 1)
         page.get_by_role('button', name='答えを表示').click()
@@ -49,6 +51,7 @@ with TemporaryDirectory() as temp, sync_playwright() as playwright:
         copytree(ROOT / 'dist', site, dirs_exist_ok=True)
         page = context.new_page()
         page.goto(url)
+        start_from_library(page)
         card = page.frame_locator('#card').locator('body')
         expect(card).to_contain_text('A [...] and second omission')
         history_button = page.get_by_role('button', name='学習履歴', exact=True)

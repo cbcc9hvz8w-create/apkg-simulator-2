@@ -7,6 +7,7 @@ from threading import Thread
 import sys
 
 from playwright.sync_api import expect, sync_playwright
+from browser_helpers import start_from_library
 
 ROOT = Path(__file__).resolve().parents[1]
 fixture = Path(sys.argv[1])
@@ -27,6 +28,7 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(QuietServer, directory=ROOT /
     page.clock.set_fixed_time(datetime.fromtimestamp(started))
     page.goto(f'http://127.0.0.1:{server.server_port}/')
     page.locator('#file').set_input_files(fixture)
+    start_from_library(page)
     card = page.frame_locator('#card').locator('body')
     retry = page.locator('#counts [data-kind="retry"]')
     new = page.locator('#counts [data-kind="new"]')

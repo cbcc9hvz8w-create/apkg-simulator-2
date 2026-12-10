@@ -20,8 +20,22 @@
     <label class="file-action">APKGを選ぶ<input id="file" type="file" accept=".apkg"></label>
   </header>
   <main>
-    <section id="deck" aria-label="演習">
-      <p id="update-status" role="status"></p>
+    <p id="update-status" role="status"></p>
+    <p id="status" role="status"></p>
+    <section id="library" aria-labelledby="library-title">
+      <h2 id="library-title">デッキ一覧</h2>
+      <p id="library-empty">「APKGを選ぶ」から、Ankiで書き出したデッキを読み込めます。</p>
+      <ul id="library-packages" hidden></ul>
+      <div id="library-current" hidden>
+        <div class="library-heading">
+          <h3 id="library-package-title"></h3>
+          <button id="library-resume" type="button" hidden>続きから演習</button>
+        </div>
+        <p data-deck-status role="status"></p>
+        <ul data-deck-rows></ul>
+      </div>
+    </section>
+    <section id="deck" aria-label="演習" hidden>
       <div class="deck-toolbar">
         <div class="deck-title">
           <h2 id="title">APKGを読み込む</h2>
@@ -39,7 +53,6 @@
           <button id="start-sprint" type="button">Sprint</button>
         </div>
       </div>
-      <p id="status" role="status">Ankiから書き出したファイルを選んでください。</p>
       <iframe id="card" title="カード" sandbox="allow-same-origin" hidden></iframe>
       <p id="card-loading" role="status">画像を準備しています。</p>
     </section>
@@ -51,6 +64,7 @@
       <button id="end-sprint" type="button">制限なしで続ける</button>
     </div>
     <div class="progress-row">
+      <button id="back-to-library" type="button">← 一覧</button>
       <div id="counts"></div>
       <button id="undo" type="button" hidden>1つ戻す</button>
       <select id="flag" aria-label="フラグ" hidden>
@@ -142,8 +156,8 @@
       <h2 id="deck-list-title">デッキ一覧</h2>
       <button id="close-deck-list" type="button" aria-label="閉じる">×</button>
     </div>
-    <p id="deck-list-status" role="status"></p>
-    <ul id="deck-list-rows"></ul>
+    <p data-deck-status id="deck-list-status" role="status"></p>
+    <ul data-deck-rows id="deck-list-rows"></ul>
   </dialog>
   <dialog id="history-dialog" aria-labelledby="history-title">
     <div class="dialog-heading">

@@ -42,6 +42,7 @@ main, #deck { min-height: 0; }
 #deck { max-width: 960px; margin: 0 auto; padding: .8rem 1rem; }
 #status, #update-status { color: #5b635b; margin: .4rem 0; }
 #status:empty, #update-status:empty { display: none; }
+main > :is(#status, #update-status) { max-width: 960px; margin-inline: auto; padding-inline: 1rem; }
 #card { display: block; width: 100%; height: min(72dvh, 800px); border: 1px solid var(--line); background: white; }
 footer { position: sticky; bottom: 0; border-top: 1px solid var(--line); text-align: center; padding-bottom: max(.65rem, env(safe-area-inset-bottom)); }
 #counts { margin-bottom: .3rem; font-size: .875rem; color: #305a99; }
@@ -244,9 +245,9 @@ select, input[inputmode] {
   color: inherit;
   background: white;
 }
-#deck-list-rows, #deck-list-rows ul { list-style: none; padding-left: 0; }
-#deck-list-rows ul { padding-inline-start: min(3vw, .8rem); }
-#deck-list-rows li { margin: .45rem 0; }
+[data-deck-rows], [data-deck-rows] ul, #library-packages { list-style: none; padding-left: 0; }
+[data-deck-rows] ul { padding-inline-start: min(3vw, .8rem); }
+[data-deck-rows] li { margin: .45rem 0; }
 .deck-list-row {
   width: 100%;
   display: flex;
@@ -258,5 +259,15 @@ select, input[inputmode] {
 }
 .deck-list-row span { flex: none; font-size: .85rem; color: #305a99; }
 .deck-list-row[aria-current="true"] { border-color: #305a99; background: #eef3fa; }
-#deck-list summary { width: fit-content; padding: .5rem .35rem; cursor: pointer; }
-#deck-list-status:empty { display: none; }
+:is(#deck-list, #library) summary { width: fit-content; padding: .5rem .35rem; cursor: pointer; }
+[data-deck-status]:empty { display: none; }
+
+#library { max-width: 48rem; margin-inline: auto; padding: 1rem; }
+#library-title { font-size: 1.25rem; }
+.library-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .6rem; margin-top: 1.1rem; }
+.library-heading h3 { margin: 0; font-size: 1rem; font-weight: 500; color: #5b635b; overflow-wrap: anywhere; }
+#library-packages { display: flex; flex-wrap: wrap; gap: .5rem; }
+#library-packages li { min-width: 0; }
+#library-packages button { overflow-wrap: anywhere; text-align: left; }
+#library-packages button:disabled { color: #305a99; border-color: currentColor; }
+body[data-view="library"] #packages-label { display: none; }

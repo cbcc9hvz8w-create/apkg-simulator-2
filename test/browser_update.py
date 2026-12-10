@@ -8,6 +8,7 @@ from threading import Thread
 import sys
 
 from playwright.sync_api import expect, sync_playwright
+from browser_helpers import start_from_library
 
 ROOT = Path(__file__).resolve().parents[1]
 new_build = Path(sys.argv[1])
@@ -46,12 +47,14 @@ with TemporaryDirectory() as temp, sync_playwright() as playwright:
             expect(message).to_have_text('更新の確認にはインターネット接続が必要です。')
             context.set_offline(False)
         page.locator('#file').set_input_files(ROOT / 'test/fixtures/modern.apkg')
+        start_from_library(page)
         page.get_by_role('button', name='答えを表示').click()
         page.locator('[data-grade="again"]').click()
         card = page.frame_locator('#card').locator('body')
         expect(card).to_contain_text('検証問題 2')
         other = context.new_page()
         other.goto(url)
+        start_from_library(other)
         other.wait_for_function('Boolean(navigator.serviceWorker.controller)')
 
         copytree(new_build, site, dirs_exist_ok=True)

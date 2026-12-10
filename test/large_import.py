@@ -10,6 +10,7 @@ import json
 import sys
 
 from playwright.sync_api import expect, sync_playwright
+from browser_helpers import start_from_library
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -50,6 +51,7 @@ with TemporaryDirectory() as tmp, ThreadingHTTPServer(
     image = card.get_by_role('img', name='Synthetic test image')
     start = monotonic()
     page.locator('#file').set_input_files(archive)
+    start_from_library(page)
     expect(image).to_have_js_property('naturalWidth', 1, timeout=90_000)
     elapsed = monotonic() - start
     archive.unlink()

@@ -2,11 +2,11 @@ import { deckTree } from './deck-tree.js';
 
 const collator = new Intl.Collator('ja', { numeric: true });
 const format = value => value.toLocaleString('ja-JP');
+const expanded = new Map();
 
-export function setupDeckList(dialog, onSelect) {
-  const rows = dialog.querySelector('#deck-list-rows');
-  const status = dialog.querySelector('#deck-list-status');
-  const expanded = new Map();
+function setupDeckRows(panel, onSelect) {
+  const rows = panel.querySelector('[data-deck-rows]');
+  const status = panel.querySelector('[data-deck-status]');
   let pending = false;
 
   function row(node, selected, expansion, includeChildren) {
@@ -52,20 +52,13 @@ export function setupDeckList(dialog, onSelect) {
     try {
       const value = button.dataset.scope;
       await onSelect(value ? Number(value) : undefined);
-      dialog.close();
     } catch (error) {
       status.textContent = error instanceof Error ? error.message : 'デッキを切り替えられませんでした。';
     } finally {
       pending = false;
     }
   });
-  dialog.querySelector('#close-deck-list').addEventListener('click', () => {
-    if (!pending) dialog.close();
-  });
-  dialog.addEventListener('cancel', event => { if (pending) event.preventDefault(); });
-
-  return ({ id, collection, cards, progress, selected }) => {
-    if (dialog.open) return;
+  const render = ({ id, collection, cards, progress, selected }) => {
     const root = deckTree(collection.decks, cards, progress);
     if (!expanded.has(id)) expanded.set(id, new Set());
     const expansion = expanded.get(id);
@@ -74,6 +67,26 @@ export function setupDeckList(dialog, onSelect) {
     rows.replaceChildren(row(root, selected, expansion, false),
       ...children.map(child => row(child, selected, expansion, true)));
     status.textContent = '';
+  };
+  return { render, busy: () => pending };
+}
+
+export function setupDeckLibrary(panel, onSelect) {
+  return setupDeckRows(panel, onSelect).render;
+}
+
+export function setupDeckList(dialog, onSelect) {
+  const list = setupDeckRows(dialog, async value => {
+    await onSelect(value);
+    dialog.close();
+  });
+  dialog.querySelector('#close-deck-list').addEventListener('click', () => {
+    if (!list.busy()) dialog.close();
+  });
+  dialog.addEventListener('cancel', event => { if (list.busy()) event.preventDefault(); });
+  return state => {
+    if (dialog.open) return;
+    list.render(state);
     dialog.showModal();
   };
 }

@@ -6,6 +6,7 @@ from threading import Thread
 import sys
 
 from playwright.sync_api import expect, sync_playwright
+from browser_helpers import start_from_library
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -30,6 +31,7 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(QuietServer, directory=ROOT /
     })()""")
     page.goto(f'http://127.0.0.1:{server.server_port}/')
     page.locator('#file').set_input_files(ROOT / 'test/fixtures/modern.apkg')
+    start_from_library(page)
     card = page.frame_locator('#card').locator('body')
     expect(card).to_contain_text('検証問題 1')
     expect(card).not_to_contain_text('検証解答')
@@ -73,6 +75,7 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(QuietServer, directory=ROOT /
     expect(page.locator('#sprint-controls')).to_be_hidden()
     stale = page.context.new_page()
     stale.goto(f'http://127.0.0.1:{server.server_port}/')
+    start_from_library(stale)
     expect(stale.frame_locator('#card').locator('body')).to_contain_text('検証問題 1')
     stale.get_by_role('button', name='答えを表示').click()
     page.bring_to_front()
@@ -183,6 +186,7 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(QuietServer, directory=ROOT /
     capped = browser.new_page(viewport={'width': 390, 'height': 720})
     capped.goto(f'http://127.0.0.1:{server.server_port}/')
     capped.locator('#file').set_input_files(ROOT / 'test/fixtures/modern.apkg')
+    start_from_library(capped)
     capped.get_by_role('button', name='演習設定').click()
     limit = capped.get_by_role('textbox', name='新規カードの上限')
     expect(limit).to_have_value('9999')
@@ -230,6 +234,7 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(QuietServer, directory=ROOT /
     occlusion = browser.new_page(viewport={'width': 1180, 'height': 820}, has_touch=True)
     occlusion.goto(f'http://127.0.0.1:{server.server_port}/')
     occlusion.locator('#file').set_input_files(ROOT / 'test/fixtures/occlusion.apkg')
+    start_from_library(occlusion)
     masked = occlusion.frame_locator('#card').locator('#image-occlusion-container img')
     toggle = occlusion.get_by_role('button', name='マスクを表示／非表示')
 

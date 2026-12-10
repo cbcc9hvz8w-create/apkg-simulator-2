@@ -8,6 +8,7 @@ from threading import Thread
 import sys
 
 from playwright.sync_api import expect, sync_playwright
+from browser_helpers import start_from_library
 
 ROOT = Path(__file__).resolve().parents[1]
 engine = sys.argv[1]
@@ -52,6 +53,7 @@ with TemporaryDirectory() as folder, sync_playwright() as playwright:
         expect(added.get_by_role('button', name='更新確認')).to_be_visible()
         expect(added.get_by_role('button', name='ホーム画面に追加', exact=True)).to_be_hidden()
         added.locator('#file').set_input_files(ROOT / 'test/fixtures/modern.apkg')
+        start_from_library(added)
         card = added.frame_locator('#card').locator('body')
         expect(card).to_contain_text('検証問題 1')
         added.get_by_role('button', name='答えを表示', exact=True).click()

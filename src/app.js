@@ -13,7 +13,7 @@ import { setupOriginalDeckSettings } from './original-deck-settings-dialog.js';
 import { setupImageViewer } from './image-viewer.js';
 import { setupCardBrowser } from './card-browser.js';
 import { setupHistoryDialog } from './history-dialog.js';
-import { setupDeckList } from './deck-list.js';
+import { setupDeckLibrary, setupDeckList } from './deck-list.js';
 import { basicCard, editedCards, editNote } from './note-edits.js';
 import { listenForGamepad } from './gamepad.js';
 import { commandForButton } from './gamepad-bindings.js';
@@ -46,6 +46,9 @@ const imageViewer = document.querySelector('#image-viewer');
 const cardBrowser = document.querySelector('#card-browser');
 const historyDialog = document.querySelector('#history-dialog');
 const deckList = document.querySelector('#deck-list');
+const library = document.querySelector('#library');
+const studyPanel = document.querySelector('#deck');
+const resumeStudy = document.querySelector('#library-resume');
 const openHistory = setupHistoryDialog(historyDialog, loadReviewHistory);
 const openImage = setupImageViewer(imageViewer);
 const showImage = document.querySelector('#show-image');
@@ -88,6 +91,17 @@ let pendingImport;
 let refreshTimer;
 let toastTimer;
 let sprintTimer;
+let availablePackages = [];
+let studying = history.state?.apkgStudy === true;
+
+function updateView(next) {
+  studying = next;
+  history.replaceState({ ...history.state, apkgStudy: next }, '');
+  document.body.dataset.view = next ? 'study' : 'library';
+  library.hidden = next;
+  studyPanel.hidden = !next;
+  controls.hidden = !next;
+}
 
 function updateSprint() {
   clearTimeout(sprintTimer);
@@ -131,6 +145,7 @@ function update(preferredId) {
   clearTimeout(refreshTimer);
   releaseMedia?.();
   releaseMedia = undefined;
+  if (!studying) return;
 
   const now = Date.now();
   const queue = studyQueue(cards, state.collection, state.progress, now,
@@ -203,11 +218,12 @@ async function startSession() {
   for (const [id, name] of choices) scope.add(new Option(name, id));
   scope.value = state.settings.scope ?? '';
   document.querySelector('#deck-tools').hidden = false;
-  const imports = await listPackages();
-  packages.replaceChildren(...imports.map(item => new Option(item.name, item.id)));
+  availablePackages = await listPackages();
+  packages.replaceChildren(...availablePackages.map(item => new Option(item.name, item.id)));
   packages.value = state.id;
-  document.querySelector('#packages-label').hidden = imports.length < 2;
+  document.querySelector('#packages-label').hidden = availablePackages.length < 2;
   setScope();
+  if (!studying) renderLibrary();
 }
 
 async function persist(changes, historyChange) {
@@ -255,7 +271,7 @@ file.addEventListener('change', () => {
 });
 
 function revealAnswer() {
-  if (busy || !current || answer || dialogOpen() || isStudyPaused() || frame.hasAttribute('data-preparing')) return;
+  if (busy || !studying || !current || answer || dialogOpen() || isStudyPaused() || frame.hasAttribute('data-preparing')) return;
   answer = true;
   update(current.id);
 }
@@ -324,12 +340,59 @@ scope.addEventListener('change', () => run(async () => {
 }));
 
 const openDeckList = setupDeckList(deckList, selectScope);
-document.querySelector('#decks-button').addEventListener('click', () => {
-  if (busy || !state || dialogOpen()) return;
-  openDeckList({
+function deckListState() {
+  return {
     id: state.id, collection: state.collection, progress: state.progress, selected: state.settings.scope,
     cards: applyStudyReset(allSourceCards(), state.settings.resetIds),
-  });
+  };
+}
+
+function resumeFromLibrary() {
+  updateView(true);
+  setScope();
+}
+
+const libraryRows = setupDeckLibrary(library, selected => run(async () => {
+  await selectScope(selected);
+  resumeFromLibrary();
+}, library.querySelector('[data-deck-status]')));
+const libraryPackages = document.querySelector('#library-packages');
+
+function renderLibrary() {
+  status.textContent = '';
+  document.querySelector('#library-empty').hidden = Boolean(state);
+  document.querySelector('#library-current').hidden = !state;
+  if (!state) return;
+  libraryPackages.hidden = availablePackages.length < 2;
+  libraryPackages.replaceChildren(...availablePackages.map(({ id, name }) => {
+    const row = document.createElement('li');
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = name;
+    button.dataset.packageId = id;
+    button.disabled = id === state.id;
+    row.append(button);
+    return row;
+  }));
+  document.querySelector('#library-package-title').textContent = state.filename;
+  resumeStudy.hidden = !Object.keys(state.progress).length && !state.settings.scope;
+  libraryRows(deckListState());
+}
+
+libraryPackages.addEventListener('click', event => {
+  const id = event.target.closest('button[data-package-id]')?.dataset.packageId;
+  if (id) run(() => openPackage(id));
+});
+resumeStudy.addEventListener('click', () => { if (state && !busy) resumeFromLibrary(); });
+document.querySelector('#back-to-library').addEventListener('click', () => {
+  if (busy || dialogOpen()) return;
+  updateView(false);
+  update();
+  renderLibrary();
+});
+document.querySelector('#decks-button').addEventListener('click', () => {
+  if (busy || !state || dialogOpen()) return;
+  openDeckList(deckListState());
 });
 
 function openOptions() {
@@ -505,7 +568,7 @@ form.addEventListener('submit', event => {
 });
 
 function handleStudyKeys(event) {
-  if (dialogOpen() || event.defaultPrevented || event.repeat ||
+  if (!studying || dialogOpen() || event.defaultPrevented || event.repeat ||
       event.target.closest?.('input,button,select,textarea,[contenteditable]')) return;
   if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'z') {
     if (undoButton.hidden) return;
@@ -550,11 +613,12 @@ showImage.addEventListener('click', () => {
   const image = frame.contentDocument?.querySelector('img[src]');
   if (!busy && image) openImage(image);
 });
-packages.addEventListener('change', () => run(async () => {
-  await selectPackage(packages.value);
+async function openPackage(id) {
+  await selectPackage(id);
   state = await loadSession();
   await startSession();
-}));
+}
+packages.addEventListener('change', () => run(() => openPackage(packages.value)));
 const gamepadButton = document.querySelector('#gamepad-button');
 gamepadButton.hidden = !navigator.getGamepads;
 gamepadButton.addEventListener('click', () => {
@@ -566,7 +630,7 @@ listenForGamepad({
       gamepadSettings.capture(button);
       return;
     }
-    if (busy || dialogOpen() || !state) return;
+    if (busy || dialogOpen() || !state || !studying) return;
     const command = commandForButton(button, answer ? 'answer' : 'question', gamepadSettings.bindings, standard);
     if (command === 'undo') undo();
     else if (command === 'sprint' && !sprintControls.hidden) {
@@ -576,13 +640,14 @@ listenForGamepad({
     else if (command && Object.hasOwn(grades, command)) gradeCard(command);
   },
   onScroll(distance) {
-    if (current && !dialogOpen()) frame.contentWindow?.scrollBy({ top: distance, behavior: 'instant' });
+    if (current && studying && !dialogOpen()) frame.contentWindow?.scrollBy({ top: distance, behavior: 'instant' });
   },
 });
 document.addEventListener('visibilitychange', () => { if (state && !current && !document.hidden) update(); });
 
 await run(async () => {
   state = await loadSession();
+  updateView(Boolean(state && studying));
   if (state) await startSession();
 });
 
