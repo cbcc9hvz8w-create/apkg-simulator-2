@@ -309,13 +309,13 @@ async function importFile(chosen, expectedId, download) {
   const { id, collection } = await importApkg(chosen, expectedId);
   status.textContent = 'カードを端末に保存しています。';
   let archive;
-  if (download) archive = { id, size: chosen.size };
+  if (download) archive = { id, size: chosen.size, account: download.account };
   else if (collection.mediaIndex.size || cloudSyncEnabled) {
     archive = await saveArchive(id, chosen, (saved, total) => {
       status.textContent = `端末に保存しています（${Math.floor(saved / total * 100)}％）`;
     });
   }
-  await savePackage(id, chosen.name, collection, archive, chosen.size, download);
+  await savePackage(id, chosen.name, collection, archive, chosen.size);
   state = await loadSession();
   await startSession();
 }

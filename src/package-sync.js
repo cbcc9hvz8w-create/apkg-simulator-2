@@ -18,7 +18,7 @@ async function fileSession(key) {
       });
       if (response.status === 503) throw new Error('このサイトではAPKG本体の同期を利用できません。');
       if (!response.ok) throw new Error('APKGの通信を完了できませんでした。もう一度お試しください。');
-      return response.headers.get('content-type')?.startsWith('application/octet-stream') ? await response.blob() : await response.json();
+      return response.headers.get('content-type')?.startsWith('application/octet-stream') ? await response.arrayBuffer() : await response.json();
     } catch (error) {
       if (abort.signal.aborted) throw new Error('通信が時間内に終わりませんでした。もう一度お試しください。');
       throw error;
@@ -79,18 +79,18 @@ async function receivePackage(metadata, key, report) {
   for (let index = 0; index < total; index++) {
     const length = partSize(metadata.size, index);
     let chunk = await loadDownloadPart(account, metadata.id, index);
-    if (!(chunk instanceof Blob) || chunk.size !== length) {
+    if (!(chunk instanceof ArrayBuffer) || chunk.byteLength !== length) {
       chunk = await request(`/${metadata.id}/parts/${index}`);
-      if (!(chunk instanceof Blob) || chunk.size !== length) {
+      if (!(chunk instanceof ArrayBuffer) || chunk.byteLength !== length) {
         throw new Error('受け取ったAPKGのサイズが一致しません。');
       }
       await saveDownloadPart(account, metadata.id, index, chunk);
     }
-    parts.push(chunk);
+    parts.push(new Blob([chunk]));
     report(index + 1, total);
   }
   const file = new File(parts, metadata.name, { type: 'application/zip' });
-  return { file, account, parts };
+  return { file, account, total };
 }
 
 export function setupPackageSync(panel, { key, packageInUse, importPackage, transferState, canStart }) {
@@ -146,7 +146,7 @@ export function setupPackageSync(panel, { key, packageInUse, importPackage, tran
     try {
       await importPackage(download, entry.id);
     } catch (error) {
-      if (error.code === 'package_mismatch') await clearDownloadParts(download.account, entry.id, download.parts.length);
+      if (error.code === 'package_mismatch') await clearDownloadParts(download.account, entry.id, download.total);
       throw error;
     }
     status.textContent = 'APKGを受け取り、デッキ一覧に追加しました。';

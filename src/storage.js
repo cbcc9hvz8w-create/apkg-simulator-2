@@ -112,8 +112,8 @@ async function loadArchiveEntry(key) {
   }
 }
 
-export async function loadArchiveChunk(id, index) {
-  const chunk = await loadArchiveEntry([id, index]);
+export async function loadArchiveChunk({ id, account }, index) {
+  const chunk = await loadArchiveEntry(account ? downloadPartKey(account, id, index) : [id, index]);
   return chunk instanceof Blob ? chunk.arrayBuffer() : chunk;
 }
 
@@ -125,9 +125,9 @@ export function loadDownloadPart(account, id, index) {
   return loadArchiveEntry(downloadPartKey(account, id, index));
 }
 
-export function saveDownloadPart(account, id, index, blob) {
+export function saveDownloadPart(account, id, index, bytes) {
   return write(['archiveChunks'], transaction => {
-    transaction.objectStore('archiveChunks').put(blob, downloadPartKey(account, id, index));
+    transaction.objectStore('archiveChunks').put(bytes, downloadPartKey(account, id, index));
   });
 }
 
@@ -149,17 +149,8 @@ function packageSummary(name, cards, progress, settings, addedCards = []) {
   return { name, total: cards.length + addedCards.length, fresh };
 }
 
-export async function savePackage(id, filename, collection, archive, byteSize, download) {
-  const stores = ['packages', 'settings', 'catalog', 'progress'];
-  if (download) stores.push('archiveChunks');
-  await write(stores, transaction => {
-    if (download) {
-      const chunks = transaction.objectStore('archiveChunks');
-      for (const [index, part] of download.parts.entries()) {
-        chunks.put(part, [id, index]);
-        chunks.delete(downloadPartKey(download.account, id, index));
-      }
-    }
+export async function savePackage(id, filename, collection, archive, byteSize) {
+  await write(['packages', 'settings', 'catalog', 'progress'], transaction => {
     const packages = transaction.objectStore('packages');
     const existing = packages.get(id);
     existing.onsuccess = () => packages.put({

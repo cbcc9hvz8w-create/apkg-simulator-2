@@ -2,10 +2,10 @@ import { Reader } from '@zip.js/zip.js';
 import { ARCHIVE_CHUNK_SIZE, loadArchiveChunk } from './storage.js';
 
 export class ArchiveReader extends Reader {
-  constructor({ id, size }) {
+  constructor(archive) {
     super();
-    this.id = id;
-    this.size = size;
+    this.archive = archive;
+    this.size = archive.size;
   }
 
   async readUint8Array(offset, length) {
@@ -17,7 +17,7 @@ export class ArchiveReader extends Reader {
       if (this.last?.index !== index) {
         this.last = {
           index,
-          promise: loadArchiveChunk(this.id, index).then(bytes => new Uint8Array(bytes)),
+          promise: loadArchiveChunk(this.archive, index).then(bytes => new Uint8Array(bytes)),
         };
       }
       const chunk = await this.last.promise;
