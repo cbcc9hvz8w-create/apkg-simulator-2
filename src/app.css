@@ -620,3 +620,13 @@ body[data-view="study"] #migration-notice { display: none; }
 #answer-timer { display: block; text-align: center; font-size: .8rem; font-variant-numeric: tabular-nums; }
 #answer-timer[hidden] { display: none; }
 .options-switch small { display: block; color: #686b63; }
+
+#card-tags-editor {
+  display: flex;
+  flex: 1 0 100%;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+#card-tags-editor[hidden] { display: none; }
+#card-tags-input { flex: 1 1 14rem; min-width: 0; }

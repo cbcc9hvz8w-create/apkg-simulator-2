@@ -16,7 +16,7 @@ test('shared hosts keep accounts separate and reject a stale sync write', async 
     };
     const origin = 'https://example.test';
     const url = origin + '/api/sync/v1/progress/' + 'a'.repeat(64);
-    async function request(key, body, from = origin, withOptions = false, withCards = false, steps = 0, dayLimits = 0, suspensions = false, reviewOrder = 0, interday = false, presets = false, answerTimer = false, newCardOrder = false) {
+    async function request(key, body, from = origin, withOptions = false, withCards = false, steps = 0, dayLimits = 0, suspensions = false, reviewOrder = 0, interday = false, presets = false, answerTimer = false, newCardOrder = false, tagEdits = false) {
       const headers = { origin: from };
       if (key) {
         headers.Authorization = `Bearer ${key}`;
@@ -27,7 +27,7 @@ test('shared hosts keep accounts separate and reject a stale sync write', async 
         deckOptions: withOptions ? '1' : '0', cards: withCards ? '1' : '0', steps: String(steps),
         dayLimits: String(dayLimits), suspensions: suspensions ? '1' : '0', reviewOrder: String(reviewOrder),
         interday: interday ? '1' : '0',
-        presets: presets ? '1' : '0', answerTimer: answerTimer ? '1' : '0', newCardOrder: newCardOrder ? '1' : '0',
+        presets: presets ? '1' : '0', answerTimer: answerTimer ? '1' : '0', newCardOrder: newCardOrder ? '1' : '0', tagEdits: tagEdits ? '1' : '0',
       }), {
         method: body ? 'PUT' : 'GET', headers, body: body ? JSON.stringify(body) : undefined,
       }), database);
@@ -241,6 +241,13 @@ test('shared hosts keep accounts separate and reject a stale sync write', async 
     assert.equal((await reviewClient(undefined, 3)).status, 426);
     assert.equal((await reviewClient({ revision: 21, snapshot: newOrdering }, 3)).status, 426);
     assert.deepEqual(await (await reviewClient(undefined, 4)).json(), { revision: 21, snapshot: advancedReview });
+    const tagged = { ...advancedReview, cardChanges: { edits: {}, added: [], tagEdits: { 42: ['国試::眼科'], 53: [] } } };
+    const taggingClient = (body, enabled) => request(firstKey, body, origin, true, true, 2, 4, true, 4, true, true, true, true, enabled);
+    assert.equal((await taggingClient({ revision: 21, snapshot: tagged }, false)).status, 426);
+    assert.equal((await taggingClient({ revision: 21, snapshot: tagged }, true)).status, 200);
+    assert.equal((await taggingClient(undefined, false)).status, 426);
+    assert.equal((await taggingClient({ revision: 22, snapshot: advancedReview }, false)).status, 426);
+    assert.deepEqual(await (await taggingClient(undefined, true)).json(), { revision: 22, snapshot: tagged });
   } finally {
     sqlite.close();
   }

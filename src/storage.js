@@ -342,7 +342,7 @@ export async function readSyncSnapshot(id, { withOptions = false, withCards = fa
     }
     const cardChanges = readCardChanges(progress);
     if (!withCards && cardChanges) {
-      throw new Error('カードを追加・編集したデッキを移すには、同期IDを使ってください。');
+      throw new Error('カードやタグを編集したデッキを移すには、同期IDを使ってください。');
     }
     const settings = progress?.settings ?? {};
     const snapshot = learningSnapshot(progress, history);
@@ -419,7 +419,8 @@ export function saveSyncSnapshot(id, expectedRevision, checkpoint, snapshot) {
         const count = history.count(id);
         count.onsuccess = () => {
           if (prior || count.result || hasProgress(learningSnapshot(current, [])) ||
-              current?.addedCards?.length || Object.keys(current?.edits ?? {}).length) {
+              current?.addedCards?.length || Object.keys(current?.edits ?? {}).length ||
+              Object.keys(current?.settings?.tagEdits ?? {}).length) {
             reject(new Error('このAPKGには学習記録や編集があります。上書きはできません。'));
             transaction.abort();
             return;
@@ -439,6 +440,7 @@ export function saveSyncSnapshot(id, expectedRevision, checkpoint, snapshot) {
           next.addedCards = snapshot.cardChanges.added.map(makeBasicCard);
           next.edits = snapshot.cardChanges.edits;
         }
+        if (checkpoint) settings.tagEdits = snapshot.cardChanges?.tagEdits;
         settings.flags = snapshot.flags;
         settings.suspensions = snapshot.suspensions;
         settings.resetIds = snapshot.resetIds;

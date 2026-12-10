@@ -2,6 +2,7 @@ import { cardLabel, plainText } from './card-label.js';
 
 import { cardSearch, normalizeSearch, sortBrowserCards } from './card-search.js';
 import { setupSavedCardSearches } from './saved-card-searches.js';
+import { cardTsv } from './card-tsv.js';
 
 const BATCH_SIZE = 50;
 const DUE_FORMAT = new Intl.DateTimeFormat('ja-JP', {
@@ -26,7 +27,7 @@ function statusLabel(item) {
   return item.isDue ? '期限' : '復習';
 }
 
-export function setupCardBrowser(dialog, { getCards, getSchedule, getDecks, renderPreview, onSave, onAdd, onStudy, onReset, onSuspend, getSavedSearches, saveSearches }) {
+export function setupCardBrowser(dialog, { getCards, getSchedule, getDecks, renderPreview, onSave, onAdd, onStudy, onReset, onSuspend, onTags, getSavedSearches, saveSearches }) {
   const title = dialog.querySelector('#browser-title');
   const search = dialog.querySelector('#card-search');
   const input = dialog.querySelector('#card-query');
@@ -40,6 +41,15 @@ export function setupCardBrowser(dialog, { getCards, getSchedule, getDecks, rend
   const resetSelected = dialog.querySelector('#reset-selected-cards');
   const suspendSelected = dialog.querySelector('#suspend-selected-cards');
   const studyStatus = dialog.querySelector('#browser-study-status');
+  const addTags = dialog.querySelector('#add-card-tags');
+  const removeTags = dialog.querySelector('#remove-card-tags');
+  const tagEditor = dialog.querySelector('#card-tags-editor');
+  const tagLabel = dialog.querySelector('#card-tags-label');
+  const tagInput = dialog.querySelector('#card-tags-input');
+  const applyTags = dialog.querySelector('#apply-card-tags');
+  const exportTsv = dialog.querySelector('#export-cards-tsv');
+  const tsvDownload = dialog.querySelector('#card-tsv-download');
+  let deletingTags = false;
   const editor = dialog.querySelector('#card-edit');
   const fields = dialog.querySelector('#card-fields');
   const addDeck = dialog.querySelector('#add-deck');
@@ -115,6 +125,12 @@ export function setupCardBrowser(dialog, { getCards, getSchedule, getDecks, rend
     disposePreview = renderPreview(previewFrame, card);
   }
 
+  function clearTsvDownload() {
+    const url = tsvDownload.getAttribute('href');
+    if (url) URL.revokeObjectURL(url);
+    tsvDownload.removeAttribute('href');
+  }
+
   function updateStudyActions() {
     const blocked = pending || input.value !== appliedQuery;
     select.disabled = Boolean(pending) || (!selecting && !resultIds.length);
@@ -130,6 +146,13 @@ export function setupCardBrowser(dialog, { getCards, getSchedule, getDecks, rend
       ? '選んだカードを再開' : '選んだカードを一時停止';
     studySelected.textContent = `選んだカードを演習（${selectedIds.size.toLocaleString('ja-JP')}枚）`;
     select.textContent = selecting ? '選択を終了' : 'カードを選択';
+    for (const button of [addTags, removeTags]) {
+      button.hidden = !selecting;
+      button.disabled = studySelected.disabled;
+    }
+    if (!selectedIds.size) tagEditor.hidden = true;
+    applyTags.disabled = studySelected.disabled || !tagInput.value.trim();
+    exportTsv.disabled = Boolean(blocked) || !resultIds.length || (selecting && !selectedIds.size);
     search.toggleAttribute('data-selecting', selecting);
   }
 
@@ -352,6 +375,44 @@ export function setupCardBrowser(dialog, { getCards, getSchedule, getDecks, rend
     await onSuspend(ids, suspend);
     return suspend ? '選んだカードを一時停止しました。' : '選んだカードを再開しました。';
   }, 'カードの一時停止を変更できませんでした。'));
+  function startTagEdit(removing) {
+    deletingTags = removing;
+    tagLabel.textContent = removing ? '削除するタグ（空白区切り）' : '追加するタグ（空白区切り）';
+    tagInput.value = '';
+    tagEditor.hidden = false;
+    updateStudyActions();
+    tagInput.focus();
+  }
+
+  addTags.addEventListener('click', () => startTagEdit(false));
+  removeTags.addEventListener('click', () => startTagEdit(true));
+  dialog.querySelector('#cancel-card-tags').addEventListener('click', () => {
+    tagEditor.hidden = true;
+    (deletingTags ? removeTags : addTags).focus();
+  });
+  tagInput.addEventListener('input', updateStudyActions);
+  tagInput.addEventListener('keydown', event => {
+    if (event.key === 'Enter' && !event.isComposing) {
+      event.preventDefault();
+      if (!applyTags.disabled) applyTags.click();
+    }
+  });
+  applyTags.addEventListener('click', () => applySelection(
+    ids => onTags(ids, tagInput.value, deletingTags), 'タグを保存できませんでした。',
+  ));
+
+  exportTsv.addEventListener('click', () => {
+    const ids = selecting ? resultIds.filter(id => selectedIds.has(id)) : resultIds;
+    const byId = new Map(getCards().map(card => [card.id, card]));
+    const cards = ids.map(id => byId.get(id)).filter(Boolean);
+    if (!cards.length) return;
+    const { decks, exportName } = getDecks();
+    clearTsvDownload();
+    tsvDownload.href = URL.createObjectURL(cardTsv(cards, new Map(decks)));
+    tsvDownload.download = `${exportName.replace(/[\\/:*?"<>|]/gu, '_') || 'deck'}-cards.tsv`;
+    tsvDownload.click();
+    studyStatus.textContent = `${cards.length.toLocaleString('ja-JP')}枚を書き出しました。`;
+  });
   sort.addEventListener('change', () => {
     tileLimit = BATCH_SIZE;
     showResults();
@@ -402,6 +463,8 @@ export function setupCardBrowser(dialog, { getCards, getSchedule, getDecks, rend
     else dialog.close();
   });
   dialog.addEventListener('close', () => {
+    clearTsvDownload();
+    tagEditor.hidden = true;
     if (!dialog.open) clearPreview();
   });
   dialog.addEventListener('cancel', event => { if (pending || savedSearches.pending) event.preventDefault(); });

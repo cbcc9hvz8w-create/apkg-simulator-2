@@ -519,6 +519,16 @@
           <button id="study-selected-cards" type="button" hidden disabled>選んだカードを演習</button>
           <button id="suspend-selected-cards" type="button" hidden disabled>選んだカードを一時停止</button>
           <button id="reset-selected-cards" type="button" hidden disabled>選んだカードを新規に戻す</button>
+          <button id="add-card-tags" type="button" hidden disabled>タグを追加</button>
+          <button id="remove-card-tags" type="button" hidden disabled>タグを削除</button>
+          <button id="export-cards-tsv" type="button" disabled>TSVを書き出す</button>
+          <a id="card-tsv-download" hidden></a>
+          <div id="card-tags-editor" hidden>
+            <label for="card-tags-input" id="card-tags-label">タグ（空白区切り）</label>
+            <input id="card-tags-input" maxlength="1000" autocomplete="off" autocapitalize="off">
+            <button id="apply-card-tags" type="button">適用</button>
+            <button id="cancel-card-tags" type="button">キャンセル</button>
+          </div>
           <small>選んだカードの採点と復習予定は元のデッキに保存されます。</small>
           <p id="browser-study-status" role="status"></p>
         </div>

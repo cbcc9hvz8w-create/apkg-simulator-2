@@ -1,11 +1,43 @@
 import { makeBasicCard } from '../sync/card-changes.mjs';
 import { clozeNumbers } from './cloze.mjs';
 
-export function editedCards(cards, edits) {
+export function editedCards(cards, edits, tagEdits) {
   return cards.map(card => {
     const fields = edits[card.id];
-    return fields ? { ...card, fields } : card;
+    const tags = tagEdits?.[card.id];
+    return fields || tags ? { ...card, fields: fields ?? card.fields, tags: tags ?? card.tags } : card;
   });
+}
+
+export function editNoteTags(sourceCards, previousEdits, selectedIds, input, removing) {
+  const requested = new Map();
+  for (const tag of input.trim().split(/\s+/u).filter(Boolean)) {
+    if (!requested.has(tag.toLowerCase())) requested.set(tag.toLowerCase(), tag);
+  }
+  const selected = new Set(selectedIds);
+  const notes = new Set();
+  let found = 0;
+  for (const card of sourceCards) {
+    if (!selected.has(card.id)) continue;
+    notes.add(card.noteId ?? card.id);
+    found++;
+  }
+  if (!requested.size || found !== selected.size) throw new Error('タグと対象カードを確認してください。');
+  const next = { ...previousEdits };
+  let changed = false;
+  for (const card of sourceCards) {
+    if (!notes.has(card.noteId ?? card.id)) continue;
+    const original = card.tags ?? [];
+    const before = previousEdits?.[card.id] ?? original;
+    const existing = new Set(before.map(tag => tag.toLowerCase()));
+    const after = removing ? before.filter(tag => !requested.has(tag.toLowerCase()))
+      : [...before, ...[...requested].filter(([key]) => !existing.has(key)).map(([, tag]) => tag)];
+    if (after.length === before.length) continue;
+    changed = true;
+    if (after.length === original.length && after.every((tag, i) => tag === original[i])) delete next[card.id];
+    else next[card.id] = after;
+  }
+  return { changed, tags: next, notes: notes.size };
 }
 
 function clozeFields(card) {

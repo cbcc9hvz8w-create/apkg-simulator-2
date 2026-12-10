@@ -18,7 +18,7 @@ import { setupImageViewer } from './image-viewer.js';
 import { setupCardBrowser } from './card-browser.js';
 import { setupHistoryDialog } from './history-dialog.js';
 import { setupDeckLibrary, setupDeckList } from './deck-list.js';
-import { basicCard, editedCards, editNote } from './note-edits.js';
+import { basicCard, editedCards, editNote, editNoteTags } from './note-edits.js';
 import { listenForGamepad } from './gamepad.js';
 import { commandForButton } from './gamepad-bindings.js';
 import { setupGamepadSettings } from './gamepad-settings.js';
@@ -281,7 +281,7 @@ function studySourceCards() {
 
 function readScope() {
   const source = studySourceCards();
-  const collection = { ...state.collection, cards: editedCards(source, state.edits) };
+  const collection = { ...state.collection, cards: editedCards(source, state.edits, state.settings.tagEdits) };
   const selected = state.settings.scope;
   studyOptions = deckStudyOptions(collection.decks, state.settings);
   scopeLimits = studyOptions.limitsInScope(selected);
@@ -346,7 +346,7 @@ async function startSession(resumeTab = false) {
 async function persist(changes, historyChange) {
   const next = { ...state, ...changes };
   const syncChanged = historyChange || next.edits !== state.edits || next.addedCards !== state.addedCards ||
-    ['flags', 'hiddenToday', 'resetIds', 'suspensions', ...studyOptionKeys]
+    ['flags', 'hiddenToday', 'resetIds', 'suspensions', 'tagEdits', ...studyOptionKeys]
     .some(key => next.settings[key] !== state.settings[key]);
   await saveProgress(next, historyChange);
   state = { ...next, revision: next.revision + 1 };
@@ -920,6 +920,7 @@ const openCardBrowser = setupCardBrowser(cardBrowser, {
   getDecks: () => ({
     decks: [...state.collection.decks],
     selectedId: state.settings.scope ?? current?.deckId ?? cards[0]?.deckId,
+    exportName: state.collection.decks.get(state.settings.scope) ?? packageName(state.filename),
   }),
   getSavedSearches: () => state.settings.savedSearches?.[state.settings.scope ?? 'all'] ?? [],
   async saveSearches(entries) {
@@ -980,6 +981,20 @@ const openCardBrowser = setupCardBrowser(cardBrowser, {
         answer = false;
         update();
       } else update(currentId);
+    } finally {
+      busy = false;
+      drainImport();
+    }
+  },
+  async onTags(ids, tags, removing) {
+    if (busy) throw new Error('処理が完了してからもう一度お試しください。');
+    busy = true;
+    try {
+      const changes = editNoteTags(allSourceCards(), state.settings.tagEdits, ids, tags, removing);
+      if (!changes.changed) return '変更するタグはありません。';
+      await persist({ settings: { ...state.settings, tagEdits: changes.tags } });
+      cards = readScope();
+      return `${changes.notes.toLocaleString('ja-JP')}件のノートのタグを${removing ? '削除' : '追加'}しました。`;
     } finally {
       busy = false;
       drainImport();

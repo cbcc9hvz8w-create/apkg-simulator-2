@@ -40,29 +40,31 @@ function openCollection(sqlite, bytes) {
 }
 
 function modernModels(db) {
-  const models = new Map(rows(db, 'SELECT id, config FROM notetypes NOT INDEXED').map(row => {
+  const models = new Map(rows(db, 'SELECT id, name, config FROM notetypes NOT INDEXED').map(row => {
     const config = readFields(row.config);
-    return [row.id, { fields: [], templates: [], css: fieldText(config, 3), cloze: config.get(1)?.[0] === 1n }];
+    return [row.id, { name: row.name, fields: [], templates: [], css: fieldText(config, 3), cloze: config.get(1)?.[0] === 1n }];
   }));
   for (const { ntid, ord, name } of rows(db, 'SELECT ntid, ord, name FROM fields NOT INDEXED')) {
     const model = models.get(ntid);
     if (model) model.fields[ord] = name;
   }
-  for (const { ntid, ord, config } of rows(db, 'SELECT ntid, ord, config FROM templates NOT INDEXED')) {
+  for (const { ntid, ord, name, config } of rows(db, 'SELECT ntid, ord, name, config FROM templates NOT INDEXED')) {
     const model = models.get(ntid);
     if (!model) continue;
     const fields = readFields(config);
-    model.templates[ord] = { question: fieldText(fields, 1), answer: fieldText(fields, 2) };
+    model.templates[ord] = { name, question: fieldText(fields, 1), answer: fieldText(fields, 2) };
   }
   return models;
 }
 
 function legacyModels(models) {
   return new Map(Object.values(JSON.parse(models)).map(model => [model.id, {
+    name: model.name,
     cloze: model.type === 1,
     css: model.css ?? '',
     fields: Object.fromEntries(model.flds.map(field => [field.ord, field.name])),
     templates: Object.fromEntries(model.tmpls.map(template => [template.ord, {
+      name: template.name,
       question: template.qfmt,
       answer: template.afmt,
     }])),
@@ -143,6 +145,7 @@ function readCollection(sql, bytes) {
         tags: row.tags.trim().split(/\s+/).filter(Boolean),
         ordinal: row.ord,
         fields: Object.fromEntries(Object.entries(model.fields).map(([index, name]) => [name, values[index] ?? ''])),
+        noteType: model.name,
         template,
         css: model.css,
         cloze: model.cloze,
