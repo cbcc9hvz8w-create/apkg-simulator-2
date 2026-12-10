@@ -309,6 +309,14 @@ function tieKey(review) {
   return review.tieKey ??= BigInt.asIntN(64, fnvPair(review.card.id, review.modifiedAt));
 }
 
+export function scheduledReviewInterval(card, attempt) {
+  if (!attempt) return Math.max(0, card.original.interval ?? 0) * DAY;
+  const { due, answered } = attempt;
+  // Calendar-day steps start at the study-day boundary, including across DST.
+  return Math.max(0, due === studyDayStart(due)
+    ? Math.round((due - studyDayStart(answered)) / DAY) * DAY : due - answered);
+}
+
 function orderDueReviews(cards, collection, progress, importedAt, now, hidden, order) {
   if (!order || order === 'deck') return cards;
   const sortByRecall = order === 'recall-low' || order === 'recall-high';
@@ -322,14 +330,7 @@ function orderDueReviews(cards, collection, progress, importedAt, now, hidden, o
     if (!attempt && card.original.type === 0) continue;
     const { due, intraday } = scheduling(card, collection, attempt);
     if (intraday || due > now) continue;
-    let interval = (card.original.interval ?? 0) * DAY;
-    if (attempt && sortByInterval) {
-      // A day-based interval starts at the study day boundary, which can
-      // include a daylight-saving adjustment.
-      interval = due === studyDayStart(due)
-        ? Math.round((due - studyDayStart(attempt.answered)) / DAY) * DAY
-        : due - attempt.answered;
-    }
+    const interval = scheduledReviewInterval(card, sortByInterval ? attempt : undefined);
     const modifiedAt = attempt ? Math.floor(attempt.answered / 1000) : card.original.modifiedAt;
     const overdueDays = sortByRecall ? Math.round((day - studyDayStart(due)) / DAY) : 0;
     // Anki's SM-2 order compares relative overdue time. SQLite sorts NULL

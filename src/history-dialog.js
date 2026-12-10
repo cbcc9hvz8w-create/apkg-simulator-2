@@ -1,6 +1,6 @@
 import { cardLabel, plainText } from './card-label.js';
-import { cardKind, grades } from './practice.js';
-import { reviewPeriod } from './review-history.js';
+import { grades } from './practice.js';
+import { deckCardCounts, reviewPeriod } from './review-history.js';
 
 const dates = new Intl.DateTimeFormat('ja-JP', {
   year: 'numeric', month: 'numeric', day: 'numeric',
@@ -12,7 +12,7 @@ const percent = new Intl.NumberFormat('ja-JP', { style: 'percent', maximumFracti
 const batch = 50;
 const localNumber = value => value.toLocaleString('ja-JP');
 
-export function setupHistoryDialog(dialog, loadEntries) {
+export function setupHistoryDialog(dialog, loadEntries, clearEntries) {
   const status = dialog.querySelector('#history-status');
   const stats = dialog.querySelector('#history-stats');
   const list = dialog.querySelector('#history-list');
@@ -22,11 +22,26 @@ export function setupHistoryDialog(dialog, loadEntries) {
   const ratings = dialog.querySelector('#history-ratings');
   const metric = (name, value) => { dialog.querySelector(`#history-${name}`).textContent = value; };
   const more = dialog.querySelector('#more-history');
+  const clearActions = dialog.querySelector('#history-clear-actions');
+  const prepareClear = dialog.querySelector('#prepare-clear-history');
+  const confirmClear = dialog.querySelector('#confirm-clear-history');
+  const clearTarget = dialog.querySelector('#clear-history-target');
+  const clearStatus = dialog.querySelector('#clear-history-status');
+  const cancelClear = dialog.querySelector('#cancel-clear-history');
+  const clear = dialog.querySelector('#clear-history');
+  const close = dialog.querySelector('#close-history');
   const labelCache = new Map();
   let history = [];
   let cardsById = new Map();
   let shown = 0;
   let generation = 0;
+  let active;
+  let clearing = false;
+
+  function hideClearConfirmation() {
+    confirmClear.hidden = true;
+    prepareClear.setAttribute('aria-expanded', 'false');
+  }
 
   function appendPage() {
     const entries = history.slice(shown, shown + batch).map(entry => {
@@ -80,6 +95,12 @@ export function setupHistoryDialog(dialog, loadEntries) {
     const { good, easy } = summary.ratings;
     metric('accuracy', summary.total ? percent.format((good + easy) / summary.total) : '—');
     metric('average-time', summary.averageMs === undefined ? '—' : `${(summary.averageMs / 1000).toLocaleString('ja-JP', { maximumFractionDigits: 1 })}秒`);
+    const totalSeconds = Math.round((summary.totalMs ?? 0) / 1000);
+    const hours = Math.floor(totalSeconds / 3600);
+    const minutes = Math.floor(totalSeconds / 60) % 60;
+    const seconds = totalSeconds % 60;
+    metric('total-time', summary.totalMs === undefined ? '—'
+      : [hours ? `${localNumber(hours)}時間` : '', minutes ? `${minutes}分` : '', `${seconds}秒`].join(''));
     metric('recent', `${localNumber(summary.total)}回`);
     metric('days-label', `${days}日`);
     ratings.replaceChildren(...Object.entries(grades).map(([name, grade]) => {
@@ -105,11 +126,58 @@ export function setupHistoryDialog(dialog, loadEntries) {
     if (button) showPeriod(Number(button.value));
   });
   more.addEventListener('click', appendPage);
-  dialog.querySelector('#close-history').addEventListener('click', () => dialog.close());
-  const open = async ({ id, cards, progress, title }) => {
+  close.addEventListener('click', () => { if (!clearing) dialog.close(); });
+  dialog.addEventListener('cancel', event => { if (clearing) event.preventDefault(); });
+  prepareClear.addEventListener('click', () => {
+    clearStatus.textContent = '';
+    clearTarget.textContent = `「${active.title}」の回答履歴${localNumber(history.length)}件を削除します。対象にはサブデッキを含みます。`;
+    confirmClear.hidden = false;
+    prepareClear.setAttribute('aria-expanded', 'true');
+    cancelClear.focus();
+  });
+  cancelClear.addEventListener('click', () => {
+    hideClearConfirmation();
+    prepareClear.focus();
+  });
+  clear.addEventListener('click', async () => {
+    if (clearing || !active || !history.length || confirmClear.hidden) return;
+    clearing = true;
+    clear.disabled = true;
+    cancelClear.disabled = true;
+    prepareClear.disabled = true;
+    close.disabled = true;
+    try {
+      await clearEntries(active.id, active.revision, new Set(cardsById.keys()));
+      history = [];
+      shown = 0;
+      list.replaceChildren();
+      metric('total', '0回');
+      status.textContent = 'このデッキで記録した採点はまだありません。';
+      showPeriod(Number(period.querySelector('[aria-pressed="true"]').value));
+      appendPage();
+      hideClearConfirmation();
+      prepareClear.hidden = true;
+      clearStatus.textContent = '回答履歴を削除しました。';
+    } catch (error) {
+      clearStatus.textContent = error instanceof Error ? error.message : '回答履歴を削除できませんでした。';
+    } finally {
+      clearing = false;
+      clear.disabled = false;
+      cancelClear.disabled = false;
+      prepareClear.disabled = false;
+      close.disabled = false;
+      if (prepareClear.hidden) close.focus();
+    }
+  });
+  const open = async ({ id, revision, cards, collection, importedAt, progress, hiddenToday, title }) => {
     if (dialog.open) return;
     const request = ++generation;
+    active = { id, revision, title };
     shown = 0;
+    clearActions.hidden = true;
+    prepareClear.hidden = false;
+    hideClearConfirmation();
+    clearStatus.textContent = '';
     labelCache.clear();
     cardsById = new Map(cards.map(card => [card.id, card]));
     list.replaceChildren();
@@ -124,18 +192,10 @@ export function setupHistoryDialog(dialog, loadEntries) {
       if (request !== generation || !dialog.open) return;
       history = entries.filter(entry => cardsById.has(entry.cardId))
         .sort((first, second) => second.reviewId - first.reviewId);
-      const counts = { new: 0, retry: 0, suspended: 0 };
-      for (const card of cards) {
-        if (card.original.queue === -1) counts.suspended++;
-        else {
-          const kind = cardKind(card, progress);
-          if (kind) counts[kind]++;
-        }
-      }
-      metric('card-count', localNumber(cards.length));
-      metric('new', localNumber(counts.new));
-      metric('learning', localNumber(counts.retry));
-      metric('suspended', localNumber(counts.suspended));
+      const counts = deckCardCounts(cards, collection, progress, importedAt, Date.now(), hiddenToday);
+      metric('card-count', localNumber(counts.total));
+      for (const name of ['new', 'learning', 'suspended', 'due', 'young', 'mature']) metric(name, localNumber(counts[name]));
+      clearActions.hidden = history.length === 0;
       metric('total', `${localNumber(history.length)}回`);
       status.textContent = history.length
         ? '正答率は「正解」と「簡単」の割合です。'

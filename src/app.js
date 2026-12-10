@@ -74,7 +74,7 @@ if (cloudSyncEnabled) librarySettings.disabled = false;
 const resumeStudy = document.querySelector('#library-resume');
 const filteredStudyBar = document.querySelector('#filtered-study-bar');
 const filteredStudyLabel = document.querySelector('#filtered-study-label');
-const openHistory = setupHistoryDialog(historyDialog, loadReviewHistory);
+const openHistory = setupHistoryDialog(historyDialog, loadReviewHistory, clearScopeHistory);
 const openImage = setupImageViewer(imageViewer);
 const showImage = document.querySelector('#show-image');
 const toggleMasks = document.querySelector('#toggle-masks');
@@ -1082,9 +1082,28 @@ toolsDialog.addEventListener('click', event => {
 document.querySelector('#cards-button').addEventListener('click', () => {
   if (!busy && state && !dialogOpen()) openCardBrowser();
 });
+async function clearScopeHistory(id, revision, cardIds) {
+  if (busy) throw new Error('処理が完了してからもう一度お試しください。');
+  if (state?.id !== id || state.revision !== revision) throw new Error('学習記録が更新されました。統計を開き直してください。');
+  busy = true;
+  try {
+    const position = state.settings.studyPosition;
+    const settings = position?.revision === revision
+      ? { ...state.settings, studyPosition: { ...position, revision: revision + 1 } } : state.settings;
+    await persist({ settings }, { reset: cardIds });
+  } finally {
+    busy = false;
+    drainImport();
+  }
+}
+
 function openScopeHistory() {
   if (busy || !state) return;
-  openHistory({ id: state.id, cards: scopeCards, progress: state.progress, title: currentScopeTitle() });
+  const { id, revision, collection, importedAt, progress, settings } = state;
+  openHistory({
+    id, revision, collection, importedAt, progress, hiddenToday: settings.hiddenToday,
+    cards: scopeCards, title: currentScopeTitle(),
+  });
 }
 document.querySelector('#history-button').addEventListener('click', () => {
   if (!dialogOpen()) openScopeHistory();

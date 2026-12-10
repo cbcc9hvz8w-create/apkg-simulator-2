@@ -525,6 +525,11 @@ select, input[inputmode] {
 .history-stat-grid dd { margin: 0; font-size: 1.5rem; font-weight: 750; font-variant-numeric: tabular-nums; }
 .history-section { margin-top: 18px; }
 .history-section h3 { margin: 0 0 8px; font-size: 1rem; }
+#history-clear-actions { margin-top: 14px; }
+#confirm-clear-history { margin-top: 10px; padding: 12px; border: 1px solid var(--line); border-radius: 10px; }
+#clear-history-target { margin: 0 0 10px; overflow-wrap: anywhere; }
+#clear-history { background: #a93621; color: white; border-color: #a93621; margin-inline-start: 6px; }
+#clear-history-status:empty { display: none; }
 .history-rating-grid div { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 8px; padding: 10px 5px; border: 1px solid var(--line); border-radius: 10px; }
 .history-rating-grid dd { margin: 0; font-weight: 750; }
 .history-chart {
