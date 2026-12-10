@@ -105,6 +105,10 @@ select, input[inputmode] {
 .interval-control { display: grid; grid-template-columns: 5rem minmax(0, 1fr) 5rem; gap: .5rem; align-items: center; }
 #options-status:empty { display: none; }
 #options-deck { overflow-wrap: anywhere; color: #5b635b; }
+#anki-preset { padding: .65rem .8rem; border: 1px solid var(--line); border-radius: .5rem; }
+#anki-preset p, #anki-preset dd { overflow-wrap: anywhere; }
+#anki-preset dl { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: .2rem .7rem; }
+#anki-preset dd { margin: 0; }
 #options button[type="submit"] { margin-top: .7rem; }
 #toast {
   position: fixed;

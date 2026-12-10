@@ -6,11 +6,28 @@ import initSqlite from '@sqlite.org/sqlite-wasm';
 import { readApkg, unpackEntry } from '../src/apkg.js';
 import { packageMedia } from '../src/zip-media.js';
 import { packageId } from '../src/package-id.js';
+import { compatibleDeckSettings } from '../src/anki-deck-settings.js';
 
 const sql = await initSqlite();
 const fixture = name => readFileSync(new URL(`fixtures/${name}.apkg`, import.meta.url));
 const archive = name => new Blob([fixture(name)]);
 const read = name => readApkg(sql, archive(name));
+
+test('reads Anki 25.09 preset values consistently from modern and legacy exports', async () => {
+  for (const style of ['modern', 'legacy']) {
+    const deck = await read(`options-${style}`);
+    const presets = [...deck.originalDeckSettings.values()];
+    const single = presets.find(preset => preset.name === '一段階');
+    const multiple = presets.find(preset => preset.name === '複数ステップ');
+    assert.deepEqual(single, { name: '一段階', learn: [60], relearn: [60], newLimit: 17, reviewLimit: 8000, good: 6, easy: 8 });
+    assert.deepEqual(multiple, { name: '複数ステップ', learn: [3, 30], relearn: [10], newLimit: 123, reviewLimit: 0, good: 4, easy: 9 });
+    assert.deepEqual(compatibleDeckSettings(single), {
+      intervals: { again: { amount: 60, unit: 'minute' }, good: { amount: 6, unit: 'day' }, easy: { amount: 8, unit: 'day' } },
+      dailyLimits: { new: 17, review: 8000 },
+    });
+    assert.deepEqual(compatibleDeckSettings(multiple), { intervals: {}, dailyLimits: { new: 123 } });
+  }
+});
 
 test('prefers the real modern Anki 25.09 database to the legacy notice', async () => {
   const deck = await read('modern');

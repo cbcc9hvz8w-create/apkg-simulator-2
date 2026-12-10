@@ -86,6 +86,13 @@
         <button id="close-options" type="button" aria-label="閉じる">×</button>
       </div>
       <p id="options-deck"></p>
+      <details id="anki-preset" hidden>
+        <summary>Ankiの元設定</summary>
+        <p id="anki-preset-name"></p>
+        <dl></dl>
+        <p>1段階の習得間隔と、1〜9999枚の上限を入力欄に反映できます。不正解の間隔は、習得と再習得が同じ長さの場合に反映します。</p>
+        <button type="button">対応する値を入力欄に反映</button>
+      </details>
       <label class="order-control">出題順
         <select id="order">
           <option value="original">順番通り</option>

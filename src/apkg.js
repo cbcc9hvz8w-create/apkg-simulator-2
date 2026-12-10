@@ -1,6 +1,7 @@
 import { openZip } from './zip-media.js';
 import { decompress } from 'fzstd';
 import { fieldText, readFields } from './anki-protobuf.js';
+import { legacyDeckSettings, modernDeckSettings } from './anki-deck-settings.js';
 
 const decoder = new TextDecoder();
 const COLLECTIONS = ['collection.anki21b', 'collection.anki21', 'collection.anki2'];
@@ -119,9 +120,14 @@ function readCollection(sql, bytes) {
     const [col] = rows(db, 'SELECT crt, models, decks FROM col');
     const modern = rows(db, "SELECT 1 FROM sqlite_master WHERE name = 'notetypes'").length > 0;
     const models = modern ? modernModels(db) : legacyModels(col.models);
-    const decks = new Map(modern
-      ? rows(db, 'SELECT id, name FROM decks NOT INDEXED').map(deck => [deck.id, deck.name.replaceAll('\x1f', '::')])
-      : Object.values(JSON.parse(col.decks)).map(deck => [deck.id, deck.name]));
+    const deckRows = modern ? rows(db, 'SELECT id, name FROM decks NOT INDEXED') : Object.values(JSON.parse(col.decks));
+    const decks = new Map(deckRows.map(deck => [deck.id, deck.name.replaceAll('\x1f', '::')]));
+    let originalDeckSettings;
+    try {
+      originalDeckSettings = modern
+        ? modernDeckSettings(rows(db, 'SELECT id, kind FROM decks NOT INDEXED'), rows(db, 'SELECT id, name, config FROM deck_config NOT INDEXED'))
+        : legacyDeckSettings(deckRows, Object.values(JSON.parse(rows(db, 'SELECT dconf FROM col')[0].dconf)));
+    } catch { /* Deck settings are optional in exports and older APKGs. */ }
 
     const cards = rows(db, `SELECT c.id, c.did, c.ord, c.type, c.queue, c.due, c.ivl,
       c.odue, c.odid, c.reps, c.lapses, c.flags, n.flds, n.mid, n.id AS note_id, n.tags
@@ -154,7 +160,7 @@ function readCollection(sql, bytes) {
       };
     });
     if (!cards.length) throw new Error('カードが入っていないAPKGです。');
-    return { createdAt: col.crt, decks, cards };
+    return { createdAt: col.crt, decks, cards, originalDeckSettings };
   } finally {
     db.close();
   }

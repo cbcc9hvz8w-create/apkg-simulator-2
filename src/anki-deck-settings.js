@@ -1,0 +1,86 @@
+import { readFields } from './anki-protobuf.js';
+import { parseDailyLimit, parseInterval } from './practice.js';
+
+function valuesById(rows, parse) {
+  const result = new Map();
+  for (const row of rows) {
+    try { result.set(row.id, parse(row)); }
+    catch { /* An unreadable preset has no effect on the cards in the deck. */ }
+  }
+  return result;
+}
+
+function numeric(fields, field) {
+  const value = fields.get(field)?.at(-1);
+  return typeof value === 'bigint' ? Number(value) : undefined;
+}
+
+function validSteps(values) {
+  return Array.isArray(values) ? values.filter(step => Number.isFinite(step) && step > 0) : [];
+}
+
+function steps(fields, field) {
+  const values = [];
+  // Learn/relearn steps are repeated float32 values in the Anki 25.09 schema.
+  for (const bytes of fields.get(field) ?? []) {
+    if (!(bytes instanceof Uint8Array) || bytes.byteLength % 4 !== 0) throw new Error('Invalid deck steps');
+    const buffer = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    for (let offset = 0; offset < bytes.byteLength; offset += 4) values.push(buffer.getFloat32(offset, true));
+  }
+  return validSteps(values);
+}
+
+function settingsForDecks(decks, presets) {
+  const result = new Map();
+  for (const [deckId, { preset, newLimit, reviewLimit }] of decks) {
+    const settings = presets.get(preset);
+    if (settings) result.set(deckId, {
+      ...settings, newLimit: newLimit ?? settings.newLimit, reviewLimit: reviewLimit ?? settings.reviewLimit,
+    });
+  }
+  return result;
+}
+
+export function modernDeckSettings(decks, presets) {
+  return settingsForDecks(valuesById(decks, row => {
+    const normal = readFields(readFields(row.kind).get(1)?.[0] ?? new Uint8Array());
+    return { preset: numeric(normal, 1), newLimit: numeric(normal, 7), reviewLimit: numeric(normal, 6) };
+  }), valuesById(presets, row => {
+    const fields = readFields(row.config);
+    return {
+      name: row.name, learn: steps(fields, 1), relearn: steps(fields, 2),
+      newLimit: numeric(fields, 9) ?? 0, reviewLimit: numeric(fields, 10) ?? 0,
+      good: numeric(fields, 18), easy: numeric(fields, 19),
+    };
+  }));
+}
+
+export function legacyDeckSettings(decks, presets) {
+  return settingsForDecks(valuesById(decks, row => ({
+    preset: Number(row.conf), newLimit: row.newLimit, reviewLimit: row.reviewLimit,
+  })), valuesById(presets, row => ({
+    name: row.name, learn: validSteps(row.new?.delays), relearn: validSteps(row.lapse?.delays),
+    newLimit: row.new?.perDay, reviewLimit: row.rev?.perDay, good: row.new?.ints?.[0], easy: row.new?.ints?.[1],
+  })));
+}
+
+export function compatibleDeckSettings(preset) {
+  const intervals = {};
+  if (preset.learn.length === 1) {
+    const good = parseInterval(String(preset.good), 'day');
+    const easy = parseInterval(String(preset.easy), 'day');
+    if (good) intervals.good = good;
+    if (easy) intervals.easy = easy;
+    if (preset.relearn.length === 1 && preset.learn[0] === preset.relearn[0]) {
+      const again = parseInterval(String(preset.learn[0]), 'minute');
+      if (again) intervals.again = again;
+    }
+  }
+  const dailyLimits = {};
+  for (const [bucket, raw] of [['new', preset.newLimit], ['review', preset.reviewLimit]]) {
+    const limit = parseDailyLimit(String(raw));
+    // Zero suspends new/review cards in Anki. In Simulator zero means unlimited.
+    if (limit) dailyLimits[bucket] = limit;
+  }
+  return { intervals, dailyLimits };
+}

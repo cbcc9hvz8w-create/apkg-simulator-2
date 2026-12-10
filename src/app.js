@@ -9,6 +9,7 @@ import {
   resetStudy, studyQueue, undoGrade,
 } from './practice.js';
 import { deckStudyOptions, saveDeckStudyOptions } from './deck-study-options.js';
+import { setupOriginalDeckSettings } from './original-deck-settings-dialog.js';
 import { setupImageViewer } from './image-viewer.js';
 import { setupCardBrowser } from './card-browser.js';
 import { setupHistoryDialog } from './history-dialog.js';
@@ -36,6 +37,7 @@ const undoButton = document.querySelector('#undo');
 const options = document.querySelector('#options');
 const form = document.querySelector('#options-form');
 const optionsStatus = document.querySelector('#options-status');
+const showOriginalDeckSettings = setupOriginalDeckSettings(options);
 const inheritOptions = document.querySelector('#inherit-options');
 const toast = document.querySelector('#toast');
 const order = document.querySelector('#order');
@@ -336,6 +338,7 @@ function openOptions() {
   const selected = state.settings.scope;
   const active = studyOptions.forDeck(selected);
   document.querySelector('#options-deck').textContent = state.collection.decks.get(selected) ?? 'すべてのデッキ（共通設定）';
+  showOriginalDeckSettings(state.collection.originalDeckSettings?.get(selected));
   inheritOptions.hidden = !studyOptions.hasOverride(selected);
   order.value = active.order ?? 'original';
   for (const bucket of dailyBuckets) {
