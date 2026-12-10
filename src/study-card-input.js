@@ -14,29 +14,43 @@ export function setupStudyCardInput(layer, frame, { reveal, openImage, enabled }
     return view.scrollY - before;
   }
 
-  function activate(x, y) {
+  function targetAt(x, y) {
     const { left, top } = frame.getBoundingClientRect();
-    const target = frame.contentDocument?.elementFromPoint(x - left - frame.clientLeft, y - top - frame.clientTop);
+    return frame.contentDocument?.elementFromPoint(x - left - frame.clientLeft, y - top - frame.clientTop);
+  }
+
+  function activate(x, y) {
+    const target = targetAt(x, y);
     const image = target?.closest('img[src]');
     if (image) openImage(image);
-    else if (!target?.closest(cardControls)) reveal();
+    else if (!target?.closest(`${cardControls}, .qb-table-scroll`)) reveal();
   }
 
   layer.addEventListener('pointerdown', event => {
     pointer = undefined;
     if (!enabled() || !event.isPrimary || event.button !== 0) return;
-    pointer = { id: event.pointerId, x: event.clientX, y: event.clientY, lastY: event.clientY, time: event.timeStamp };
+    const table = targetAt(event.clientX, event.clientY)?.closest('.qb-table-scroll');
+    pointer = { id: event.pointerId, x: event.clientX, y: event.clientY, lastX: event.clientX,
+      lastY: event.clientY, time: event.timeStamp, table };
     layer.setPointerCapture(event.pointerId);
   });
   layer.addEventListener('pointermove', event => {
     if (event.pointerId !== pointer?.id) return;
-    if (Math.hypot(event.clientX - pointer.x, event.clientY - pointer.y) > dragThreshold) pointer.dragged = true;
-    if (pointer.dragged) {
+    const dx = event.clientX - pointer.x;
+    const dy = event.clientY - pointer.y;
+    if (!pointer.dragged && Math.hypot(dx, dy) > dragThreshold) {
+      pointer.dragged = true;
+      pointer.horizontal = pointer.table && Math.abs(dx) > Math.abs(dy);
+    }
+    if (pointer.dragged && pointer.horizontal) {
+      pointer.table.scrollBy({ left: pointer.lastX - event.clientX, behavior: 'instant' });
+    } else if (pointer.dragged) {
       const distance = pointer.lastY - event.clientY;
       const leftover = distance - scroll(distance);
       if (leftover) window.scrollBy({ top: leftover, behavior: 'instant' });
-      pointer.lastY = event.clientY;
     }
+    pointer.lastX = event.clientX;
+    pointer.lastY = event.clientY;
   });
   layer.addEventListener('pointerup', event => {
     if (event.pointerId !== pointer?.id) return;
@@ -51,7 +65,11 @@ export function setupStudyCardInput(layer, frame, { reveal, openImage, enabled }
   layer.addEventListener('wheel', event => {
     if (!enabled()) return;
     const multiplier = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? frame.clientHeight : 1;
-    if (scroll(event.deltaY * multiplier)) event.preventDefault();
+    const table = targetAt(event.clientX, event.clientY)?.closest('.qb-table-scroll');
+    if (table && Math.abs(event.deltaX) > Math.abs(event.deltaY)) {
+      table.scrollBy({ left: event.deltaX * multiplier, behavior: 'instant' });
+      event.preventDefault();
+    } else if (scroll(event.deltaY * multiplier)) event.preventDefault();
   }, { passive: false });
   layer.addEventListener('click', event => {
     if (!event.detail && performance.now() - pointerEnded > 500 && enabled()) reveal();
@@ -60,7 +78,7 @@ export function setupStudyCardInput(layer, frame, { reveal, openImage, enabled }
   return answer => {
     const doc = frame.contentDocument;
     layer.hidden = !doc?.body?.dataset.apkgFace || Boolean(doc.querySelector(cardControls)) ||
-      (answer && !doc.querySelector('img[src]'));
+      (answer && !doc.querySelector('img[src], .qb-table-scroll'));
     layer.tabIndex = answer ? -1 : 0;
     layer.setAttribute('aria-hidden', String(answer));
   };

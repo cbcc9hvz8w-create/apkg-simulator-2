@@ -2,6 +2,8 @@ export function setupViewportReport(dialog) {
   const panel = dialog.querySelector('#viewport-report');
   const output = dialog.querySelector('#viewport-report-text');
   const status = dialog.querySelector('#viewport-report-status');
+  const frame = document.querySelector('#card');
+  const grades = document.querySelector('#grades');
   const records = [];
   const timestamp = new Intl.DateTimeFormat('ja-JP', { dateStyle: 'short', timeStyle: 'medium', timeZone: 'Asia/Tokyo' });
   let scheduled;
@@ -13,6 +15,12 @@ export function setupViewportReport(dialog) {
       const root = document.documentElement;
       const visual = window.visualViewport;
       const round = value => Number.isFinite(value) ? Math.round(value) : null;
+      function bounds(element) {
+        const { x, y, width, height } = element.getBoundingClientRect();
+        return [x, y, width, height].map(round);
+      }
+      const card = frame.closest('[hidden]') ? null : frame.contentDocument;
+      const cardRoot = card?.documentElement;
       const measurement = {
         view: document.body.dataset.view,
         display: matchMedia('(display-mode: standalone)').matches || navigator.standalone ? 'ホーム画面' : 'ブラウザ',
@@ -21,6 +29,13 @@ export function setupViewportReport(dialog) {
         viewport: [root.clientWidth, root.clientHeight],
         visual: visual ? [round(visual.width), round(visual.height), round(visual.offsetLeft), round(visual.offsetTop), visual.scale] : null,
         body: [round(document.body.getBoundingClientRect().width), document.body.scrollWidth],
+        card: cardRoot ? {
+          face: card.body?.dataset.apkgFace,
+          bounds: bounds(frame),
+          viewport: [cardRoot.clientWidth, cardRoot.clientHeight],
+          scrollWidth: cardRoot.scrollWidth,
+        } : null,
+        grades: grades.closest('[hidden]') ? null : bounds(grades),
       };
       const key = JSON.stringify(measurement);
       if (lastMeasure === key) return;

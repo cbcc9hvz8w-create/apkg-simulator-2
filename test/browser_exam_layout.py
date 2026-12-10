@@ -46,8 +46,9 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(QuietServer, directory=ROOT /
     Thread(target=server.serve_forever, daemon=True).start()
     browser = getattr(playwright, engine).launch(**options)
     page = browser.new_page(viewport={'width': 1280, 'height': 960}, has_touch=True)
-    page.goto(f'http://127.0.0.1:{server.server_port}/')
-    page.locator('#file').set_input_files(ROOT / 'test/fixtures/exam-layout.apkg')
+    url = sys.argv[2] if len(sys.argv) > 2 else f'http://127.0.0.1:{server.server_port}/'
+    page.goto(url)
+    page.locator('#file').set_input_files(ROOT / 'test/fixtures/exam-layout-wide-table.apkg')
     start_from_library(page)
     body = page.frame_locator('#card').locator('body')
     expect(body.get_by_text('国試の合成問題 1')).to_be_visible()
@@ -69,12 +70,27 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(QuietServer, directory=ROOT /
         expect(body.locator('.qb-option-rate')).to_have_count(0)
         expect(body.locator('.qb-option-result--correct')).to_have_count(0)
         question_width = aligned(body, front)
-        page.get_by_role('button', name='答えを表示').click()
+        if viewport == (1280, 960):
+            body.locator('#stem-exam-table').locator('..').press('Enter')
+            cell = body.get_by_text('問題の表', exact=True).bounding_box()
+            page.touchscreen.tap(cell['x'] + cell['width'] / 2, cell['y'] + cell['height'] / 2)
+            expect(body).to_have_attribute('data-apkg-face', 'question')
+            stem = body.get_by_text('国試の合成問題 1', exact=True).bounding_box()
+            page.touchscreen.tap(stem['x'] + stem['width'] / 2, stem['y'] + stem['height'] / 2)
+        else:
+            page.get_by_role('button', name='答えを表示').click()
         expect(body.get_by_text('B 正答')).to_be_visible()
         expect(body.locator('.qb-option-rate').last).to_have_text('83%')
         expect(body.locator('.qb-option-result--correct').last).to_be_visible()
         expect(body.get_by_text('解説用の色')).to_have_css('color', 'rgb(0, 128, 80)')
         assert abs(question_width - aligned(body, back)) <= 1
+        table = body.locator('#wide-exam-table')
+        expect(table).to_be_visible()
+        scroll_area = table.locator('..')
+        assert scroll_area.evaluate('el => el.scrollWidth > el.clientWidth'), 'A wide table must scroll within the card'
+        assert abs(scroll_area.bounding_box()['width'] - question_width) <= 1
+        scroll_area.evaluate('el => { el.scrollLeft = 60; }')
+        assert scroll_area.evaluate('el => el.scrollLeft') > 0
         grade_bar = page.locator('#grades').bounding_box()
         assert abs(grade_bar['x'] * 2 + grade_bar['width'] - viewport[0]) <= 1, grade_bar
         if viewport == (1280, 960):
@@ -82,6 +98,27 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(QuietServer, directory=ROOT /
             assert grade_bar == {'x': 412, 'y': 885, 'width': 456, 'height': 58}, grade_bar
             stage = page.locator('#card').bounding_box()
             assert stage == {'x': 10, 'y': 60, 'width': 1260, 'height': 815}, stage
+            scroll_area.scroll_into_view_if_needed()
+            box = scroll_area.bounding_box()
+            scroll_area.evaluate('el => { el.scrollLeft = 0; }')
+            mouse_x, mouse_y = box['x'] + box['width'] / 2, box['y'] + box['height'] / 2
+            page.mouse.move(mouse_x, mouse_y)
+            page.mouse.down()
+            page.mouse.move(mouse_x - 120, mouse_y + 2, steps=8)
+            page.mouse.up()
+            assert scroll_area.evaluate('el => el.scrollLeft') > 80
+
+            page.set_viewport_size({'width': 960, 'height': 820})
+            insets = page.add_style_tag(content='body[data-view="study"] { --study-side-inset: max(10px, 48px, 12px); }')
+            expect(body).to_have_attribute('data-apkg-face', 'answer')
+            assert aligned(body, back) < question_width
+            stage = page.locator('#card').bounding_box()
+            grade_bar = page.locator('#grades').bounding_box()
+            assert stage['x'] == 48 and stage['width'] == 864, stage
+            assert abs(grade_bar['x'] * 2 + grade_bar['width'] - 960) <= 1, grade_bar
+            insets.evaluate('element => element.remove()')
+            page.set_viewport_size({'width': 1280, 'height': 960})
+            assert abs(question_width - aligned(body, back)) <= 1
         page.locator('[data-grade="good"]').click()
         expect(body.get_by_text('国試の合成問題 2')).to_be_visible()
         expect(body.get_by_text('B 正答')).to_be_hidden()

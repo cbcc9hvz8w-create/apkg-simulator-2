@@ -945,6 +945,7 @@ function handleStudyKeys(event) {
     event.preventDefault();
     gradeCard(grade);
   } else if (event.key === ' ' || event.key === 'Enter') {
+    if (event.target.closest?.('.qb-table-scroll')) return;
     event.preventDefault();
     if (answer) gradeCard('good');
     else revealAnswer();
@@ -963,6 +964,7 @@ frame.addEventListener('load', () => {
     updateTapLayer(answer);
     requestAnimationFrame(() => {
       applyTextScale();
+      reportViewport('card');
       if (document === frame.contentDocument && !frame.hidden && savedScroll && savedScroll.cardId === current?.id) {
         frame.contentWindow?.scrollTo({ top: savedScroll.top, behavior: 'instant' });
         savedScroll = undefined;

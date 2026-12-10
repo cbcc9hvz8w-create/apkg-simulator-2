@@ -54,6 +54,18 @@ export function showCard(frame, card, media, answer) {
       element.classList.remove('qb-option-result--correct');
     }
   }
+  if (exam) {
+    for (const table of page.querySelectorAll('table')) {
+      if (table.parentElement?.closest('.qb-table-scroll')) continue;
+      const scroll = document.createElement('div');
+      scroll.className = 'qb-table-scroll';
+      scroll.tabIndex = 0;
+      scroll.setAttribute('role', 'region');
+      scroll.setAttribute('aria-label', 'カード内の表');
+      table.before(scroll);
+      scroll.append(table);
+    }
+  }
   const stylesheets = [...page.querySelectorAll('link[rel~="stylesheet"][href]')];
   const images = [...page.querySelectorAll('img[src]')];
   for (const element of page.querySelectorAll('script, iframe, object, embed, meta, base, link, form')) element.remove();

@@ -20,6 +20,7 @@ img,svg,video{display:block;max-width:100%;height:auto;max-height:62vh;object-fi
   body.apkg-qb-card :is(.qb-card,.qb-answer,.qb-section){width:100%!important;max-width:none!important;margin-left:auto!important;margin-right:auto!important}
   body.apkg-qb-card :is(.qb-question-header,.qb-question-body,.qb-question,.qb-options){width:100%!important;max-width:none!important;margin-left:0!important;margin-right:0!important}
   body.apkg-qb-card :is(.question-main,.qb-link-row,.answer_wrapper,.correct_rate_info,.selection_rates_info,.desc,.basic){width:100%!important;max-width:100%!important;margin-inline:auto!important}
+  body.apkg-qb-card .qb-table-scroll{display:block!important;width:100%!important;max-width:100%!important;min-width:0!important;overflow-x:auto!important}
   body.apkg-qb-card .question-main{display:block!important}body.apkg-qb-card .question-main :is(.question-content,.body){width:100%!important;max-width:none!important}
   body.apkg-qb-card .multiple-answer-options{display:grid!important;width:100%!important;max-width:none!important;margin:1.15em 0 0!important;padding:0!important;gap:.55em!important}
   body.apkg-qb-card .multiple-answer-options>li{display:block!important;width:100%!important;margin:0!important;padding:0!important}
