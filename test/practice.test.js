@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { orderedCards, recordGrade, studyQueue, undoGrade, parseInterval, formatInterval } from '../src/practice.js';
+import { orderedCards, recordGrade, studyQueue, undoGrade, parseInterval, formatInterval, recordDailyAnswer } from '../src/practice.js';
 
 const now = new Date(2026, 11, 10, 12).getTime();
 const minute = 60_000;
@@ -40,4 +40,20 @@ test('Anki review dates are used and suspended cards stay out', () => {
   assert.equal(queue.card.id, 11);
   assert.equal(queue.newCount, 0);
   assert.equal(queue.nextDue, new Date(2026, 11, 11, 4).getTime());
+});
+
+
+test('daily new cap does not hide a short retry and resets the next study day', () => {
+  const cards = orderedCards(deck, 1);
+  const limits = { new: 1, review: 1 };
+  const first = cards[0];
+  const seen = recordDailyAnswer(undefined, first, undefined, now);
+  const miss = recordGrade({ progress: {}, id: first.id, grade: 'again', now, interval: parseInterval('30', 'minute') });
+  assert.equal(studyQueue(cards, deck, miss.progress, now, 0, limits, seen).card.id, first.id);
+  const correct = recordGrade({ progress: miss.progress, id: first.id, grade: 'good', now, interval: parseInterval('5', 'day') });
+  const blocked = studyQueue(cards, deck, correct.progress, now, 0, limits, seen);
+  assert.equal(blocked.card, undefined);
+  assert.ok(blocked.capReached);
+  assert.equal(studyQueue(cards, deck, correct.progress, blocked.nextDue, 0, limits, seen).card.id, 2);
+  assert.equal(studyQueue(cards, deck, correct.progress, now, 0, { ...limits, new: 0 }, seen).card.id, 2);
 });

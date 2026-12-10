@@ -65,7 +65,7 @@ export async function loadSession() {
     if (imported) {
       return {
         id: activeId, ...imported, progress: progress?.answers ?? {},
-        settings: progress?.settings ?? {}, undo: progress?.undo,
+        settings: progress?.settings ?? {}, undo: progress?.undo, daily: progress?.daily,
         revision: progress?.revision ?? 0,
       };
     }
@@ -101,7 +101,7 @@ export function selectPackage(id) {
   return write(['settings'], transaction => transaction.objectStore('settings').put(id, 'active'));
 }
 
-export function saveProgress({ id, revision, progress, settings, undo }) {
+export function saveProgress({ id, revision, progress, settings, undo, daily }) {
   return write(['progress'], (transaction, reject) => {
     const store = transaction.objectStore('progress');
     const read = store.get(id);
@@ -111,7 +111,7 @@ export function saveProgress({ id, revision, progress, settings, undo }) {
         transaction.abort();
         return;
       }
-      store.put({ revision: revision + 1, answers: progress, settings, undo }, id);
+      store.put({ revision: revision + 1, answers: progress, settings, undo, daily }, id);
     };
   });
 }

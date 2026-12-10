@@ -5,10 +5,11 @@ import { showCard } from './render.js';
 import { listPackages, loadSession, packageId, savePackage, saveProgress, selectPackage } from './storage.js';
 import {
   cardKind, formatInterval, gradeInterval, grades, orderedCards,
-  parseInterval, recordGrade, studyQueue, undoGrade,
+  parseDailyLimit, parseInterval, recordDailyAnswer, recordGrade, studyQueue, undoGrade,
 } from './practice.js';
 import { setupImageViewer } from './image-viewer.js';
 import { listenForGamepad } from './gamepad.js';
+import { formatRemaining, sprintBlocksStudy, sprintRemaining, startSprint, toggleSprint } from './sprint.js';
 import './app.css';
 
 const file = document.querySelector('#file');
@@ -30,9 +31,13 @@ const packages = document.querySelector('#packages');
 const imageViewer = document.querySelector('#image-viewer');
 const openImage = setupImageViewer(imageViewer);
 const showImage = document.querySelector('#show-image');
+const sprintDialog = document.querySelector('#sprint-dialog');
+const sprintControls = document.querySelector('#sprint-controls');
+const sprintClock = document.querySelector('#sprint-clock');
+const pauseSprintButton = document.querySelector('#toggle-sprint');
 
 function dialogOpen() {
-  return options.open || imageViewer.open;
+  return options.open || imageViewer.open || sprintDialog.open;
 }
 
 let sqlite;
@@ -44,6 +49,30 @@ let answer = false;
 let busy = false;
 let refreshTimer;
 let toastTimer;
+let sprintTimer;
+
+function updateSprint() {
+  clearTimeout(sprintTimer);
+  const sprint = state?.settings.sprint;
+  sprintControls.hidden = !sprint;
+  const now = Date.now();
+  const remaining = sprintRemaining(sprint, now);
+  if (sprint) {
+    sprintClock.textContent = remaining === 0 ? '時間終了' : formatRemaining(remaining);
+    pauseSprintButton.hidden = remaining === 0;
+    pauseSprintButton.textContent = sprint.endsAt === undefined ? '再開' : '一時停止';
+    if (remaining > 0 && sprint.endsAt !== undefined) {
+      sprintTimer = setTimeout(updateSprint, Math.min(remaining, 500));
+    }
+  }
+  const blocked = sprintBlocksStudy(sprint, now);
+  reveal.disabled = blocked;
+  for (const button of grading.querySelectorAll('button')) button.disabled = blocked;
+}
+
+function isStudyPaused() {
+  return sprintBlocksStudy(state?.settings.sprint, Date.now());
+}
 
 function renderCounts(queue, kind) {
   counts.replaceChildren();
@@ -66,13 +95,18 @@ function update(preferredId) {
   releaseMedia = undefined;
 
   const now = Date.now();
-  const queue = studyQueue(cards, state.collection, state.progress, now, state.importedAt);
+  const queue = studyQueue(cards, state.collection, state.progress, now,
+    state.importedAt, state.settings.dailyLimits, state.daily);
   current = (preferredId === undefined ? undefined : cards.find(card => card.id === preferredId)) ?? queue.card;
   frame.hidden = !current;
   controls.hidden = false;
   undoButton.hidden = !state.undo || !cards.some(card => card.id === state.undo.id);
-  status.textContent = current ? '' : 'いま出題できるカードはありません。';
+  status.textContent = current ? '' : queue.capReached
+    ? '今日の上限に達しました。'
+    : 'いま出題できるカードはありません。';
   renderCounts(queue, cardKind(current, state.progress));
+  showImage.hidden = true;
+  updateSprint();
 
   reveal.hidden = !current || answer;
   grading.hidden = !current || !answer;
@@ -84,7 +118,6 @@ function update(preferredId) {
     }
     return;
   }
-  showImage.hidden = true;
   releaseMedia = showCard(frame, current, state.collection.media, answer);
   for (const interval of grading.querySelectorAll('small')) {
     interval.textContent = formatInterval(gradeInterval(state.settings, interval.parentElement.dataset.grade));
@@ -140,16 +173,19 @@ file.addEventListener('change', () => run(async () => {
 }));
 
 function revealAnswer() {
-  if (busy || !current || answer || dialogOpen()) return;
+  if (busy || !current || answer || dialogOpen() || isStudyPaused()) return;
   answer = true;
   update(current.id);
 }
 
 async function gradeCard(grade) {
   await run(async () => {
-    if (!answer || !current || dialogOpen()) return;
+    if (!answer || !current || dialogOpen() || isStudyPaused()) return;
     const interval = gradeInterval(state.settings, grade);
-    await persist(recordGrade({ progress: state.progress, id: current.id, grade, now: Date.now(), interval }));
+    const now = Date.now();
+    const marked = recordGrade({ progress: state.progress, id: current.id, grade, now, interval });
+    const daily = recordDailyAnswer(state.daily, current, state.progress[current.id], now);
+    await persist({ ...marked, daily, undo: { ...marked.undo, daily: state.daily } });
     answer = false;
     update();
   });
@@ -170,7 +206,7 @@ function undo() {
   return run(async () => {
     const entry = state?.undo;
     if (!entry || !cards.some(card => card.id === entry.id) || dialogOpen()) return;
-    await persist({ progress: undoGrade(state.progress, entry), undo: undefined });
+    await persist({ progress: undoGrade(state.progress, entry), daily: entry.daily, undo: undefined });
     answer = false;
     update(entry.id);
     clearTimeout(toastTimer);
@@ -194,6 +230,11 @@ function openOptions() {
   if (busy || !state || dialogOpen()) return;
   optionsStatus.textContent = '';
   order.value = state.settings.order ?? 'original';
+  for (const bucket of ['new', 'review']) {
+    const input = document.querySelector(`#limit-${bucket}`);
+    input.value = state.settings.dailyLimits?.[bucket] ?? 9999;
+    input.setCustomValidity('');
+  }
   const fields = document.querySelector('#intervals');
   fields.replaceChildren();
   for (const [grade, { label }] of Object.entries(grades)) {
@@ -223,7 +264,36 @@ function openOptions() {
 }
 
 document.querySelector('#settings').addEventListener('click', openOptions);
+for (const input of document.querySelectorAll('#daily-limits input')) {
+  input.addEventListener('input', () => input.setCustomValidity(''));
+}
 document.querySelector('#close-options').addEventListener('click', () => options.close());
+document.querySelector('#start-sprint').addEventListener('click', () => {
+  if (busy || dialogOpen()) return;
+  document.querySelector('#sprint-status').textContent = '';
+  sprintDialog.showModal();
+});
+document.querySelector('#close-sprint').addEventListener('click', () => sprintDialog.close());
+document.querySelector('#sprint-form').addEventListener('submit', event => {
+  event.preventDefault();
+  run(async () => {
+    const sprint = startSprint(document.querySelector('#sprint-minutes').valueAsNumber, Date.now());
+    if (!sprint) return;
+    await persist({ settings: { ...state.settings, sprint } });
+    sprintDialog.close();
+    updateSprint();
+  }, document.querySelector('#sprint-status'));
+});
+pauseSprintButton.addEventListener('click', () => run(async () => {
+  const sprint = toggleSprint(state.settings.sprint, Date.now());
+  await persist({ settings: { ...state.settings, sprint } });
+  updateSprint();
+}));
+document.querySelector('#end-sprint').addEventListener('click', () => run(async () => {
+  await persist({ settings: { ...state.settings, sprint: undefined } });
+  updateSprint();
+}));
+
 form.addEventListener('submit', event => {
   event.preventDefault();
   run(async () => {
@@ -239,14 +309,28 @@ form.addEventListener('submit', event => {
       }
       intervals[grade] = interval;
     }
-    const settings = { ...state.settings, intervals, order: order.value };
+    const dailyLimits = {};
+    for (const bucket of ['new', 'review']) {
+      const input = document.querySelector(`#limit-${bucket}`);
+      const limit = parseDailyLimit(input.value);
+      if (limit === undefined) {
+        input.setCustomValidity('0〜9999の整数を入力してください。');
+        input.reportValidity();
+        return;
+      }
+      dailyLimits[bucket] = limit;
+    }
+    const capChanged = ['new', 'review'].some(bucket =>
+      (state.settings.dailyLimits?.[bucket] ?? 9999) !== dailyLimits[bucket]);
+    const settings = { ...state.settings, intervals, dailyLimits, order: order.value };
     if (settings.order === 'shuffle' && state.settings.order !== 'shuffle') {
       settings.orderSeed = crypto.getRandomValues(new Uint32Array(1))[0];
     }
     await persist({ settings });
     cards = orderedCards(state.collection, state.settings.scope, state.settings);
     options.close();
-    update(current?.id);
+    if (capChanged) answer = false;
+    update(capChanged ? undefined : current?.id);
   }, optionsStatus);
 });
 

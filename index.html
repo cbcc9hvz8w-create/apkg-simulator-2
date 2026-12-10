@@ -23,6 +23,7 @@
           <label>デッキ <select id="scope"></select></label>
           <button id="show-image" type="button" hidden>画像を拡大</button>
           <button id="settings" type="button">演習設定</button>
+          <button id="start-sprint" type="button">Sprint</button>
         </div>
       </div>
       <p id="status" role="status">Ankiから書き出したファイルを選んでください。</p>
@@ -30,6 +31,11 @@
     </section>
   </main>
   <footer id="controls" hidden>
+    <div id="sprint-controls" hidden>
+      <span id="sprint-clock" role="timer"></span>
+      <button id="toggle-sprint" type="button">一時停止</button>
+      <button id="end-sprint" type="button">制限なしで続ける</button>
+    </div>
     <div class="progress-row">
       <div id="counts"></div>
       <button id="undo" type="button" hidden>1つ戻す</button>
@@ -50,8 +56,27 @@
         </select>
       </label>
       <div id="intervals"></div>
+      <fieldset id="daily-limits">
+        <legend>1日の上限</legend>
+        <label>新規<input id="limit-new" inputmode="numeric" aria-label="新規カードの上限">枚</label>
+        <label>復習<input id="limit-review" inputmode="numeric" aria-label="復習カードの上限">枚</label>
+        <small>0で無制限</small>
+      </fieldset>
       <p id="options-status" role="status"></p>
       <button type="submit">間隔を保存</button>
+    </form>
+  </dialog>
+  <dialog id="sprint-dialog">
+    <form id="sprint-form">
+      <div class="dialog-heading">
+        <h2>時間を決めて演習</h2>
+        <button id="close-sprint" type="button" aria-label="閉じる">×</button>
+      </div>
+      <label class="order-control">制限時間
+        <input id="sprint-minutes" type="number" inputmode="numeric" min="1" max="180" value="10" required>分
+      </label>
+      <p id="sprint-status" role="status"></p>
+      <button type="submit">開始</button>
     </form>
   </dialog>
   <dialog id="image-viewer" aria-label="画像の拡大">

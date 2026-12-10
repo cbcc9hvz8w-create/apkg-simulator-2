@@ -73,6 +73,30 @@ function importedDue(card, collection) {
   return advanceCalendarDay(collection.createdAt * 1000, scheduled);
 }
 
+export function dailyState(daily, now) {
+  const day = studyDayStart(now);
+  return daily?.day === day ? daily : { day, new: [], review: [] };
+}
+
+function studyBucket(card, attempt) {
+  if (attempt?.grade === 'again') return undefined;
+  if (!attempt && (card.original.type === 1 || card.original.type === 3)) return undefined;
+  return !attempt && card.original.type === 0 ? 'new' : 'review';
+}
+
+export function recordDailyAnswer(daily, card, attempt, now) {
+  const current = dailyState(daily, now);
+  const bucket = studyBucket(card, attempt);
+  if (!bucket || current.new.includes(card.id) || current.review.includes(card.id)) return current;
+  return { ...current, [bucket]: [...current[bucket], card.id] };
+}
+
+export function parseDailyLimit(value) {
+  const text = value.normalize('NFKC').trim();
+  const count = Number(text);
+  return /^\d+$/.test(text) && Number.isInteger(count) && count <= 9999 ? count : undefined;
+}
+
 function canShow(card, importedAt, now) {
   const { queue } = card.original;
   if (queue === -1) return false;
@@ -104,23 +128,36 @@ function earlyRetry(progress) {
     (progress.earlyRetry ?? progress.due - progress.answered < DAY);
 }
 
-export function studyQueue(cards, collection, progress, now, importedAt) {
+export function studyQueue(cards, collection, progress, now, importedAt, limits = {}, daily) {
+  const today = dailyState(daily, now);
+  const nextDay = advanceCalendarDay(today.day, 1);
+  const introduced = new Set([...today.new, ...today.review]);
   let newCount = 0;
   let retryCount = 0;
   let correctCount = 0;
+  let capReached = false;
   let dueCard;
   let earlyCard;
   let retryAt = Infinity;
   let nextDue = Infinity;
 
   for (const card of cards) {
-    if (!canShow(card, importedAt, now)) continue;
+    if (!canShow(card, importedAt, now)) {
+      if (card.original.queue !== -1) nextDue = Math.min(nextDue, nextDay);
+      continue;
+    }
     const attempt = progress[card.id];
     const due = attempt?.due ?? importedDue(card, collection);
     if (isNew(card, progress)) newCount++;
     if (attempt?.grade === 'again') retryCount++;
     if (attempt?.grade === 'good' || attempt?.grade === 'easy') correctCount++;
-    if (due <= now) dueCard ??= card;
+    const bucket = studyBucket(card, attempt);
+    const limit = limits[bucket] ?? 9999;
+    const blocked = bucket && limit > 0 && !introduced.has(card.id) && today[bucket].length >= limit;
+    if (blocked) {
+      if (due <= now) capReached = true;
+      nextDue = Math.min(nextDue, Math.max(nextDay, due));
+    } else if (due <= now) dueCard ??= card;
     else {
       nextDue = Math.min(nextDue, due);
       if (earlyRetry(attempt) && due < retryAt) {
@@ -129,7 +166,7 @@ export function studyQueue(cards, collection, progress, now, importedAt) {
       }
     }
   }
-  return { card: dueCard ?? earlyCard, newCount, retryCount, correctCount, nextDue };
+  return { card: dueCard ?? earlyCard, newCount, retryCount, correctCount, nextDue, capReached };
 }
 
 export function cardKind(card, progress) {
