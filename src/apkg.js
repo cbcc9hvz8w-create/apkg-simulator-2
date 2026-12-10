@@ -1,0 +1,149 @@
+import { unzipSync } from 'fflate';
+import { decompress } from 'fzstd';
+import { fieldText, readFields } from './anki-protobuf.js';
+
+const decoder = new TextDecoder();
+const COLLECTIONS = ['collection.anki21b', 'collection.anki21', 'collection.anki2'];
+
+export function unpackEntry(bytes) {
+  const isZstd = bytes[0] === 0x28 && bytes[1] === 0xb5 && bytes[2] === 0x2f && bytes[3] === 0xfd;
+  return isZstd ? decompress(bytes) : bytes;
+}
+
+function rows(db, sql) {
+  return db.exec({ sql, rowMode: 'object', returnValue: 'resultRows' });
+}
+
+function openCollection(sqlite, bytes) {
+  const { capi, wasm } = sqlite;
+  const db = new sqlite.oo1.DB(':memory:');
+  try {
+    // We only read by numeric keys, so no query uses the text index's ordering.
+    db.checkRc(capi.sqlite3_create_collation_v2(db.pointer, 'unicase', capi.SQLITE_UTF8, 0,
+      (_, leftSize, left, rightSize, right) => {
+        const memory = wasm.heap8u();
+        const a = decoder.decode(memory.subarray(left, left + leftSize));
+        const b = decoder.decode(memory.subarray(right, right + rightSize));
+        return a.localeCompare(b, 'und', { sensitivity: 'accent' });
+      }, 0));
+    const memory = capi.sqlite3_malloc(bytes.length);
+    if (!memory) throw new Error('APKGを開くためのメモリが不足しています。');
+    wasm.heap8u().set(bytes, memory);
+    db.checkRc(capi.sqlite3_deserialize(db.pointer, 'main', memory, bytes.length, bytes.length,
+      capi.SQLITE_DESERIALIZE_FREEONCLOSE | capi.SQLITE_DESERIALIZE_READONLY));
+    return db;
+  } catch (error) {
+    db.close();
+    throw error;
+  }
+}
+
+function modernModels(db) {
+  const models = new Map(rows(db, 'SELECT id, config FROM notetypes NOT INDEXED').map(row => {
+    const config = readFields(row.config);
+    return [row.id, { fields: [], templates: [], css: fieldText(config, 3), cloze: config.get(1)?.[0] === 1n }];
+  }));
+  for (const { ntid, ord, name } of rows(db, 'SELECT ntid, ord, name FROM fields NOT INDEXED')) {
+    const model = models.get(ntid);
+    if (model) model.fields[ord] = name;
+  }
+  for (const { ntid, ord, config } of rows(db, 'SELECT ntid, ord, config FROM templates NOT INDEXED')) {
+    const model = models.get(ntid);
+    if (!model) continue;
+    const fields = readFields(config);
+    model.templates[ord] = { question: fieldText(fields, 1), answer: fieldText(fields, 2) };
+  }
+  return models;
+}
+
+function legacyModels(models) {
+  return new Map(Object.values(JSON.parse(models)).map(model => [model.id, {
+    cloze: model.type === 1,
+    css: model.css ?? '',
+    fields: Object.fromEntries(model.flds.map(field => [field.ord, field.name])),
+    templates: Object.fromEntries(model.tmpls.map(template => [template.ord, {
+      question: template.qfmt,
+      answer: template.afmt,
+    }])),
+  }]));
+}
+
+function mediaFiles(entries) {
+  const files = new Map();
+  if (!entries.media) return files;
+  const manifest = unpackEntry(entries.media);
+  const text = decoder.decode(manifest);
+  const mappings = text.trimStart().startsWith('{')
+    ? Object.entries(JSON.parse(text))
+    : (readFields(manifest).get(1) ?? []).map((item, index) => {
+      const fields = readFields(item);
+      return [String(fields.get(255)?.[0] ?? index), fieldText(fields, 1)];
+    });
+  for (const [index, name] of mappings) {
+    if (!/^\d+$/.test(index) || !name || !Object.hasOwn(entries, index) || files.has(name)) {
+      throw new Error('APKGに含まれるメディアの一覧を読み取れません。');
+    }
+    files.set(name, entries[index]);
+  }
+  return files;
+}
+
+function standaloneSqlite(bytes) {
+  if (decoder.decode(bytes.subarray(0, 16)) !== 'SQLite format 3\0') {
+    throw new Error('APKGに有効なカードデータがありません。');
+  }
+  if (bytes[18] !== 2 || bytes[19] !== 2) return bytes;
+  // Anki exports one complete SQLite file, without a separate WAL journal.
+  // SQLite opens the standalone copy in rollback-journal mode.
+  const copy = bytes.slice();
+  copy[18] = copy[19] = 1;
+  return copy;
+}
+
+export function readApkg(sql, input) {
+  const entries = unzipSync(input);
+  const collection = COLLECTIONS.find(name => Object.hasOwn(entries, name));
+  if (!collection) throw new Error('このファイルにAnkiのカードが見つかりません。');
+  const db = openCollection(sql, standaloneSqlite(unpackEntry(entries[collection])));
+  try {
+    const [col] = rows(db, 'SELECT crt, models, decks FROM col');
+    const modern = rows(db, "SELECT 1 FROM sqlite_master WHERE name = 'notetypes'").length > 0;
+    const models = modern ? modernModels(db) : legacyModels(col.models);
+    const decks = new Map(modern
+      ? rows(db, 'SELECT id, name FROM decks NOT INDEXED').map(deck => [deck.id, deck.name.replaceAll('\x1f', '::')])
+      : Object.values(JSON.parse(col.decks)).map(deck => [deck.id, deck.name]));
+
+    const cards = rows(db, `SELECT c.id, c.did, c.ord, c.type, c.queue, c.due, c.ivl,
+      c.odue, c.odid, c.reps, c.lapses, c.flags, n.flds, n.mid
+      FROM cards c JOIN notes n ON c.nid = n.id ORDER BY c.id`).map(row => {
+      const model = models.get(row.mid);
+      const template = model?.templates[model.cloze ? 0 : row.ord];
+      if (!template || !decks.has(row.did)) throw new Error('カードのデッキかテンプレートが見つかりません。');
+      const values = row.flds.split('\x1f');
+      return {
+        id: row.id,
+        deckId: row.did,
+        ordinal: row.ord,
+        fields: Object.fromEntries(Object.entries(model.fields).map(([index, name]) => [name, values[index] ?? ''])),
+        template,
+        css: model.css,
+        cloze: model.cloze,
+        original: {
+          type: row.type,
+          queue: row.queue,
+          due: row.due,
+          interval: row.ivl,
+          originalDue: row.odue,
+          originalDeckId: row.odid,
+          reps: row.reps,
+          lapses: row.lapses,
+          flag: row.flags & 7,
+        },
+      };
+    });
+    if (!cards.length) throw new Error('カードが入っていないAPKGです。');
+    return { format: collection, createdAt: col.crt, decks, cards, media: mediaFiles(entries) };
+  } finally {
+    db.close();
+  }
+}

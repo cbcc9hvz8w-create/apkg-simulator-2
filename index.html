@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>APKG Simulator 新版</title>
+  <script type="module" src="/src/app.js"></script>
+</head>
+<body>
+  <header>
+    <h1>APKG Simulator</h1>
+    <label class="file-action">APKGを選ぶ<input id="file" type="file" accept=".apkg"></label>
+  </header>
+  <main>
+    <section id="deck" aria-label="演習">
+      <h2 id="title">APKGを読み込む</h2>
+      <p id="status" role="status">Ankiから書き出したファイルを選んでください。</p>
+      <iframe id="card" title="カード" sandbox="allow-same-origin" hidden></iframe>
+    </section>
+  </main>
+  <footer id="controls" hidden>
+    <div id="counts"></div>
+    <button id="reveal" type="button">答えを表示</button>
+    <div id="grades" hidden></div>
+  </footer>
+</body>
+</html>
