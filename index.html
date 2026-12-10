@@ -9,8 +9,8 @@
   <meta name="apple-mobile-web-app-title" content="APKG 新版">
   <meta name="theme-color" content="#f4f5f7">
   <title>APKG Simulator 新版</title>
-  <script type="module" crossorigin src="./assets/index-D3EQR_Ll.js"></script>
-  <link rel="stylesheet" crossorigin href="./assets/index-CfZnkPlq.css">
+  <script type="module" crossorigin src="./assets/index-DhNsvL0U.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-BAJh1trd.css">
 </head>
 <body>
   <header id="library-toolbar">
@@ -219,6 +219,7 @@
         <div class="options-preset-actions">
           <select id="options-preset-choice" aria-label="設定を読み込む"></select>
           <button class="option-primary" type="submit" name="save" value="all" aria-label="設定を保存">保存</button>
+          <button id="duplicate-study-preset" type="button">複製</button>
           <button id="inherit-options" type="button" aria-label="上のデッキの設定に戻す" hidden>継承に戻す</button>
         </div>
         <label class="options-stacked">出題順
@@ -235,6 +236,7 @@
           <summary>サブデッキごとの設定</summary>
           <ul></ul>
         </details>
+        <p id="options-preset-status" role="status"></p>
       </section>
       <div class="options-columns">
         <div class="options-column">
