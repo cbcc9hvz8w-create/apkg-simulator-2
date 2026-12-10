@@ -274,21 +274,21 @@ function scheduling(card, collection, attempt) {
   return { due, intraday };
 }
 
-function reviewTieKey(id, modifiedAt) {
-  // Anki orders SQLite's signed FNV-1a result over two little-endian i64s.
+function fnvPair(first, second) {
+  // Use the little-endian i64 encoding consumed by Anki's FNV-1a hash.
   let hash = 0xcbf29ce484222325n;
-  for (const number of [id, modifiedAt]) {
+  for (const number of [first, second]) {
     let value = BigInt(number);
     for (let index = 0; index < 8; index++) {
       hash = BigInt.asUintN(64, (hash ^ (value & 0xffn)) * 0x100000001b3n);
       value >>= 8n;
     }
   }
-  return BigInt.asIntN(64, hash);
+  return hash;
 }
 
 function tieKey(review) {
-  return review.tieKey ??= reviewTieKey(review.card.id, review.modifiedAt);
+  return review.tieKey ??= BigInt.asIntN(64, fnvPair(review.card.id, review.modifiedAt));
 }
 
 function orderDueReviews(cards, collection, progress, importedAt, now, hidden, order) {
@@ -414,15 +414,60 @@ function dailyLimitCheck(cards, today, limits, perDeck, reserve = false) {
   };
 }
 
+function orderedNewCards(candidates, collection, day, gather, order, reserve) {
+  const firstDay = studyDayStart(collection.createdAt * 1000);
+  const daysElapsed = Math.max(0, Math.round((day - firstDay) / DAY)) || 0;
+  const gatherSalt = Math.imul(daysElapsed, 2_654_435_761) >>> 0;
+  const byDeck = deckReviewComparator(collection.decks);
+  const byPosition = (a, b) => importedSchedule(a.card) - importedSchedule(b.card);
+  const byTemplate = (a, b) => a.card.ordinal - b.card.ordinal;
+  const byId = (a, b) => a.card.id - b.card.id;
+  const byHash = (a, b) => a.hash < b.hash ? -1 : a.hash > b.hash ? 1 : 0;
+  const noteId = card => card.noteId ?? card.id;
+  const entries = candidates.map(card => ({ card }));
+  const gatherByNote = gather === 'random-notes' || gather === 'deck-random-notes';
+  if (gatherByNote || gather === 'random-cards') {
+    for (const entry of entries) {
+      const key = gatherByNote ? noteId(entry.card) : entry.card.id;
+      entry.hash = BigInt.asIntN(64, fnvPair(key, gatherSalt));
+    }
+  }
+  const gatherCompare = {
+    deck: (a, b) => byDeck(a, b) || byPosition(a, b) || byTemplate(a, b),
+    'deck-random-notes': (a, b) => byDeck(a, b) || byHash(a, b) || byTemplate(a, b),
+    lowest: (a, b) => byPosition(a, b) || byTemplate(a, b),
+    highest: (a, b) => byPosition(b, a) || byTemplate(a, b),
+    'random-notes': (a, b) => byHash(a, b) || byTemplate(a, b),
+    'random-cards': byHash,
+  }[gather];
+  if (gatherCompare) entries.sort((a, b) => gatherCompare(a, b) || byId(a, b));
+  const collected = entries.filter(({ card }) => !reserve(card, 'new'));
+
+  if (order === 'template') collected.sort(byTemplate);
+  else if (order === 'template-random' || order === 'random-note-template' || order === 'random-card') {
+    const groupNotes = order === 'random-note-template';
+    for (const entry of collected) {
+      const key = groupNotes ? noteId(entry.card) : entry.card.id;
+      entry.hash = fnvPair(key, daysElapsed);
+    }
+    const compare = order === 'template-random' ? (a, b) => byTemplate(a, b) || byHash(a, b)
+      : groupNotes ? (a, b) => byHash(a, b) || byTemplate(a, b) : byHash;
+    collected.sort(compare);
+  }
+  return collected.map(({ card }) => card);
+}
+
 export function studyQueue(cards, collection, progress, now, importedAt, queueOptions = {}, daily, perDeck, hiddenToday, countToday = false, limitCards = cards) {
   const today = dailyState(daily, now);
   const nextDay = advanceCalendarDay(today.day, 1);
   const reviewMix = queueOptions.reviewMix ?? 'deck';
   const interdayMix = queueOptions.interdayMix ?? 'deck';
   const sharedReviewLimit = queueOptions.newCardsIgnoreReviewLimit === false;
+  const { newGather, newSort } = queueOptions;
+  const customNewOrder = Boolean(newGather && newGather !== 'simulator' || newSort && newSort !== 'gather-order');
   const gatherDayLearning = sharedReviewLimit || interdayMix !== 'deck';
   const isBlocked = dailyLimitCheck(limitCards, today, queueOptions, perDeck);
-  const isProjectedBlocked = gatherDayLearning || countToday || reviewMix === 'mix'
+  const isProjectedBlocked = customNewOrder || gatherDayLearning || countToday || reviewMix === 'mix'
     ? dailyLimitCheck(limitCards, today, queueOptions, perDeck, true) : undefined;
   const available = { new: 0, review: 0 };
   const hidden = new Set(hiddenForToday(hiddenToday, now));
@@ -463,6 +508,15 @@ export function studyQueue(cards, collection, progress, now, importedAt, queueOp
     }
   }
 
+  const gatheredNew = new Set();
+  if (customNewOrder) {
+    const eligible = cards.filter(card => isNew(card, progress) && canShow(card, importedAt, now) && !hidden.has(card.id));
+    const ordered = orderedNewCards(eligible, collection, today.day, newGather, newSort, isProjectedBlocked);
+    for (const card of ordered) gatheredNew.add(card.id);
+    let index = 0;
+    cards = cards.map(card => gatheredNew.has(card.id) ? ordered[index++] : card);
+  }
+
   for (const card of cards) {
     if (!canShow(card, importedAt, now)) {
       if (card.original.queue !== -1) nextDue = Math.min(nextDue, nextDay);
@@ -480,10 +534,12 @@ export function studyQueue(cards, collection, progress, now, importedAt, queueOp
     if (isNew(card, progress)) newCount++;
     if (retrying) retryCount++;
     const bucket = studyBucket(card, attempt, gatherDayLearning);
-    const usesProjectedLimit = bucket === 'review' && gatherDayLearning || bucket === 'new' && sharedReviewLimit;
-    const blocked = due <= now && usesProjectedLimit
-      ? (bucket === 'review' ? !gatheredReviews.has(card.id) : isProjectedBlocked(card, bucket))
-      : isBlocked(card, bucket);
+    const usesProjectedLimit = bucket === 'review' && gatherDayLearning || bucket === 'new' && (sharedReviewLimit || customNewOrder);
+    let blocked;
+    if (due <= now && usesProjectedLimit) {
+      if (bucket === 'review') blocked = !gatheredReviews.has(card.id);
+      else blocked = customNewOrder ? !gatheredNew.has(card.id) : isProjectedBlocked(card, bucket);
+    } else blocked = isBlocked(card, bucket);
     if (blocked) {
       if (due <= now) capReached = true;
       nextDue = Math.min(nextDue, Math.max(nextDay, due));

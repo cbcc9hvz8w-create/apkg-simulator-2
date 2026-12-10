@@ -16,7 +16,7 @@ test('shared hosts keep accounts separate and reject a stale sync write', async 
     };
     const origin = 'https://example.test';
     const url = origin + '/api/sync/v1/progress/' + 'a'.repeat(64);
-    async function request(key, body, from = origin, withOptions = false, withCards = false, steps = 0, dayLimits = 0, suspensions = false, reviewOrder = 0, interday = false, presets = false, answerTimer = false) {
+    async function request(key, body, from = origin, withOptions = false, withCards = false, steps = 0, dayLimits = 0, suspensions = false, reviewOrder = 0, interday = false, presets = false, answerTimer = false, newCardOrder = false) {
       const headers = { origin: from };
       if (key) {
         headers.Authorization = `Bearer ${key}`;
@@ -27,7 +27,7 @@ test('shared hosts keep accounts separate and reject a stale sync write', async 
         deckOptions: withOptions ? '1' : '0', cards: withCards ? '1' : '0', steps: String(steps),
         dayLimits: String(dayLimits), suspensions: suspensions ? '1' : '0', reviewOrder: String(reviewOrder),
         interday: interday ? '1' : '0',
-        presets: presets ? '1' : '0', answerTimer: answerTimer ? '1' : '0',
+        presets: presets ? '1' : '0', answerTimer: answerTimer ? '1' : '0', newCardOrder: newCardOrder ? '1' : '0',
       }), {
         method: body ? 'PUT' : 'GET', headers, body: body ? JSON.stringify(body) : undefined,
       }), database);
@@ -220,6 +220,16 @@ test('shared hosts keep accounts separate and reject a stale sync write', async 
     assert.equal((await current(undefined, false)).status, 426);
     assert.equal((await current({ revision: 19, snapshot: overridden }, false)).status, 426);
     assert.deepEqual(await (await current(undefined, true)).json(), { revision: 19, snapshot: timed });
+    const newOrdering = { ...timed, deckOptions: {
+      ...timed.deckOptions,
+      studyPresets: { [presetId]: { optionLabel: '直前', newGather: 'lowest', newSort: 'template' } },
+    } };
+    const orderingClient = (body, enabled) => request(firstKey, body, origin, true, true, 2, 4, true, 3, true, true, true, enabled);
+    assert.equal((await orderingClient({ revision: 19, snapshot: newOrdering }, false)).status, 426);
+    assert.equal((await orderingClient({ revision: 19, snapshot: newOrdering }, true)).status, 200);
+    assert.equal((await orderingClient(undefined, false)).status, 426);
+    assert.equal((await orderingClient({ revision: 20, snapshot: timed }, false)).status, 426);
+    assert.deepEqual(await (await orderingClient(undefined, true)).json(), { revision: 20, snapshot: newOrdering });
   } finally {
     sqlite.close();
   }

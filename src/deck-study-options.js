@@ -204,6 +204,8 @@ function presetValues(settings, name) {
     reviewMix: settings.reviewMix ?? 'deck',
     interdayMix: settings.interdayMix ?? 'deck',
     reviewOrder: settings.reviewOrder ?? 'deck',
+    newGather: settings.newGather ?? 'simulator',
+    newSort: settings.newSort ?? 'gather-order',
   };
 }
 
@@ -277,6 +279,8 @@ export function saveDeckStudyOptions(settings, scope, next, inherited, keepDaily
   if ((next.reviewMix ?? 'deck') !== (inherited.reviewMix ?? 'deck')) own.reviewMix = next.reviewMix ?? 'deck';
   if ((next.interdayMix ?? 'deck') !== (inherited.interdayMix ?? 'deck')) own.interdayMix = next.interdayMix ?? 'deck';
   if ((next.reviewOrder ?? 'deck') !== (inherited.reviewOrder ?? 'deck')) own.reviewOrder = next.reviewOrder ?? 'deck';
+  if ((next.newGather ?? 'simulator') !== (inherited.newGather ?? 'simulator')) own.newGather = next.newGather ?? 'simulator';
+  if ((next.newSort ?? 'gather-order') !== (inherited.newSort ?? 'gather-order')) own.newSort = next.newSort ?? 'gather-order';
   if ((next.optionLabel ?? '') !== (inherited.optionLabel ?? '')) own.optionLabel = next.optionLabel;
   const deckStudy = { ...settings.deckStudy };
   if (Object.keys(own).length) deckStudy[scope] = own;

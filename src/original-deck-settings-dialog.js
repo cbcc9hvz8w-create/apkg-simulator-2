@@ -40,6 +40,8 @@ export function setupOriginalDeckSettings(dialog) {
       input.setCustomValidity('');
       dialog.querySelector(`#limit-${bucket}-tab-deck`).click();
     }
+    if (compatible.newGather) dialog.querySelector('#new-card-gather').value = compatible.newGather;
+    if (compatible.newSort) dialog.querySelector('#new-card-sort').value = compatible.newSort;
     if (compatible.reviewMix) dialog.querySelector('#new-review-mix').value = compatible.reviewMix;
     if (compatible.interdayMix) dialog.querySelector('#interday-mix').value = compatible.interdayMix;
     if (compatible.reviewOrder) dialog.querySelector('#review-order').value = compatible.reviewOrder;

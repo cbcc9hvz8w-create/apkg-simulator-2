@@ -2,6 +2,8 @@ import { readFields } from './anki-protobuf.js';
 import { maxLearningSteps } from '../sync/study-options.mjs';
 import { parseDailyLimit, parseInterval } from './practice.js';
 
+const newGatherOrders = ['deck', 'lowest', 'highest', 'random-notes', 'random-cards', 'deck-random-notes'];
+const newDisplayOrders = ['template', 'gather-order', 'template-random', 'random-note-template', 'random-card'];
 const reviewMixes = ['mix', 'review-first', 'new-first'];
 const interdayMixes = ['mix', 'after', 'before'];
 const reviewOrders = {
@@ -71,6 +73,8 @@ export function modernDeckSettings(decks, presets) {
         secondsToShowQuestion: float32(fields, 41) ?? 0,
         questionAction: numeric(fields, 36) ?? 0,
       },
+      newGather: newGatherOrders[numeric(fields, 34) ?? 0],
+      newSort: newDisplayOrders[numeric(fields, 32) ?? 0],
       reviewMix: reviewMixes[numeric(fields, 30) ?? 0],
       interdayMix: interdayMixes[numeric(fields, 31) ?? 0],
       reviewOrder: reviewOrders[numeric(fields, 33) ?? 0],
@@ -92,6 +96,8 @@ export function legacyDeckSettings(decks, presets) {
       secondsToShowQuestion: row.secondsToShowQuestion,
       questionAction: row.questionAction ?? 0,
     },
+    newGather: newGatherOrders[row.newGatherPriority ?? 0],
+    newSort: newDisplayOrders[row.newSortOrder ?? 0],
     reviewMix: reviewMixes[row.newMix ?? 0],
     interdayMix: interdayMixes[row.interdayLearningMix ?? 0],
     reviewOrder: reviewOrders[row.reviewOrder ?? 0],
@@ -146,6 +152,7 @@ export function compatibleDeckSettings(preset) {
   return {
     intervals, dailyLimits, relearnInterval: relearn[0], burySiblings: preset.burySiblings,
     answerTimer: compatibleAnswerTimer(preset.answerTimer),
+    newGather: preset.newGather, newSort: preset.newSort,
     reviewMix: preset.reviewMix, interdayMix: preset.interdayMix, reviewOrder: preset.reviewOrder,
     ...(steps.length > 1 && { learningSteps: steps }),
     ...(relearn.length > 1 && { relearningSteps: relearn }),

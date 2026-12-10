@@ -16,6 +16,8 @@ const optionChecks = {
   orderSeed: value => Number.isInteger(value) && value >= 0 && value <= 0xffffffff,
   reviewMix: value => ['deck', 'mix', 'new-first', 'review-first'].includes(value),
   interdayMix: value => ['deck', 'mix', 'before', 'after'].includes(value),
+  newGather: value => ['simulator', 'deck', 'deck-random-notes', 'lowest', 'highest', 'random-notes', 'random-cards'].includes(value),
+  newSort: value => ['gather-order', 'template', 'template-random', 'random-note-template', 'random-card'].includes(value),
   reviewOrder: value => ['deck', 'due', 'due-then-deck', 'deck-then-due', 'short-interval', 'long-interval', 'random'].includes(value),
   burySiblings: value => fields(value, ['new', 'review', 'interday'], checked => typeof checked === 'boolean'),
   optionLabel: value => typeof value === 'string' && value.length <= 80,
@@ -26,6 +28,11 @@ const optionChecks = {
   secondsToShowQuestion: value => Number.isInteger(value) && value >= 0 && value <= 3600,
 };
 export const answerTimerKeys = ['showTimer', 'stopTimerOnAnswer', 'maximumAnswerSeconds', 'secondsToShowQuestion'];
+
+export function hasNewCardOrdering(options) {
+  return options && [options, ...Object.values(options.deckStudy ?? {}), ...Object.values(options.studyPresets ?? {})]
+    .some(setting => setting.newGather !== undefined || setting.newSort !== undefined);
+}
 
 export function hasAnswerTimerOptions(options) {
   return options && [options, ...Object.values(options.deckStudy ?? {}), ...Object.values(options.studyPresets ?? {})]

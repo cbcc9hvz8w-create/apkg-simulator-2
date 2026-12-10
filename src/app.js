@@ -213,6 +213,8 @@ function update(preferredId) {
   const queue = studyQueue(cards, state.collection, state.progress, now, state.importedAt,
     { ...studyOptions.limitsForDeck(state.settings.scope, studyDayStart(now)),
       reviewMix: options.reviewMix, interdayMix: options.interdayMix, reviewOrder: options.reviewOrder,
+      newGather: state.settings.filteredStudy ? undefined : options.newGather,
+      newSort: state.settings.filteredStudy ? undefined : options.newSort,
       relatedDecks: relatedLimitDecks, newCardsIgnoreReviewLimit: state.settings.newCardsIgnoreReviewLimit },
     state.daily, scopeLimits, hiddenToday, false, scopeCards);
   const preferred = preferredId === undefined || hiddenForToday(hiddenToday, now).includes(preferredId)
@@ -670,6 +672,7 @@ function renderLibrary() {
     const relatedDecks = studyOptions.appliesParentLimits(id) ? allLimitDecks : undefined;
     return studyQueue(candidates, collection, state.progress, now, state.importedAt,
       { ...studyOptions.limitsForDeck(id, studyDayStart(now)), reviewOrder: options.reviewOrder, interdayMix: options.interdayMix,
+        newGather: options.newGather, newSort: options.newSort,
         relatedDecks, newCardsIgnoreReviewLimit: state.settings.newCardsIgnoreReviewLimit },
       state.daily, studyOptions.limitsInScope(id), state.settings.hiddenToday, true).available;
   } });
@@ -1200,6 +1203,8 @@ form.addEventListener('submit', event => {
     const mixChanged = (previous.reviewMix ?? 'deck') !== next.reviewMix;
     const interdayChanged = (previous.interdayMix ?? 'deck') !== (next.interdayMix ?? 'deck');
     const reviewOrderChanged = (previous.reviewOrder ?? 'deck') !== (next.reviewOrder ?? 'deck');
+    const newOrderChanged = (previous.newGather ?? 'simulator') !== (next.newGather ?? 'simulator')
+      || (previous.newSort ?? 'gather-order') !== (next.newSort ?? 'gather-order');
     const capChanged = previous.applyParentLimits !== next.applyParentLimits ||
       previous.newCardsIgnoreReviewLimit !== next.newCardsIgnoreReviewLimit ||
       JSON.stringify(previous.dailyLimitsToday) !== JSON.stringify(next.dailyLimitsToday) ||
@@ -1220,7 +1225,7 @@ form.addEventListener('submit', event => {
       optionsStatus.textContent = action === 'exam'
         ? '不正解30分・正解5日・上限9999枚を保存しました。' : '不正解と正解の間隔を保存しました。';
     }
-    const queueChanged = capChanged || orderChanged || mixChanged || interdayChanged || reviewOrderChanged;
+    const queueChanged = capChanged || orderChanged || mixChanged || interdayChanged || reviewOrderChanged || newOrderChanged;
     if (queueChanged) answer = false;
     update(queueChanged ? undefined : current?.id);
     if (!studying) renderLibrary();

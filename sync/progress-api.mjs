@@ -1,5 +1,5 @@
 import { usesStepFormat, validateSnapshot } from './snapshot.mjs';
-import { hasAnswerTimerOptions, hasDailyLimitOverrides, hasInterdayMix, hasTemporaryLimits, reviewOrderVersion } from './study-options.mjs';
+import { hasAnswerTimerOptions, hasDailyLimitOverrides, hasInterdayMix, hasNewCardOrdering, hasTemporaryLimits, reviewOrderVersion } from './study-options.mjs';
 import { authorizeSync, json, readJson, trustedWriteOrigin } from './http.mjs';
 
 const path = /^\/api\/sync\/v1\/progress\/([a-f0-9]{64})$/;
@@ -21,6 +21,7 @@ export async function syncProgress(request, database, permittedOrigin) {
   const withSuspensions = url.searchParams.get('suspensions') === '1';
   const withInterday = withOptions && url.searchParams.get('interday') === '1';
   const withPresets = withOptions && url.searchParams.get('presets') === '1';
+  const withNewCardOrder = withOptions && url.searchParams.get('newCardOrder') === '1';
   const withAnswerTimer = withOptions && url.searchParams.get('answerTimer') === '1';
   const orderVersion = withOptions ? url.searchParams.get('reviewOrder') : null;
   const supportedReviewOrder = ['1', '2', '3'].includes(orderVersion) ? Number(orderVersion) : 0;
@@ -35,6 +36,7 @@ export async function syncProgress(request, database, permittedOrigin) {
     (reviewOrderVersion(snapshot.deckOptions) > supportedReviewOrder) ||
     (!withInterday && (hasInterdayMix(snapshot.deckOptions) || snapshot.daily?.interday?.length)) ||
     (!withPresets && snapshot.deckOptions?.studyPresets !== undefined) ||
+    (!withNewCardOrder && hasNewCardOrdering(snapshot.deckOptions)) ||
     (!withAnswerTimer && (hasAnswerTimerOptions(snapshot.deckOptions) || snapshot.reviews.some(entry => entry.answerMs !== undefined))) ||
     (!withTemporaryLimits && hasTemporaryLimits(snapshot.deckOptions)) ||
     (!withDeckLimitOverrides && hasDailyLimitOverrides(snapshot.deckOptions)) ||
@@ -71,7 +73,7 @@ export async function syncProgress(request, database, permittedOrigin) {
   if (requiresUpdate(snapshot)) return json({ code: 'client_update_required' }, 426);
   if (!withOptions) delete snapshot.deckOptions;
   if (revision > 0 && (!withCards || !withOptions || !withRelearning || !withDeckLimitOverrides ||
-      !withSuspensions || !withInterday || !withPresets || !withAnswerTimer || supportedReviewOrder < 3)) {
+      !withSuspensions || !withInterday || !withPresets || !withAnswerTimer || !withNewCardOrder || supportedReviewOrder < 3)) {
     const previous = await load();
     if (previous?.revision !== revision) return json({ code: 'stale_revision' }, 409);
     const stored = JSON.parse(previous.snapshot);

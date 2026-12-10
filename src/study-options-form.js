@@ -12,6 +12,8 @@ export function setupStudyOptionsForm(form, { selectPreset, saveDailyLimit }) {
   const reviewMix = form.querySelector('#new-review-mix');
   const interdayMix = form.querySelector('#interday-mix');
   const reviewOrder = form.querySelector('#review-order');
+  const newGather = form.querySelector('#new-card-gather');
+  const newSort = form.querySelector('#new-card-sort');
   const limitStatus = form.querySelector('#daily-limit-status');
   const limits = setupDailyLimitForm(form.querySelector('#daily-limit-rows'), saveDailyLimit, message => {
     limitStatus.textContent = message;
@@ -126,6 +128,8 @@ export function setupStudyOptionsForm(form, { selectPreset, saveDailyLimit }) {
     reviewMix.value = settings.reviewMix ?? 'deck';
     interdayMix.value = settings.interdayMix ?? 'deck';
     reviewOrder.value = settings.reviewOrder ?? 'deck';
+    newGather.value = settings.newGather ?? 'simulator';
+    newSort.value = settings.newSort ?? 'gather-order';
     name.value = settings.optionLabel ?? '';
     for (const [key, input] of Object.entries(timerControls)) {
       const value = settings[key] ?? answerTimerDefaults[key];
@@ -248,6 +252,8 @@ export function setupStudyOptionsForm(form, { selectPreset, saveDailyLimit }) {
         reviewMix: basicOnly ? previous.reviewMix ?? 'deck' : reviewMix.value,
         interdayMix: basicOnly ? previous.interdayMix : interdayMix.value === 'deck' ? undefined : interdayMix.value,
         reviewOrder: basicOnly ? previous.reviewOrder : reviewOrder.value === 'deck' ? undefined : reviewOrder.value,
+        newGather: basicOnly ? previous.newGather : newGather.value === 'simulator' ? undefined : newGather.value,
+        newSort: basicOnly ? previous.newSort : newSort.value === 'gather-order' ? undefined : newSort.value,
         orderSeed: previous.orderSeed, optionLabel: basicOnly ? previous.optionLabel : name.value.trim(),
       };
     },

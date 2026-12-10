@@ -7,6 +7,7 @@ import { readApkg, unpackEntry } from '../src/apkg.js';
 import { packageMedia } from '../src/zip-media.js';
 import { packageId } from '../src/package-id.js';
 import { compatibleDeckSettings } from '../src/anki-deck-settings.js';
+import { orderedCards, recordDailyAnswer, studyDayStart, studyQueue } from '../src/practice.js';
 
 const sql = await initSqlite();
 const fixture = name => readFileSync(new URL(`fixtures/${name}.apkg`, import.meta.url));
@@ -20,19 +21,45 @@ test('reads Anki 25.09 preset values consistently from modern and legacy exports
     const single = presets.find(preset => preset.name === '一段階');
     const multiple = presets.find(preset => preset.name === '複数ステップ');
     const burySiblings = { new: false, review: false, interday: false };
-    assert.deepEqual(single, { name: '一段階', learn: [60], relearn: [60], newLimit: 17, reviewLimit: 8000, good: 6, easy: 8, answerTimer: { showTimer: false, stopTimerOnAnswer: false, maximumAnswerSeconds: 60, secondsToShowQuestion: 2, questionAction: 1 }, reviewMix: 'mix', interdayMix: 'mix', reviewOrder: 'due', burySiblings });
-    assert.deepEqual(multiple, { name: '複数ステップ', learn: [3, 30], relearn: [10], newLimit: 123, reviewLimit: 0, good: 4, easy: 9, answerTimer: { showTimer: true, stopTimerOnAnswer: true, maximumAnswerSeconds: 2, secondsToShowQuestion: 2.5, questionAction: 0 }, reviewMix: 'mix', interdayMix: 'mix', reviewOrder: 'due', burySiblings });
+    assert.deepEqual(single, { name: '一段階', learn: [60], relearn: [60], newLimit: 17, reviewLimit: 8000, good: 6, easy: 8, answerTimer: { showTimer: false, stopTimerOnAnswer: false, maximumAnswerSeconds: 60, secondsToShowQuestion: 2, questionAction: 1 }, newGather: 'deck', newSort: 'template', reviewMix: 'mix', interdayMix: 'mix', reviewOrder: 'due', burySiblings });
+    assert.deepEqual(multiple, { name: '複数ステップ', learn: [3, 30], relearn: [10], newLimit: 123, reviewLimit: 0, good: 4, easy: 9, answerTimer: { showTimer: true, stopTimerOnAnswer: true, maximumAnswerSeconds: 2, secondsToShowQuestion: 2.5, questionAction: 0 }, newGather: 'deck', newSort: 'template', reviewMix: 'mix', interdayMix: 'mix', reviewOrder: 'due', burySiblings });
     assert.deepEqual(compatibleDeckSettings(single), {
       intervals: { again: { amount: 60, unit: 'minute' }, good: { amount: 6, unit: 'day' }, easy: { amount: 8, unit: 'day' } },
       dailyLimits: { new: 17, review: 8000 },
       relearnInterval: { amount: 60, unit: 'minute' }, burySiblings,
-      answerTimer: { showTimer: false, stopTimerOnAnswer: false, maximumAnswerSeconds: 60, secondsToShowQuestion: 0 }, reviewMix: 'mix', interdayMix: 'mix', reviewOrder: 'due',
+      answerTimer: { showTimer: false, stopTimerOnAnswer: false, maximumAnswerSeconds: 60, secondsToShowQuestion: 0 }, newGather: 'deck', newSort: 'template', reviewMix: 'mix', interdayMix: 'mix', reviewOrder: 'due',
     });
     assert.deepEqual(compatibleDeckSettings(multiple), {
       intervals: { again: { amount: 3, unit: 'minute' }, good: { amount: 4, unit: 'day' }, easy: { amount: 9, unit: 'day' } },
       learningSteps: [{ amount: 3, unit: 'minute' }, { amount: 30, unit: 'minute' }], dailyLimits: { new: 123 },
       relearnInterval: { amount: 10, unit: 'minute' }, burySiblings,
-      answerTimer: { showTimer: true, stopTimerOnAnswer: true, maximumAnswerSeconds: 2, secondsToShowQuestion: 3 }, reviewMix: 'mix', interdayMix: 'mix', reviewOrder: 'due' });
+      answerTimer: { showTimer: true, stopTimerOnAnswer: true, maximumAnswerSeconds: 2, secondsToShowQuestion: 3 }, newGather: 'deck', newSort: 'template', reviewMix: 'mix', interdayMix: 'mix', reviewOrder: 'due' });
+  }
+});
+
+test('collects then sorts new cards in the same order as Anki 25.09, including after grading', async () => {
+  const collection = await read('new-order');
+  const { day, cases } = JSON.parse(readFileSync(new URL('fixtures/anki-new-order.json', import.meta.url)));
+  const gatherOrders = ['deck', 'lowest', 'highest', 'random-notes', 'random-cards', 'deck-random-notes'];
+  const displayOrders = ['template', 'gather-order', 'template-random', 'random-note-template', 'random-card'];
+  const studyDate = new Date(collection.createdAt * 1000);
+  studyDate.setDate(studyDate.getDate() + day);
+  const now = studyDayStart(studyDate.getTime()) + 1000;
+  const cards = orderedCards(collection, undefined);
+  for (const { gather, order, cards: expected } of cases) {
+    const queueOptions = { new: 4, newGather: gatherOrders[gather], newSort: displayOrders[order] };
+    let daily;
+    const progress = {};
+    const seen = [];
+    for (;;) {
+      const queue = studyQueue(cards, collection, progress, now, now, queueOptions, daily);
+      const card = queue.card;
+      if (!card) break;
+      daily = recordDailyAnswer(daily, card, undefined, now);
+      progress[card.id] = { grade: 'good', answered: now, due: now + 432_000_000 };
+      seen.push(card.id);
+    }
+    assert.deepEqual(seen, expected, `gather ${gather}, display ${order}`);
   }
 });
 
