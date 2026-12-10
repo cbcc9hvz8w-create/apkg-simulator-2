@@ -311,6 +311,10 @@ with Popen(command, stdout=PIPE, text=True, env={**os.environ, 'APKG_SYNC_TEST_G
             source, destination = [opened(browser, url) for _ in range(2)]
             step_key = configure_key(source)
             configure_key(destination, step_key)
+            # Keep the 30-minute step on the same study day, even when this test runs before 4 a.m.
+            noon = source.evaluate("new Date().setHours(12, 0, 0, 0)")
+            source.clock.set_fixed_time(noon)
+            destination.clock.set_fixed_time(noon)
             start_from_library(source)
             click_study_tool(source, '演習設定')
             source.locator('#interval-again').fill('3m 30m')
