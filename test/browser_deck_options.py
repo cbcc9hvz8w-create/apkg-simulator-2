@@ -6,7 +6,7 @@ from threading import Thread
 import sys
 
 from playwright.sync_api import expect, sync_playwright
-from browser_helpers import start_from_library, click_study_tool, choose_study_option
+from browser_helpers import start_from_library, click_study_tool, choose_study_option, show_daily_limit
 
 ROOT = Path(__file__).resolve().parents[1]
 engine = sys.argv[1]
@@ -42,6 +42,7 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(QuietServer, directory=ROOT /
     expect(page.locator('#options-deck')).to_contain_text('::B')
     page.locator('#interval-again').fill('60')
     page.locator('#interval-good').fill('2')
+    show_daily_limit(page, 'new')
     page.get_by_role('textbox', name='新規カードの上限', exact=True).fill('1')
     page.get_by_role('button', name='設定を保存').click()
     expect(page.locator('#options')).to_be_hidden()

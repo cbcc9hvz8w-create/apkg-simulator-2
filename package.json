@@ -1,6 +1,6 @@
 {
   "name": "apkg-simulator-next",
-  "version": "0.25.36",
+  "version": "0.25.37",
   "private": true,
   "type": "module",
   "scripts": {

@@ -214,9 +214,6 @@ select, input[inputmode] {
 #daily-limits label { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 9px 0; font-weight: 650; }
 #daily-limits label + label { border-top: 1px solid #dedbd1; }
 #daily-limits small { display: block; color: #686b63; font-weight: 400; }
-#daily-limits label span:last-child { white-space: nowrap; }
-#daily-limits-today { min-width: 0; margin: 14px 0 0; padding: 0; border: 0; }
-#daily-limits-today legend { padding: 0; font-weight: 700; }
 #daily-limits-today-help { margin: 6px 0 0; color: #686b63; font-size: .875rem; }
 #daily-limits :is(#apply-parent-limits-label, #new-ignore-review-limit-label) { flex-direction: row-reverse; margin-top: 8px; }
 #daily-limits :is(#apply-parent-limits-label, #new-ignore-review-limit-label) span { white-space: normal; }
@@ -235,7 +232,19 @@ select, input[inputmode] {
 #options :is(#sibling-settings, #daily-limits) input[type="checkbox"]:checked {
   background: radial-gradient(circle at 36px, #fff 11px, transparent 12px), #607a65;
 }
-#daily-limits input { width: clamp(65px, 14vw, 142px); text-align: right; font-variant-numeric: tabular-nums; }
+.daily-limit-row { display: grid; grid-template-columns: minmax(0, 1fr) min(100%, 224px); gap: 10px; align-items: center; padding-block: 8px; }
+.daily-limit-row + .daily-limit-row { border-top: 1px solid #dedbd1; }
+.daily-limit-editor { display: grid; grid-template-columns: minmax(0, 1fr) 38px; gap: 4px; align-items: end; min-width: 0; }
+.daily-limit-editor [role="tablist"] { display: flex; grid-column: 1 / -1; justify-content: space-between; }
+#options #daily-limits .daily-limit-editor button[role="tab"] {
+  flex: 1 1 auto; min-height: 30px; border: 0; border-bottom: 2px solid transparent; border-radius: 0;
+  padding: 0 4px; background: transparent; font-size: .79rem; white-space: nowrap;
+}
+#options #daily-limits .daily-limit-editor button[aria-selected="true"] { border-bottom-color: #dd593d; font-weight: 700; }
+.daily-limit-value { grid-column: 1; grid-row: 2; min-width: 0; }
+#daily-limits .daily-limit-value label { min-height: 44px; padding: 0 11px; border: 1px solid #dedbd1; border-radius: 12px; }
+#options .daily-limit-value input { border: 0; min-height: 42px; padding: 4px 0; text-align: right; font-variant-numeric: tabular-nums; }
+#options #daily-limits .daily-limit-reset { grid-column: 2; grid-row: 2; width: 38px; min-height: 46px; padding: 0; }
 #options-status { margin: 8px 0 0; font-size: 14px; color: #607a65; }
 #options-status:empty, #rename-deck-status:empty { display: none; }
 #rename-deck-name { width: 100%; min-height: 44px; border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; font: inherit; }
@@ -251,6 +260,9 @@ select, input[inputmode] {
   .options-preset-actions { grid-template-columns: minmax(0, 1fr) auto; }
   #options-preset-choice { grid-column: 1 / -1; }
   .options-heading { gap: 8px; }
+}
+@media (max-width: 440px) {
+  .daily-limit-row { grid-template-columns: minmax(0, 1fr); }
 }
 #toast {
   position: fixed;

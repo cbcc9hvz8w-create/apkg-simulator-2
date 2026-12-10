@@ -8,6 +8,7 @@ const optionChecks = {
   relearningSteps: steps,
   relearnInterval: value => value === null || interval(value),
   dailyLimits,
+  dailyLimitOverrides: dailyLimits,
   dailyLimitsToday,
   applyParentLimits: value => typeof value === 'boolean',
   newCardsIgnoreReviewLimit: value => typeof value === 'boolean',
@@ -23,7 +24,7 @@ const optionChecks = {
 const units = { minute: 1, hour: 60, day: 1440 };
 const optionKeys = Object.keys(optionChecks);
 const presetOptionKeys = optionKeys.filter(key =>
-  !['applyParentLimits', 'newCardsIgnoreReviewLimit', 'dailyLimitsToday', 'studyPresetId'].includes(key));
+  !['applyParentLimits', 'newCardsIgnoreReviewLimit', 'dailyLimitsToday', 'dailyLimitOverrides', 'studyPresetId'].includes(key));
 export const studyOptionKeys = [...optionKeys, 'deckStudy', 'studyPresets'];
 
 function record(value) {
@@ -46,6 +47,11 @@ function dailyLimitsToday(value) {
 export function hasTemporaryLimits(options) {
   return options?.dailyLimitsToday !== undefined ||
     Object.values(options?.deckStudy ?? {}).some(deck => deck.dailyLimitsToday !== undefined);
+}
+
+export function hasDailyLimitOverrides(options) {
+  return options?.dailyLimitOverrides !== undefined ||
+    Object.values(options?.deckStudy ?? {}).some(deck => deck.dailyLimitOverrides !== undefined);
 }
 
 export function reviewOrderVersion(options) {

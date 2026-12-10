@@ -8,7 +8,7 @@ import sys
 from urllib.request import Request, urlopen
 
 from playwright.sync_api import expect, sync_playwright
-from browser_helpers import click_study_tool, start_from_library
+from browser_helpers import show_daily_limit, click_study_tool, start_from_library
 
 ROOT = Path(__file__).resolve().parents[1]
 engine = sys.argv[1]
@@ -106,7 +106,9 @@ def set_options(page, minutes, upper_limit):
     page.locator('#new-review-mix').select_option('review-first')
     page.locator('#interday-mix').select_option('before')
     page.locator('#review-order').select_option('deck-then-due')
+    show_daily_limit(page, 'new')
     page.locator('#limit-new').fill(str(upper_limit))
+    show_daily_limit(page, 'new', 'today')
     page.locator('#limit-new-today').fill('2')
     page.locator('#apply-parent-limits').check()
     page.locator('#new-ignore-review-limit').uncheck()

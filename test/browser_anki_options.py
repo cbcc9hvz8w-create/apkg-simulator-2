@@ -7,7 +7,7 @@ from threading import Thread
 import sys
 
 from playwright.sync_api import expect, sync_playwright
-from browser_helpers import start_from_library, click_study_tool, choose_study_option
+from browser_helpers import show_daily_limit, start_from_library, click_study_tool, choose_study_option
 
 ROOT = Path(__file__).resolve().parents[1]
 engine = sys.argv[1]
@@ -104,11 +104,12 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(QuietServer, directory=ROOT /
         click_study_tool(page, '演習設定')
         page.locator('#interval-again').fill('4.5h')
         page.locator('#interval-good').fill('4d')
+        show_daily_limit(page, 'new')
         page.locator('#limit-new').fill('2')  # An unsaved change outside the interval controls.
         page.get_by_role('button', name='間隔を保存', exact=True).click()
         expect(page.locator('#interval-again')).to_have_value('270')
         expect(page.locator('#unit-again')).to_have_value('minute')
-        expect(page.locator('#interval-relearn')).to_have_value('')
+        expect(page.locator('#interval-relearn')).to_have_value('12')
         expect(page.locator('#limit-new')).to_have_value('2')
         page.locator('#options').get_by_role('button', name='閉じる').click()
 
@@ -122,7 +123,7 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(QuietServer, directory=ROOT /
         page.get_by_role('button', name='検索結果を演習', exact=True).click()
         expect(card).to_have_text('一段階の問題')
         page.get_by_role('button', name='答えを表示').click()
-        expect(page.locator('[data-grade="again"] small')).to_have_text('4.5時間後')
+        expect(page.locator('[data-grade="again"] small')).to_have_text('12分後')
         expect(page.locator('[data-grade="good"] small')).to_have_text('4日後')
         page.locator('[data-grade="again"]').click()
         expect(page.locator('#counts [data-kind="retry"]')).to_have_attribute('aria-current', 'true')
@@ -134,10 +135,10 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(QuietServer, directory=ROOT /
             records.onsuccess = () => { resolve(records.result.at(-1)); db.close(); };
           };
         })""")
-        assert current_due['due'] - current_due['answered'] == 270 * 60_000
+        assert current_due['due'] - current_due['answered'] == 12 * 60_000
         choose_study_option(page, scope, label='元設定の検証::直前演習')
         click_study_tool(page, '演習設定')
         expect(page.locator('#limit-new')).to_have_value('17')
-        print(f'{engine}: {style} Anki preset and saved limits; quick save changed relearning in the parent session without saving the draft cap.')
+        print(f'{engine}: {style} Anki preset and saved limits; quick save preserved the existing relearning setting and did not save the draft cap.')
         page.close()
     browser.close()

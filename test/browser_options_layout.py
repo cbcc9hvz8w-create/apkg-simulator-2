@@ -7,6 +7,7 @@ import math
 import sys
 
 from playwright.sync_api import expect, sync_playwright
+from browser_helpers import show_daily_limit
 
 ROOT = Path(__file__).resolve().parents[1]
 engine = sys.argv[1]
@@ -59,13 +60,14 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(QuietServer, directory=ROOT /
         dialog.get_by_role('button', name='閉じる', exact=True).tap()
         menu.click()
 
-        limit = dialog.get_by_role('textbox', name='新規カードの上限', exact=True)
+        limit = dialog.locator('#limit-new')
         relearn = dialog.locator('#interval-relearn')
         relearn.fill('3m 30m')
         dialog.get_by_role('button', name='設定を保存', exact=True).click()
         expect(dialog).to_be_hidden()
         menu.click()
         hard = dialog.locator('#interval-hard')
+        show_daily_limit(page, 'new')
         limit.fill('invalid')
         hard.fill('invalid')
         again.fill('60')
@@ -86,6 +88,7 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(QuietServer, directory=ROOT /
         expect(graduation).to_have_value('8')
         learning.fill('45m')
         graduation.fill('6')
+        show_daily_limit(page, 'new')
         limit.fill('22')
         dialog.get_by_role('textbox', name='プリセット名').fill('検証用オプション')
         dialog.get_by_role('button', name='設定を保存', exact=True).click()
@@ -109,6 +112,7 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(QuietServer, directory=ROOT /
         assert scroll.evaluate('node => node.scrollTop') > 0
         visible = dialog.get_by_role('button', name='閉じる', exact=True)
         expect(visible).to_be_in_viewport()
+        show_daily_limit(page, 'new')
         limit.fill('invalid')
         dialog.get_by_role('button', name='設定を保存', exact=True).tap()
         assert not limit.evaluate('node => node.validity.valid')

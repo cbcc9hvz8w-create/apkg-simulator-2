@@ -22,7 +22,11 @@ export function deckStudyOptions(decks, settings) {
   function forDeck(id) {
     if (id === undefined) {
       const preset = presets[presetIdFor(id)];
-      return preset ? { ...settings, ...preset } : settings;
+      if (!preset && !settings.dailyLimitOverrides) return settings;
+      return {
+        ...settings, ...preset,
+        dailyLimits: { ...(preset?.dailyLimits ?? settings.dailyLimits), ...settings.dailyLimitOverrides },
+      };
     }
     if (!effective.has(id)) {
       const ancestor = ancestors.get(id)?.at(-1);
@@ -33,7 +37,7 @@ export function deckStudyOptions(decks, settings) {
       effective.set(id, own ? {
         ...inherited, ...own,
         intervals: { ...inherited.intervals, ...own.intervals },
-        dailyLimits: { ...inherited.dailyLimits, ...own.dailyLimits },
+        dailyLimits: { ...inherited.dailyLimits, ...own.dailyLimits, ...own.dailyLimitOverrides },
         burySiblings: own.burySiblings || inherited.burySiblings
           ? { ...inherited.burySiblings, ...own.burySiblings } : undefined,
       } : inherited);
@@ -47,6 +51,16 @@ export function deckStudyOptions(decks, settings) {
 
   function limitsForDeck(id, day) {
     return dailyLimitsOnDay(forDeck(id).dailyLimits, todayForDeck(id), day);
+  }
+
+  function limitSources(id) {
+    const active = forDeck(id);
+    const own = id === undefined ? settings : overrides[id];
+    const legacy = id !== undefined && !presetIdFor(id) ? own?.dailyLimits : undefined;
+    return {
+      preset: presets[active.studyPresetId]?.dailyLimits ?? settings.dailyLimits,
+      deck: { ...legacy, ...own?.dailyLimitOverrides },
+    };
   }
 
   function appliesParentLimits(scope) {
@@ -73,7 +87,8 @@ export function deckStudyOptions(decks, settings) {
         if (parentCaps.has(deck)) return [parentCaps.get(deck)];
         if ((scope !== undefined && !start) || index < start) return [];
         const local = overrides[deck];
-        const daily = presets[presetIdFor(deck)]?.dailyLimits ?? local?.dailyLimits;
+        const base = presets[presetIdFor(deck)]?.dailyLimits ?? local?.dailyLimits;
+        const daily = local?.dailyLimitOverrides ? { ...base, ...local.dailyLimitOverrides } : base;
         const temporary = local?.dailyLimitsToday;
         return daily || temporary ? [{ deck, daily, temporary }] : [];
       });
@@ -102,6 +117,7 @@ export function deckStudyOptions(decks, settings) {
     limitsInScope,
     appliesParentLimits,
     limitsForDeck,
+    limitSources,
     todayForDeck,
     presetIdFor,
     ordersInScope,
@@ -125,6 +141,34 @@ function editLocalScope(settings, scope, fields) {
 export function selectDeckStudyPreset(settings, scope, id) {
   if (id !== undefined && !Object.hasOwn(settings.studyPresets ?? {}, id)) return settings;
   return editLocalScope(settings, scope, { studyPresetId: id });
+}
+
+export function saveDeckLimitEdits(settings, scope, presetId, edits) {
+  let next = settings;
+  if (Object.keys(edits.preset).length) {
+    const preset = settings.studyPresets?.[presetId];
+    next = preset ? {
+      ...settings,
+      studyPresets: { ...settings.studyPresets, [presetId]: {
+        ...preset, dailyLimits: { ...preset.dailyLimits, ...edits.preset },
+      } },
+    } : { ...settings, dailyLimits: { ...settings.dailyLimits, ...edits.preset } };
+  }
+  if (!Object.keys(edits.deck).length) return next;
+  const local = scope === undefined ? next : next.deckStudy?.[scope];
+  const limits = { ...local?.dailyLimitOverrides };
+  const clearLegacy = scope !== undefined && !local?.studyPresetId;
+  const legacy = { ...local?.dailyLimits };
+  for (const [bucket, amount] of Object.entries(edits.deck)) {
+    if (amount === null) {
+      delete limits[bucket];
+      if (clearLegacy) delete legacy[bucket];
+    } else limits[bucket] = amount;
+  }
+  return editLocalScope(next, scope, {
+    dailyLimitOverrides: Object.keys(limits).length ? limits : undefined,
+    ...(clearLegacy && { dailyLimits: Object.keys(legacy).length ? legacy : undefined }),
+  });
 }
 
 function presetValues(settings, name) {
@@ -159,7 +203,7 @@ export function duplicateDeckStudyPreset(settings, scope, id, current, title) {
   }, scope, id);
 }
 
-export function saveDeckStudyOptions(settings, scope, next, inherited) {
+export function saveDeckStudyOptions(settings, scope, next, inherited, keepDailyLimits = false) {
   const id = scope === undefined ? settings.studyPresetId : settings.deckStudy?.[scope]?.studyPresetId;
   const preset = settings.studyPresets?.[id];
   const common = Object.fromEntries(['applyParentLimits', 'newCardsIgnoreReviewLimit']
@@ -169,11 +213,12 @@ export function saveDeckStudyOptions(settings, scope, next, inherited) {
       ...editLocalScope(settings, scope, { dailyLimitsToday: next.dailyLimitsToday }), ...common,
       studyPresets: {
         ...settings.studyPresets,
-        [id]: presetValues(next, next.optionLabel?.trim() || preset.optionLabel),
+        [id]: presetValues(keepDailyLimits ? { ...next, dailyLimits: preset.dailyLimits } : next,
+          next.optionLabel?.trim() || preset.optionLabel),
       },
     };
   }
-  if (scope === undefined) return { ...settings, ...next };
+  if (scope === undefined) return { ...settings, ...next, ...(keepDailyLimits && { dailyLimits: settings.dailyLimits }) };
   const own = {};
   for (const grade of Object.keys(grades)) {
     const previous = gradeInterval(inherited, grade);
@@ -187,9 +232,15 @@ export function saveDeckStudyOptions(settings, scope, next, inherited) {
   const baseRelearn = inherited.relearnInterval;
   const relearn = next.relearnInterval;
   if (relearn?.amount !== baseRelearn?.amount || relearn?.unit !== baseRelearn?.unit) own.relearnInterval = relearn ?? null;
-  for (const bucket of dailyBuckets) {
-    if (next.dailyLimits[bucket] !== (inherited.dailyLimits?.[bucket] ?? defaultDailyLimit)) {
-      (own.dailyLimits ??= {})[bucket] = next.dailyLimits[bucket];
+  const local = settings.deckStudy?.[scope];
+  if (local?.dailyLimitOverrides) own.dailyLimitOverrides = local.dailyLimitOverrides;
+  if (keepDailyLimits) {
+    if (local?.dailyLimits) own.dailyLimits = local.dailyLimits;
+  } else {
+    for (const bucket of dailyBuckets) {
+      if (next.dailyLimits[bucket] !== (inherited.dailyLimits?.[bucket] ?? defaultDailyLimit)) {
+        (own.dailyLimits ??= {})[bucket] = next.dailyLimits[bucket];
+      }
     }
   }
   for (const queue of siblingQueues) {

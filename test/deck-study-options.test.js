@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { deckStudyOptions, duplicateDeckStudyPreset, saveDeckStudyOptions, selectDeckStudyPreset } from '../src/deck-study-options.js';
+import { deckStudyOptions, duplicateDeckStudyPreset, saveDeckLimitEdits, saveDeckStudyOptions, selectDeckStudyPreset } from '../src/deck-study-options.js';
 import { gradeInterval, grades, studyQueue, studyDayStart, recordDailyAnswer, recordGrade, orderedCards } from '../src/practice.js';
 
 const parent = 1;
@@ -9,6 +9,29 @@ const other = 3;
 const grandchild = 4;
 const decks = new Map([[parent, '親'], [child, '親::子'], [grandchild, '親::子::孫'], [other, 'その他']]);
 const defaultIntervals = Object.fromEntries(Object.entries(grades).map(([key, value]) => [key, value.interval]));
+
+test('daily limit tabs layer a shared preset, a local override, and a temporary cap', () => {
+  const id = '11111111-1111-4111-8111-111111111111';
+  const day = studyDayStart(new Date(2026, 11, 10, 13).getTime());
+  const initial = { deckStudy: { [child]: {
+    dailyLimits: { new: 8 }, dailyLimitsToday: { day, limits: { new: 1 } },
+  } } };
+  const current = deckStudyOptions(decks, initial).forDeck(child);
+  const copy = duplicateDeckStudyPreset(initial, child, id, current, '共通');
+  const shared = selectDeckStudyPreset(copy, other, id);
+  const updated = saveDeckLimitEdits(shared, child, id, { preset: { new: 7 }, deck: { new: 3 } });
+  const options = deckStudyOptions(decks, updated);
+  assert.equal(options.limitSources(child).preset.new, 7);
+  assert.equal(options.limitSources(child).deck.new, 3);
+  assert.equal(options.limitsForDeck(child, day).new, 1);
+  assert.equal(options.limitsForDeck(child, day + 86_400_000).new, 3);
+  assert.equal(options.limitsForDeck(other, day).new, 7);
+  assert.equal(options.limitsInScope(parent).get(child)[0].daily.new, 3);
+  const cleared = saveDeckLimitEdits(updated, child, id, { preset: {}, deck: { new: null } });
+  assert.equal(deckStudyOptions(decks, cleared).forDeck(child).dailyLimits.new, 7);
+  const detached = selectDeckStudyPreset(cleared, child, undefined);
+  assert.equal(deckStudyOptions(decks, detached).forDeck(child).dailyLimits.new, 8);
+});
 
 test('a named copy shares ordinary settings without sharing temporary caps or replacing individual settings', () => {
   const id = '11111111-1111-4111-8111-111111111111';

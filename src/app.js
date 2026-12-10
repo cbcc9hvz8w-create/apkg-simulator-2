@@ -6,12 +6,12 @@ import { ArchiveReader } from './archive-reader.js';
 import { followCardLinks, openCardLink, showCard } from './render.js';
 import { listPackages, loadReviewHistory, loadSession, removePackage, saveArchive, savePackage, saveProgress, saveSyncSnapshot, selectPackage } from './storage.js';
 import {
-  burySiblings, cardKind, cardSchedule, dailyBuckets, defaultDailyLimit, formatInterval, gradePlan, grades, orderedCards,
+  burySiblings, cardKind, cardSchedule, formatInterval, gradePlan, grades, orderedCards,
   applyCardSuspensions, applyStudyReset, hiddenForToday, hideForToday, recordDailyAnswer, recordGrade,
   remainingNewCount, resetStudy, restoreHidden, setCardSuspensions, studyDayStart, studyQueue, undoGrade,
 } from './practice.js';
 import { displayDeckNames, renameDeck } from './deck-names.js';
-import { deckStudyOptions, duplicateDeckStudyPreset, saveDeckStudyOptions, selectDeckStudyPreset } from './deck-study-options.js';
+import { deckStudyOptions, duplicateDeckStudyPreset, saveDeckLimitEdits, saveDeckStudyOptions, selectDeckStudyPreset } from './deck-study-options.js';
 import { setupOriginalDeckSettings } from './original-deck-settings-dialog.js';
 import { setupStudyOptionsForm } from './study-options-form.js';
 import { setupImageViewer } from './image-viewer.js';
@@ -781,6 +781,7 @@ function refreshStudyOptionsForm() {
     inherited: { ...studyOptions.inherited(selected), dailyLimitsToday: undefined },
     title, scoped: selected !== undefined, day: studyDayStart(Date.now()),
     presets: state.settings.studyPresets, selectedPreset: presetId,
+    dailySources: studyOptions.limitSources(selected),
   });
   inheritOptions.hidden = !studyOptions.hasOverride(selected);
   presetStatus.textContent = presetId ? '保存すると、このプリセットを使うデッキにも反映されます。' : '';
@@ -1124,28 +1125,30 @@ form.addEventListener('submit', event => {
     const selected = state.settings.scope;
     const previous = { ...studyOptions.forDeck(selected), dailyLimitsToday: studyOptions.todayForDeck(selected) };
     const day = studyDayStart(Date.now());
-    const next = studyOptionsForm.read(previous, action, day);
-    if (!next) return;
+    const draft = studyOptionsForm.read(previous, action, day);
+    if (!draft) return;
+    const { dailyChanges, ...next } = draft;
     const orderChanged = (previous.order ?? 'original') !== next.order;
     const mixChanged = (previous.reviewMix ?? 'deck') !== next.reviewMix;
     const interdayChanged = (previous.interdayMix ?? 'deck') !== (next.interdayMix ?? 'deck');
     const reviewOrderChanged = (previous.reviewOrder ?? 'deck') !== (next.reviewOrder ?? 'deck');
     const capChanged = previous.applyParentLimits !== next.applyParentLimits ||
       previous.newCardsIgnoreReviewLimit !== next.newCardsIgnoreReviewLimit ||
-      JSON.stringify(previous.dailyLimitsToday) !== JSON.stringify(next.dailyLimitsToday) || dailyBuckets.some(bucket =>
-      (previous.dailyLimits?.[bucket] ?? defaultDailyLimit) !== next.dailyLimits[bucket]);
+      JSON.stringify(previous.dailyLimitsToday) !== JSON.stringify(next.dailyLimitsToday) ||
+      Boolean(dailyChanges && (Object.keys(dailyChanges.preset).length || Object.keys(dailyChanges.deck).length));
     if (orderChanged && next.order === 'shuffle') {
       next.orderSeed = crypto.getRandomValues(new Uint32Array(1))[0];
     }
     const detachPreset = action === 'exam' && studyOptions.presetIdFor(selected);
     const base = detachPreset ? selectDeckStudyPreset(state.settings, selected, undefined) : state.settings;
-    const settings = saveDeckStudyOptions(base, selected, next, studyOptions.inherited(selected));
+    const saved = saveDeckStudyOptions(base, selected, next, studyOptions.inherited(selected), true);
+    const settings = dailyChanges ? saveDeckLimitEdits(saved, selected, previous.studyPresetId, dailyChanges) : saved;
     await persist({ settings });
     cards = readScope();
     if (action === 'all') options.close();
     else {
-      if (detachPreset) refreshStudyOptionsForm();
-      else studyOptionsForm.updateSaved(studyOptions.forDeck(selected), studyOptions.todayForDeck(selected), day, action);
+      if (action === 'exam') refreshStudyOptionsForm();
+      else studyOptionsForm.updateSaved(studyOptions.forDeck(selected), studyOptions.todayForDeck(selected), day);
       optionsStatus.textContent = action === 'exam'
         ? '不正解30分・正解5日・上限9999枚を保存しました。' : '不正解と正解の間隔を保存しました。';
     }

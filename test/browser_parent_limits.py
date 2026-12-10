@@ -7,7 +7,7 @@ from threading import Thread
 import sys
 
 from playwright.sync_api import expect, sync_playwright
-from browser_helpers import click_study_tool, choose_study_option, start_from_library
+from browser_helpers import show_daily_limit, click_study_tool, choose_study_option, start_from_library
 
 ROOT = Path(__file__).resolve().parents[1]
 engine = sys.argv[1]
@@ -36,6 +36,7 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(QuietServer, directory=ROOT /
     checkbox = dialog.get_by_role('checkbox', name='上限をメインデッキから適用', exact=True)
     click_study_tool(page, '演習設定')
     expect(checkbox).not_to_be_checked()
+    show_daily_limit(page, 'new', 'today')
     page.locator('#limit-new-today').fill('1')
     page.get_by_role('button', name='設定を保存', exact=True).click()
     expect(dialog).to_be_hidden()
@@ -50,6 +51,7 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(QuietServer, directory=ROOT /
     expect(body).to_contain_text('検証問題 2')
     click_study_tool(page, '演習設定')
     expect(page.locator('#limit-new-today')).to_have_value('')
+    show_daily_limit(page, 'new')
     page.locator('#limit-new').fill('3')
     checkbox.check()
     page.get_by_role('button', name='設定を保存', exact=True).click()

@@ -6,7 +6,7 @@ from threading import Thread
 import sys
 
 from playwright.sync_api import expect, sync_playwright
-from browser_helpers import click_study_tool, start_from_library
+from browser_helpers import show_daily_limit, click_study_tool, start_from_library
 
 ROOT = Path(__file__).resolve().parents[1]
 engine = sys.argv[1]
@@ -38,6 +38,7 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(QuietServer, directory=ROOT /
     save = dialog.get_by_role('button', name='設定を保存', exact=True)
     click_study_tool(page, '演習設定')
     expect(checkbox).to_be_checked()
+    show_daily_limit(page, 'review')
     page.locator('#limit-review').fill('1')
     page.locator('#new-review-mix').select_option('new-first')
     checkbox.uncheck()
@@ -64,6 +65,7 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(QuietServer, directory=ROOT /
 
     click_study_tool(page, '演習設定')
     checkbox.uncheck()
+    show_daily_limit(page, 'review')
     page.locator('#limit-review').fill('0')
     save.click()
     expect(dialog).to_be_hidden()

@@ -6,7 +6,7 @@ from threading import Thread
 import sys
 
 from playwright.sync_api import expect, sync_playwright
-from browser_helpers import start_from_library, click_study_tool, choose_study_option
+from browser_helpers import show_daily_limit, start_from_library, click_study_tool, choose_study_option
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -188,6 +188,7 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(QuietServer, directory=ROOT /
     capped.locator('#file').set_input_files(ROOT / 'test/fixtures/modern.apkg')
     start_from_library(capped)
     click_study_tool(capped, '演習設定')
+    show_daily_limit(capped, 'new')
     limit = capped.get_by_role('textbox', name='新規カードの上限', exact=True)
     expect(limit).to_have_value('9999')
     limit.fill('1')

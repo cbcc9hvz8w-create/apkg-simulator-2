@@ -25,3 +25,7 @@ def choose_study_option(page, control, *args, **kwargs):
     open_study_tools(page)
     control.select_option(*args, **kwargs)
     close_study_tools(page)
+
+
+def show_daily_limit(page, bucket, scope='deck'):
+    page.locator(f'#limit-{bucket}-tab-{scope}').click()

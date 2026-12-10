@@ -31,6 +31,7 @@ export function setupOriginalDeckSettings(dialog) {
       const input = dialog.querySelector(`#limit-${bucket}`);
       input.value = limit;
       input.setCustomValidity('');
+      dialog.querySelector(`#limit-${bucket}-tab-deck`).click();
     }
     if (compatible.reviewMix) dialog.querySelector('#new-review-mix').value = compatible.reviewMix;
     if (compatible.interdayMix) dialog.querySelector('#interday-mix').value = compatible.interdayMix;

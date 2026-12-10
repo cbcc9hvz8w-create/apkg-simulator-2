@@ -199,6 +199,16 @@ test('shared hosts keep accounts separate and reject a stale sync write', async 
     assert.deepEqual(await (await request(firstKey, undefined, origin, true, true, 2, 3, true, 3, true, true)).json(), {
       revision: 17, snapshot: named,
     });
+    const overridden = { ...named, deckOptions: { ...named.deckOptions, deckStudy: {
+      1: { studyPresetId: presetId, dailyLimitOverrides: { review: 20 } },
+    } } };
+    assert.equal((await request(firstKey, { revision: 17, snapshot: overridden }, origin, true, true, 2, 3, true, 3, true, true)).status, 426);
+    assert.equal((await request(firstKey, { revision: 17, snapshot: overridden }, origin, true, true, 2, 4, true, 3, true, true)).status, 200);
+    assert.equal((await request(firstKey, undefined, origin, true, true, 2, 3, true, 3, true, true)).status, 426);
+    assert.equal((await request(firstKey, { revision: 18, snapshot: named }, origin, true, true, 2, 3, true, 3, true, true)).status, 426);
+    assert.deepEqual(await (await request(firstKey, undefined, origin, true, true, 2, 4, true, 3, true, true)).json(), {
+      revision: 18, snapshot: overridden,
+    });
   } finally {
     sqlite.close();
   }
