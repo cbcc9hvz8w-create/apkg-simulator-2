@@ -22,6 +22,12 @@ function numeric(fields, field) {
   return typeof value === 'bigint' ? Number(value) : undefined;
 }
 
+function float32(fields, field) {
+  const value = fields.get(field)?.at(-1);
+  if (!(value instanceof Uint8Array) || value.byteLength !== 4) return undefined;
+  return new DataView(value.buffer, value.byteOffset, value.byteLength).getFloat32(0, true);
+}
+
 function validSteps(values) {
   return Array.isArray(values) ? values.filter(step => Number.isFinite(step) && step > 0) : [];
 }
@@ -58,6 +64,13 @@ export function modernDeckSettings(decks, presets) {
       name: row.name, learn: steps(fields, 1), relearn: steps(fields, 2),
       newLimit: numeric(fields, 9) ?? 0, reviewLimit: numeric(fields, 10) ?? 0,
       good: numeric(fields, 18), easy: numeric(fields, 19),
+      answerTimer: {
+        showTimer: Boolean(numeric(fields, 25)),
+        stopTimerOnAnswer: Boolean(numeric(fields, 38)),
+        maximumAnswerSeconds: numeric(fields, 24) ?? 0,
+        secondsToShowQuestion: float32(fields, 41) ?? 0,
+        questionAction: numeric(fields, 36) ?? 0,
+      },
       reviewMix: reviewMixes[numeric(fields, 30) ?? 0],
       interdayMix: interdayMixes[numeric(fields, 31) ?? 0],
       reviewOrder: reviewOrders[numeric(fields, 33) ?? 0],
@@ -72,11 +85,37 @@ export function legacyDeckSettings(decks, presets) {
   })), valuesById(presets, row => ({
     name: row.name, learn: validSteps(row.new?.delays), relearn: validSteps(row.lapse?.delays),
     newLimit: row.new?.perDay, reviewLimit: row.rev?.perDay, good: row.new?.ints?.[0], easy: row.new?.ints?.[1],
+    answerTimer: {
+      showTimer: Number.isInteger(row.timer) ? row.timer !== 0 : undefined,
+      stopTimerOnAnswer: row.stopTimerOnAnswer,
+      maximumAnswerSeconds: row.maxTaken,
+      secondsToShowQuestion: row.secondsToShowQuestion,
+      questionAction: row.questionAction ?? 0,
+    },
     reviewMix: reviewMixes[row.newMix ?? 0],
     interdayMix: interdayMixes[row.interdayLearningMix ?? 0],
     reviewOrder: reviewOrders[row.reviewOrder ?? 0],
     burySiblings: { new: Boolean(row.new?.bury), review: Boolean(row.rev?.bury), interday: Boolean(row.buryInterdayLearning) },
   })));
+}
+
+function compatibleAnswerTimer(source = {}) {
+  const result = {};
+  for (const key of ['showTimer', 'stopTimerOnAnswer']) {
+    if (typeof source[key] === 'boolean') result[key] = source[key];
+  }
+  // Anki caps every recorded answer at zero when the maximum is zero.
+  // In Simulator zero on this control means an unlimited recording time.
+  if (Number.isInteger(source.maximumAnswerSeconds) && source.maximumAnswerSeconds > 0 && source.maximumAnswerSeconds <= 86400) {
+    result.maximumAnswerSeconds = source.maximumAnswerSeconds;
+  }
+  const delay = source.secondsToShowQuestion;
+  if (Number.isFinite(delay) && delay >= 0 && delay <= 3600) {
+    // Keep unsupported actions from revealing an answer. Round up to the
+    // whole seconds accepted by the form, so answers are never shown early.
+    result.secondsToShowQuestion = source.questionAction === 0 ? Math.ceil(delay) : 0;
+  }
+  return result;
 }
 
 function compatibleSteps(values) {
@@ -106,6 +145,7 @@ export function compatibleDeckSettings(preset) {
   const relearn = compatibleSteps(preset.relearn);
   return {
     intervals, dailyLimits, relearnInterval: relearn[0], burySiblings: preset.burySiblings,
+    answerTimer: compatibleAnswerTimer(preset.answerTimer),
     reviewMix: preset.reviewMix, interdayMix: preset.interdayMix, reviewOrder: preset.reviewOrder,
     ...(steps.length > 1 && { learningSteps: steps }),
     ...(relearn.length > 1 && { relearningSteps: relearn }),

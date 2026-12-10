@@ -43,6 +43,11 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(QuietServer, directory=ROOT /
         expect(page.locator('#interval-relearn')).to_have_value('10')
         expect(page.locator('#limit-new')).to_have_value('123')
         expect(page.locator('#limit-review')).to_have_value('9999')
+        expect(original.get_by_text('2.5秒', exact=True)).to_be_visible()
+        expect(page.locator('#show-answer-timer')).to_be_checked()
+        expect(page.locator('#stop-timer-on-answer')).to_be_checked()
+        expect(page.locator('#maximum-answer-seconds')).to_have_value('2')
+        expect(page.locator('#seconds-to-show-question')).to_have_value('3')
         page.locator('#options').get_by_role('button', name='閉じる').click()
 
         choose_study_option(page, scope, label='元設定の検証::直前演習')
@@ -59,6 +64,10 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(QuietServer, directory=ROOT /
         page.locator('#interval-relearn').fill('12m')
         expect(page.locator('#limit-new')).to_have_value('17')
         expect(page.locator('#limit-review')).to_have_value('8000')
+        expect(original).to_contain_text('2秒後にリマインダー')
+        expect(original.locator('#anki-timer-note')).to_contain_text('解答の自動表示を無効')
+        expect(page.locator('#maximum-answer-seconds')).to_have_value('60')
+        expect(page.locator('#seconds-to-show-question')).to_have_value('0')
         page.get_by_role('button', name='設定を保存').click()
         expect(page.locator('#options')).to_be_hidden()
         page.reload()
@@ -140,5 +149,28 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(QuietServer, directory=ROOT /
         expect(page.locator('#limit-new')).to_have_value('17')
         assert page.locator('#options-name').input_value() != '未保存の名前'
         print(f'{engine}: {style} Anki preset and saved limits; quick save preserved relearning and did not save the draft name.')
+        page.locator('#close-options').click()
+        choose_study_option(page, scope, label='元設定の検証')
+        click_study_tool(page, '演習設定')
+        original.get_by_text('Ankiの元設定').click()
+        copy.click()
+        page.get_by_role('button', name='設定を保存').click()
+        expect(page.locator('#options')).to_be_hidden()
+        page.reload()
+        expect(card).to_have_text('複数ステップの問題')
+        expect(page.locator('#answer-timer')).to_be_visible()
+        expect(page.locator('#grades')).to_be_visible(timeout=5000)
+        expect(card).to_contain_text('検証用の解答')
+        page.locator('[data-grade="good"]').click()
+        saved_review = page.evaluate("""() => new Promise(resolve => {
+          const open = indexedDB.open('apkg-simulator-next-v1');
+          open.onsuccess = () => {
+            const db = open.result;
+            const records = db.transaction('reviewHistory').objectStore('reviewHistory').getAll();
+            records.onsuccess = () => { resolve(records.result.at(-1)); db.close(); };
+          };
+        })""")
+        assert saved_review['answerMs'] == 2000
+        print(f'{engine}: {style} Anki timer was restored and opened the answer automatically, with a two-second cap in history.')
         page.close()
     browser.close()

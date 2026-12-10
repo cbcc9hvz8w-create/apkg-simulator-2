@@ -25,6 +25,10 @@ with TemporaryDirectory() as temp, closing(Collection(str(Path(temp) / 'options.
         config['new'].update(delays=delays, ints=graduation, perDay=new)
         config['lapse']['delays'] = relearn
         config['rev']['perDay'] = review
+        if deck == parent:
+            config.update(timer=1, stopTimerOnAnswer=True, maxTaken=2, secondsToShowQuestion=2.5)
+        else:
+            config.update(secondsToShowQuestion=2.0, questionAction=1)
         col.decks.update_config(config)
         deck_record = col.decks.get(deck)
         col.decks.set_config_id_for_deck_dict(deck_record, config['id'])

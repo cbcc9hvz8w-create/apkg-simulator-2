@@ -20,17 +20,19 @@ test('reads Anki 25.09 preset values consistently from modern and legacy exports
     const single = presets.find(preset => preset.name === '一段階');
     const multiple = presets.find(preset => preset.name === '複数ステップ');
     const burySiblings = { new: false, review: false, interday: false };
-    assert.deepEqual(single, { name: '一段階', learn: [60], relearn: [60], newLimit: 17, reviewLimit: 8000, good: 6, easy: 8, reviewMix: 'mix', interdayMix: 'mix', reviewOrder: 'due', burySiblings });
-    assert.deepEqual(multiple, { name: '複数ステップ', learn: [3, 30], relearn: [10], newLimit: 123, reviewLimit: 0, good: 4, easy: 9, reviewMix: 'mix', interdayMix: 'mix', reviewOrder: 'due', burySiblings });
+    assert.deepEqual(single, { name: '一段階', learn: [60], relearn: [60], newLimit: 17, reviewLimit: 8000, good: 6, easy: 8, answerTimer: { showTimer: false, stopTimerOnAnswer: false, maximumAnswerSeconds: 60, secondsToShowQuestion: 2, questionAction: 1 }, reviewMix: 'mix', interdayMix: 'mix', reviewOrder: 'due', burySiblings });
+    assert.deepEqual(multiple, { name: '複数ステップ', learn: [3, 30], relearn: [10], newLimit: 123, reviewLimit: 0, good: 4, easy: 9, answerTimer: { showTimer: true, stopTimerOnAnswer: true, maximumAnswerSeconds: 2, secondsToShowQuestion: 2.5, questionAction: 0 }, reviewMix: 'mix', interdayMix: 'mix', reviewOrder: 'due', burySiblings });
     assert.deepEqual(compatibleDeckSettings(single), {
       intervals: { again: { amount: 60, unit: 'minute' }, good: { amount: 6, unit: 'day' }, easy: { amount: 8, unit: 'day' } },
       dailyLimits: { new: 17, review: 8000 },
-      relearnInterval: { amount: 60, unit: 'minute' }, burySiblings, reviewMix: 'mix', interdayMix: 'mix', reviewOrder: 'due',
+      relearnInterval: { amount: 60, unit: 'minute' }, burySiblings,
+      answerTimer: { showTimer: false, stopTimerOnAnswer: false, maximumAnswerSeconds: 60, secondsToShowQuestion: 0 }, reviewMix: 'mix', interdayMix: 'mix', reviewOrder: 'due',
     });
     assert.deepEqual(compatibleDeckSettings(multiple), {
       intervals: { again: { amount: 3, unit: 'minute' }, good: { amount: 4, unit: 'day' }, easy: { amount: 9, unit: 'day' } },
       learningSteps: [{ amount: 3, unit: 'minute' }, { amount: 30, unit: 'minute' }], dailyLimits: { new: 123 },
-      relearnInterval: { amount: 10, unit: 'minute' }, burySiblings, reviewMix: 'mix', interdayMix: 'mix', reviewOrder: 'due' });
+      relearnInterval: { amount: 10, unit: 'minute' }, burySiblings,
+      answerTimer: { showTimer: true, stopTimerOnAnswer: true, maximumAnswerSeconds: 2, secondsToShowQuestion: 3 }, reviewMix: 'mix', interdayMix: 'mix', reviewOrder: 'due' });
   }
 });
 
