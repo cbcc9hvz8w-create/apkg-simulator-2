@@ -54,12 +54,16 @@ export function setupStudyOptionsForm(form) {
     limits[bucket].value = limit;
   }
 
+  function fillRelearn(interval) {
+    relearn.setCustomValidity('');
+    relearn.value = interval?.amount ?? '';
+    relearnUnit.value = interval?.unit ?? 'minute';
+  }
+
   function fill(settings) {
     for (const grade of intervalControls.keys()) fillInterval(grade, gradeInterval(settings, grade));
     for (const bucket of dailyBuckets) fillLimit(bucket, settings.dailyLimits?.[bucket] ?? defaultDailyLimit);
-    relearn.setCustomValidity('');
-    relearn.value = settings.relearnInterval?.amount ?? '';
-    relearnUnit.value = settings.relearnInterval?.unit ?? 'minute';
+    fillRelearn(settings.relearnInterval);
     for (const [queue, input] of Object.entries(siblingControls)) input.checked = settings.burySiblings?.[queue] ?? false;
     order.value = settings.order ?? 'original';
     reviewMix.value = settings.reviewMix ?? 'deck';
@@ -68,9 +72,7 @@ export function setupStudyOptionsForm(form) {
 
   function fillExamDefaults() {
     for (const grade of quickGrades) fillInterval(grade, grades[grade].interval);
-    relearn.setCustomValidity('');
-    relearn.value = '';
-    relearnUnit.value = 'minute';
+    fillRelearn();
     for (const bucket of dailyBuckets) fillLimit(bucket, defaultDailyLimit);
   }
 
@@ -105,6 +107,8 @@ export function setupStudyOptionsForm(form) {
     updateSaved(active) {
       current = active;
       choice.options[0].textContent = label(active);
+      choice.value = 'current';
+      fillRelearn(active.relearnInterval);
     },
     read(previous, action) {
       const basicOnly = action === 'intervals' || action === 'exam';
@@ -133,9 +137,8 @@ export function setupStudyOptionsForm(form) {
         }
         dailyLimits[bucket] = limit;
       }
-      let relearnInterval = previous.relearnInterval;
-      if (action === 'exam') relearnInterval = null;
-      else if (!basicOnly) {
+      let relearnInterval = null;
+      if (!basicOnly) {
         relearnInterval = relearn.value.trim() === '' ? null : parseInterval(relearn.value, relearnUnit.value);
         if (relearnInterval === undefined) {
           relearn.setCustomValidity('1以上の整数を入力するか、空欄にしてください。');

@@ -100,6 +100,41 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(QuietServer, directory=ROOT /
         page.reload()
         page.get_by_role('button', name='答えを表示').click()
         expect(page.locator('[data-grade="again"] small')).to_have_text('12分後')
-        print(f'{engine}: {style} Anki preset, saved limits, and distinct learning/relearning delays survived reload.')
+        click_study_tool(page, '演習設定')
+        page.locator('#interval-again').fill('180')
+        page.locator('#interval-good').fill('4')
+        page.locator('#limit-new').fill('2')  # An unsaved change outside the interval controls.
+        page.get_by_role('button', name='間隔を保存', exact=True).click()
+        expect(page.locator('#interval-relearn')).to_have_value('')
+        expect(page.locator('#limit-new')).to_have_value('2')
+        page.locator('#options').get_by_role('button', name='閉じる').click()
+
+        # A parent session still uses this subdeck's options for the current card.
+        page.get_by_role('button', name='1つ戻す').click()
+        choose_study_option(page, scope, label='元設定の検証')
+        page.get_by_role('button', name='カードを探す', exact=True).click()
+        search = page.locator('#card-query')
+        search.fill('"一段階の問題"')
+        search.press('Enter')
+        page.get_by_role('button', name='検索結果を演習', exact=True).click()
+        expect(card).to_have_text('一段階の問題')
+        page.get_by_role('button', name='答えを表示').click()
+        expect(page.locator('[data-grade="again"] small')).to_have_text('3時間後')
+        expect(page.locator('[data-grade="good"] small')).to_have_text('4日後')
+        page.locator('[data-grade="again"]').click()
+        expect(page.locator('#counts [data-kind="retry"]')).to_have_attribute('aria-current', 'true')
+        current_due = page.evaluate("""() => new Promise(resolve => {
+          const open = indexedDB.open('apkg-simulator-next-v1');
+          open.onsuccess = () => {
+            const db = open.result;
+            const records = db.transaction('reviewHistory').objectStore('reviewHistory').getAll();
+            records.onsuccess = () => { resolve(records.result.at(-1)); db.close(); };
+          };
+        })""")
+        assert current_due['due'] - current_due['answered'] == 180 * 60_000
+        choose_study_option(page, scope, label='元設定の検証::直前演習')
+        click_study_tool(page, '演習設定')
+        expect(page.locator('#limit-new')).to_have_value('17')
+        print(f'{engine}: {style} Anki preset and saved limits; quick save changed relearning in the parent session without saving the draft cap.')
         page.close()
     browser.close()
