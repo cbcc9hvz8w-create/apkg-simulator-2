@@ -562,7 +562,7 @@ function openOptions() {
   inheritOptions.hidden = !studyOptions.hasOverride(selected);
   studyOptionsForm.show({ active, inherited: studyOptions.inherited(selected), title, scoped: selected !== undefined });
   options.showModal();
-  options.scrollTop = 0;
+  form.scrollTop = 0;
 }
 
 const openCardBrowser = setupCardBrowser(cardBrowser, {
@@ -657,7 +657,6 @@ document.querySelector('#history-button').addEventListener('click', () => {
 });
 document.querySelector('#options-statistics').addEventListener('click', openScopeHistory);
 document.querySelector('#settings').addEventListener('click', openOptions);
-document.querySelector('#close-options').addEventListener('click', () => options.close());
 inheritOptions.addEventListener('click', () => run(async () => {
   const deckStudy = { ...state.settings.deckStudy };
   delete deckStudy[state.settings.scope];

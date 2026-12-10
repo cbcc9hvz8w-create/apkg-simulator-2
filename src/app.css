@@ -149,19 +149,21 @@ select, input[inputmode] {
   padding: 28px;
   border: 0;
   border-radius: 28px;
-  overflow: auto;
+  overflow: hidden;
   overscroll-behavior: contain;
   color: #191b18;
   background: #fff;
   box-shadow: 0 20px 55px rgba(48, 43, 32, .18);
 }
 #options::backdrop { background: rgba(49, 44, 37, .54); backdrop-filter: blur(5px); }
-#options-form { display: grid; gap: 12px; min-width: 0; }
+#options[open] { display: grid; grid-template-rows: auto minmax(0, 1fr); gap: 12px; }
+#options-form { display: grid; align-content: start; gap: 12px; min-width: 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.options-close-form { flex: 0 0 auto; margin: 0; }
 .options-heading { align-items: flex-start; gap: .6rem; }
 .options-heading > div { min-width: 0; }
-#options-deck { margin: 0; font-size: 26px; line-height: 37px; }
+#options-deck { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; margin: 0; font-size: 26px; line-height: 37px; }
 #options-meta { color: #686b63; margin: 8px 0 0; font-size: 16px; line-height: 23px; }
-#close-options { flex: 0 0 46px; width: 46px; height: 46px; padding: 0; border: 0; border-radius: 50%; font-size: 26px; font-weight: 400; background: #ede9df; }
+#close-options { touch-action: manipulation; width: 46px; height: 46px; padding: 0; border: 0; border-radius: 50%; font-size: 26px; font-weight: 400; background: #ede9df; }
 .options-card { min-width: 0; padding: 14px; border: 1px solid #dedbd1; border-radius: 10px; }
 .options-card h3 { margin: 0 0 14px; padding-bottom: 6px; border-bottom: 1px solid #dedbd1; font-size: 16px; line-height: 21px; }
 #options-quick { padding: 12px; min-height: 184px; border-radius: 8px; }

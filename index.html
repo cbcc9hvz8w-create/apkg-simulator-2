@@ -143,14 +143,16 @@
     </ol>
   </dialog>
   <dialog id="options" aria-labelledby="options-deck">
-    <form id="options-form">
-      <div class="dialog-heading options-heading">
-        <div>
-          <h2 id="options-deck"></h2>
-          <p id="options-meta"></p>
-        </div>
-        <button id="close-options" type="button" aria-label="閉じる">×</button>
+    <div class="dialog-heading options-heading">
+      <div>
+        <h2 id="options-deck"></h2>
+        <p id="options-meta"></p>
       </div>
+      <form method="dialog" class="options-close-form">
+        <button id="close-options" type="submit" aria-label="閉じる" autofocus>×</button>
+      </form>
+    </div>
+    <form id="options-form">
       <section class="options-card" id="options-quick" aria-labelledby="interval-heading">
         <h3 id="interval-heading">次の出題までの間隔</h3>
         <div id="intervals-basic"></div>
