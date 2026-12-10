@@ -8,6 +8,7 @@ export function setupStudyOptionsForm(form) {
   const order = form.querySelector('#order');
   const reviewMix = form.querySelector('#new-review-mix');
   const limits = Object.fromEntries(dailyBuckets.map(bucket => [bucket, form.querySelector(`#limit-${bucket}`)]));
+  const todayLimits = Object.fromEntries(dailyBuckets.map(bucket => [bucket, form.querySelector(`#limit-${bucket}-today`)]));
   const siblingControls = Object.fromEntries(siblingQueues.map(queue => [queue, form.querySelector(`#bury-${queue}`)]));
   const intervalControls = new Map();
   const relearn = form.querySelector('#interval-relearn');
@@ -15,10 +16,11 @@ export function setupStudyOptionsForm(form) {
   let current;
   let parent;
   let deckTitle;
+  let selectedDay;
 
   function clearValidity(event) { event.currentTarget.setCustomValidity(''); }
 
-  for (const input of [...Object.values(limits), relearn]) input.addEventListener('input', clearValidity);
+  for (const input of [...Object.values(limits), ...Object.values(todayLimits), relearn]) input.addEventListener('input', clearValidity);
   relearnUnit.addEventListener('change', () => relearn.setCustomValidity(''));
   for (const [grade, { label }] of Object.entries(grades)) {
     const row = document.createElement('div');
@@ -54,6 +56,13 @@ export function setupStudyOptionsForm(form) {
     limits[bucket].value = limit;
   }
 
+  function fillToday(temporary) {
+    for (const [bucket, input] of Object.entries(todayLimits)) {
+      input.setCustomValidity('');
+      input.value = temporary?.day === selectedDay ? temporary.limits[bucket] ?? '' : '';
+    }
+  }
+
   function fillGrades(settings, gradesToFill) {
     for (const grade of gradesToFill) fillInterval(grade, gradeInterval(settings, grade));
     if (settings.learningSteps) {
@@ -72,6 +81,7 @@ export function setupStudyOptionsForm(form) {
   function fill(settings) {
     fillGrades(settings, intervalControls.keys());
     for (const bucket of dailyBuckets) fillLimit(bucket, settings.dailyLimits?.[bucket] ?? defaultDailyLimit);
+    fillToday(settings.dailyLimitsToday);
     fillRelearn(settings.relearnInterval, settings.relearningSteps);
     for (const [queue, input] of Object.entries(siblingControls)) input.checked = settings.burySiblings?.[queue] ?? false;
     order.value = settings.order ?? 'original';
@@ -82,6 +92,7 @@ export function setupStudyOptionsForm(form) {
   function fillExamDefaults() {
     for (const grade of quickGrades) fillInterval(grade, grades[grade].interval);
     fillRelearn();
+    fillToday();
     for (const bucket of dailyBuckets) fillLimit(bucket, defaultDailyLimit);
   }
 
@@ -97,10 +108,11 @@ export function setupStudyOptionsForm(form) {
   form.querySelector('#options-exam-defaults').addEventListener('click', fillExamDefaults);
 
   return {
-    show({ active, inherited, title, scoped }) {
+    show({ active, inherited, title, scoped, day }) {
       current = active;
       parent = inherited;
       deckTitle = title;
+      selectedDay = day;
       const entries = [new Option(label(active), 'current')];
       if (scoped) entries.push(new Option('上のデッキの設定', 'parent'));
       entries.push(new Option('不正解30分・正解5日・上限9999枚', 'exam'));
@@ -113,14 +125,16 @@ export function setupStudyOptionsForm(form) {
       name.placeholder = title;
       choice.options[0].textContent = label(current);
     },
-    updateSaved(active) {
-      current = active;
+    updateSaved(active, temporary, day, action) {
+      current = { ...active, dailyLimitsToday: temporary };
+      selectedDay = day;
+      if (action === 'exam') fillToday(temporary);
       choice.options[0].textContent = label(active);
       choice.value = 'current';
       fillGrades(active, quickGrades);
       fillRelearn(active.relearnInterval, active.relearningSteps);
     },
-    read(previous, action) {
+    read(previous, action, day) {
       const basicOnly = action === 'intervals' || action === 'exam';
       const intervals = {};
       let learningSteps = previous.learningSteps ? null : previous.learningSteps;
@@ -150,6 +164,21 @@ export function setupStudyOptionsForm(form) {
         }
         dailyLimits[bucket] = limit;
       }
+      let dailyLimitsToday = action === 'intervals' ? previous.dailyLimitsToday : undefined;
+      if (!basicOnly) {
+        const limits = {};
+        for (const [bucket, input] of Object.entries(todayLimits)) {
+          if (!input.value.trim()) continue;
+          const limit = parseDailyLimit(input.value);
+          if (limit === undefined) {
+            input.setCustomValidity(`0〜${defaultDailyLimit}の整数を入力してください。`);
+            input.reportValidity();
+            return undefined;
+          }
+          limits[bucket] = limit;
+        }
+        if (Object.keys(limits).length) dailyLimitsToday = { day, limits };
+      }
       let relearnInterval = null;
       let relearningSteps = previous.relearningSteps ? null : previous.relearningSteps;
       if (!basicOnly && relearn.value.trim() !== '') {
@@ -165,7 +194,7 @@ export function setupStudyOptionsForm(form) {
       const burySiblings = basicOnly ? previous.burySiblings
         : Object.fromEntries(Object.entries(siblingControls).map(([queue, input]) => [queue, input.checked]));
       return {
-        intervals, dailyLimits, learningSteps, relearnInterval, relearningSteps, burySiblings,
+        intervals, dailyLimits, dailyLimitsToday, learningSteps, relearnInterval, relearningSteps, burySiblings,
         order: basicOnly ? previous.order ?? 'original' : order.value,
         reviewMix: basicOnly ? previous.reviewMix ?? 'deck' : reviewMix.value,
         orderSeed: previous.orderSeed, optionLabel: basicOnly ? previous.optionLabel : name.value.trim(),

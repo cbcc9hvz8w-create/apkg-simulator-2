@@ -1,4 +1,4 @@
-import { dailyBuckets, defaultDailyLimit, gradeInterval, grades, siblingQueues } from './practice.js';
+import { dailyBuckets, dailyLimitsOnDay, defaultDailyLimit, gradeInterval, grades, siblingQueues } from './practice.js';
 
 export function deckStudyOptions(decks, settings) {
   const byName = new Map([...decks].map(([id, name]) => [name, id]));
@@ -31,6 +31,14 @@ export function deckStudyOptions(decks, settings) {
     return effective.get(id);
   }
 
+  function todayForDeck(id) {
+    return id === undefined ? settings.dailyLimitsToday : overrides[id]?.dailyLimitsToday;
+  }
+
+  function limitsForDeck(id, day) {
+    return dailyLimitsOnDay(forDeck(id).dailyLimits, todayForDeck(id), day);
+  }
+
   function limitsInScope(scope) {
     const result = new Map();
     for (const [id, parents] of ancestors) {
@@ -38,8 +46,8 @@ export function deckStudyOptions(decks, settings) {
       const start = scope === undefined ? 0 : chain.indexOf(scope) + 1;
       if (scope !== undefined && !start) continue;
       const limits = chain.slice(start).flatMap(deck => {
-        const daily = overrides[deck]?.dailyLimits;
-        return daily ? [{ deck, daily }] : [];
+        const { dailyLimits: daily, dailyLimitsToday: temporary } = overrides[deck] ?? {};
+        return daily || temporary ? [{ deck, daily, temporary }] : [];
       });
       if (limits.length) result.set(id, limits);
     }
@@ -64,6 +72,8 @@ export function deckStudyOptions(decks, settings) {
   return {
     forDeck,
     limitsInScope,
+    limitsForDeck,
+    todayForDeck,
     ordersInScope,
     hasOverride: id => Object.hasOwn(overrides, id),
     inherited: id => forDeck(ancestors.get(id)?.at(-1)),
@@ -81,6 +91,7 @@ export function saveDeckStudyOptions(settings, scope, next, inherited) {
   for (const key of ['learningSteps', 'relearningSteps']) {
     if (JSON.stringify(next[key] ?? null) !== JSON.stringify(inherited[key] ?? null)) own[key] = next[key] ?? null;
   }
+  if (next.dailyLimitsToday) own.dailyLimitsToday = next.dailyLimitsToday;
   const baseRelearn = inherited.relearnInterval;
   const relearn = next.relearnInterval;
   if (relearn?.amount !== baseRelearn?.amount || relearn?.unit !== baseRelearn?.unit) own.relearnInterval = relearn ?? null;

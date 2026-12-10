@@ -5,7 +5,8 @@ const optionChecks = {
   learningSteps: steps,
   relearningSteps: steps,
   relearnInterval: value => value === null || interval(value),
-  dailyLimits: value => fields(value, ['new', 'review'], limit => Number.isInteger(limit) && limit >= 0 && limit <= 9999),
+  dailyLimits,
+  dailyLimitsToday,
   order: value => ['original', 'shuffle'].includes(value),
   orderSeed: value => Number.isInteger(value) && value >= 0 && value <= 0xffffffff,
   reviewMix: value => ['deck', 'mix', 'new-first', 'review-first'].includes(value),
@@ -21,6 +22,20 @@ function record(value) {
 
 function fields(value, keys, predicate) {
   return record(value) && Object.entries(value).every(([key, part]) => keys.includes(key) && predicate(part));
+}
+
+function dailyLimits(value) {
+  return fields(value, ['new', 'review'], limit => Number.isInteger(limit) && limit >= 0 && limit <= 9999);
+}
+
+function dailyLimitsToday(value) {
+  return record(value) && Object.keys(value).length === 2 && Number.isSafeInteger(value.day) &&
+    value.day >= 0 && value.day <= 8_640_000_000_000_000 && dailyLimits(value.limits) && Object.keys(value.limits).length > 0;
+}
+
+export function hasTemporaryLimits(options) {
+  return options?.dailyLimitsToday !== undefined ||
+    Object.values(options?.deckStudy ?? {}).some(deck => deck.dailyLimitsToday !== undefined);
 }
 
 function interval(value) {

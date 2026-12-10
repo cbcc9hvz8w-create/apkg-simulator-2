@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { deckStudyOptions, saveDeckStudyOptions } from '../src/deck-study-options.js';
-import { gradeInterval, grades, studyQueue, recordDailyAnswer, recordGrade, orderedCards } from '../src/practice.js';
+import { gradeInterval, grades, studyQueue, studyDayStart, recordDailyAnswer, recordGrade, orderedCards } from '../src/practice.js';
 
 const parent = 1;
 const child = 2;
@@ -77,4 +77,29 @@ test('study order respects a subdeck override inside the parent and its descenda
   const shuffleParent = { order: 'shuffle', orderSeed: 13, deckStudy: { [child]: { order: 'original' } } };
   const shuffled = selectedIds(parent, shuffleParent);
   assert.deepEqual(shuffled.filter(id => id !== 1 && id !== 6), [2, 4, 5, 7, 8]);
+});
+
+test('temporary subdeck limits replace their normal value only for the current study day', () => {
+  const now = new Date(2026, 11, 10, 23).getTime();
+  const rollover = new Date(2026, 11, 11, 4).getTime();
+  const settings = {
+    dailyLimits: { new: 9999, review: 9999 },
+    deckStudy: { [child]: {
+      dailyLimits: { new: 3, review: 2 },
+      dailyLimitsToday: { day: studyDayStart(now), limits: { new: 1, review: 0 } },
+    } },
+  };
+  const options = deckStudyOptions(decks, settings);
+  assert.deepEqual(options.limitsForDeck(child, studyDayStart(now)), { new: 1, review: 0 });
+  assert.deepEqual(options.limitsForDeck(child, studyDayStart(rollover)), { new: 3, review: 2 });
+  assert.deepEqual(options.limitsForDeck(grandchild, studyDayStart(now)), { new: 3, review: 2 });
+  const cards = [grandchild, child, parent].map((deckId, index) => ({
+    id: index + 1, deckId, original: { type: 0, queue: 0, due: index + 1 },
+  }));
+  const collection = { decks, cards };
+  const daily = recordDailyAnswer(undefined, cards[0], undefined, now);
+  const { progress } = recordGrade({ progress: {}, id: 1, grade: 'good', now, interval: defaultIntervals.good });
+  const perDeck = options.limitsInScope(parent);
+  assert.equal(studyQueue(cards, collection, progress, now, now, {}, daily, perDeck).card.id, 3);
+  assert.equal(studyQueue(cards, collection, progress, rollover, now, {}, daily, perDeck).card.id, 2);
 });

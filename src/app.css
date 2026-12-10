@@ -205,6 +205,9 @@ select, input[inputmode] {
 #daily-limits label + label { border-top: 1px solid #dedbd1; }
 #daily-limits small { display: block; color: #686b63; font-weight: 400; }
 #daily-limits label span:last-child { white-space: nowrap; }
+#daily-limits-today { min-width: 0; margin: 14px 0 0; padding: 0; border: 0; }
+#daily-limits-today legend { padding: 0; font-weight: 700; }
+#daily-limits-today-help { margin: 6px 0 0; color: #686b63; font-size: .875rem; }
 #daily-limits input { width: clamp(65px, 14vw, 142px); text-align: right; font-variant-numeric: tabular-nums; }
 #options-status { margin: 8px 0 0; font-size: 14px; color: #607a65; }
 #options-status:empty, #rename-deck-status:empty { display: none; }

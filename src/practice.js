@@ -68,7 +68,7 @@ function advanceCalendarDay(timestamp, dayCount) {
   return date.getTime();
 }
 
-function studyDayStart(now) {
+export function studyDayStart(now) {
   const date = new Date(now);
   date.setHours(4, 0, 0, 0);
   if (date.getTime() > now) date.setDate(date.getDate() - 1);
@@ -281,6 +281,10 @@ export function cardSchedule(card, collection, attempt, importedAt, now, hidden)
   return { newCard, learning, suspended, buried, due, interval };
 }
 
+export function dailyLimitsOnDay(limits, temporary, day) {
+  return temporary && temporary.day === day ? { ...limits, ...temporary.limits } : limits;
+}
+
 function dailyLimitCheck(cards, today, limits, perDeck, reserve = false) {
   if (!reserve && !today.new.length && !today.review.length) return () => false;
   const deckByCard = new Map(cards.map(card => [card.id, card.deckId]));
@@ -302,8 +306,10 @@ function dailyLimitCheck(cards, today, limits, perDeck, reserve = false) {
     if (!bucket || introduced.has(card.id)) return false;
     const usage = limitsReached[bucket];
     const constraints = perDeck?.get(card.deckId) ?? [];
-    const blocked = (usage.rootLimit > 0 && usage.total >= usage.rootLimit) || constraints.some(({ deck, daily }) =>
-      daily[bucket] > 0 && (usage.counts.get(deck) ?? 0) >= daily[bucket]);
+    const blocked = (usage.rootLimit > 0 && usage.total >= usage.rootLimit) || constraints.some(({ deck, daily, temporary }) => {
+      const limit = (temporary?.day === today.day ? temporary.limits[bucket] : undefined) ?? daily?.[bucket];
+      return limit > 0 && (usage.counts.get(deck) ?? 0) >= limit;
+    });
     if (!blocked && reserve) {
       usage.total++;
       for (const { deck } of constraints) usage.counts.set(deck, (usage.counts.get(deck) ?? 0) + 1);

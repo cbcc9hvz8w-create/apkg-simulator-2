@@ -8,7 +8,7 @@ import { listPackages, loadReviewHistory, loadSession, removePackage, saveArchiv
 import {
   burySiblings, cardKind, cardSchedule, dailyBuckets, defaultDailyLimit, formatInterval, gradePlan, grades, orderedCards,
   applyStudyReset, hiddenForToday, hideForToday, recordDailyAnswer, recordGrade,
-  remainingNewCount, resetStudy, restoreHidden, studyQueue, undoGrade,
+  remainingNewCount, resetStudy, restoreHidden, studyDayStart, studyQueue, undoGrade,
 } from './practice.js';
 import { displayDeckNames, renameDeck } from './deck-names.js';
 import { deckStudyOptions, saveDeckStudyOptions } from './deck-study-options.js';
@@ -193,7 +193,7 @@ function update(preferredId) {
   const hiddenToday = state.settings.hiddenToday;
   const options = studyOptions.forDeck(state.settings.scope);
   const queue = studyQueue(cards, state.collection, state.progress, now, state.importedAt,
-    { ...options.dailyLimits, reviewMix: options.reviewMix }, state.daily, scopeLimits, hiddenToday, false, scopeCards);
+    { ...studyOptions.limitsForDeck(state.settings.scope, studyDayStart(now)), reviewMix: options.reviewMix }, state.daily, scopeLimits, hiddenToday, false, scopeCards);
   const preferred = preferredId === undefined || hiddenForToday(hiddenToday, now).includes(preferredId)
     ? undefined : cards.find(card => card.id === preferredId);
   current = preferred ?? queue.card;
@@ -562,7 +562,7 @@ function renderLibrary() {
   const totals = libraryRows({ ...entry, title: availablePackages.length > 1 && !renamedRoot ? title : undefined, today: id => {
     const options = studyOptions.forDeck(id);
     const candidates = orderedCards(collection, id, options, studyOptions.ordersInScope(id));
-    return studyQueue(candidates, collection, state.progress, now, state.importedAt, options.dailyLimits,
+    return studyQueue(candidates, collection, state.progress, now, state.importedAt, studyOptions.limitsForDeck(id, studyDayStart(now)),
       state.daily, studyOptions.limitsInScope(id), state.settings.hiddenToday, true).available;
   } });
 
@@ -707,7 +707,11 @@ function openOptions() {
   document.querySelector('#options-meta').textContent = [`${scopeCards.length.toLocaleString('ja-JP')}枚`, sizeLabel, state.collection.format].filter(Boolean).join(' · ');
   showOriginalDeckSettings(state.collection.originalDeckSettings?.get(selected));
   inheritOptions.hidden = !studyOptions.hasOverride(selected);
-  studyOptionsForm.show({ active, inherited: studyOptions.inherited(selected), title, scoped: selected !== undefined });
+  studyOptionsForm.show({
+    active: { ...active, dailyLimitsToday: studyOptions.todayForDeck(selected) },
+    inherited: { ...studyOptions.inherited(selected), dailyLimitsToday: undefined },
+    title, scoped: selected !== undefined, day: studyDayStart(Date.now()),
+  });
   options.showModal();
   form.scrollTop = 0;
 }
@@ -984,12 +988,13 @@ form.addEventListener('submit', event => {
   const action = event.submitter?.value ?? 'all';
   run(async () => {
     const selected = state.settings.scope;
-    const previous = studyOptions.forDeck(selected);
-    const next = studyOptionsForm.read(previous, action);
+    const previous = { ...studyOptions.forDeck(selected), dailyLimitsToday: studyOptions.todayForDeck(selected) };
+    const day = studyDayStart(Date.now());
+    const next = studyOptionsForm.read(previous, action, day);
     if (!next) return;
     const orderChanged = (previous.order ?? 'original') !== next.order;
     const mixChanged = (previous.reviewMix ?? 'deck') !== next.reviewMix;
-    const capChanged = dailyBuckets.some(bucket =>
+    const capChanged = JSON.stringify(previous.dailyLimitsToday) !== JSON.stringify(next.dailyLimitsToday) || dailyBuckets.some(bucket =>
       (previous.dailyLimits?.[bucket] ?? defaultDailyLimit) !== next.dailyLimits[bucket]);
     if (orderChanged && next.order === 'shuffle') {
       next.orderSeed = crypto.getRandomValues(new Uint32Array(1))[0];
@@ -999,7 +1004,7 @@ form.addEventListener('submit', event => {
     cards = readScope();
     if (action === 'all') options.close();
     else {
-      studyOptionsForm.updateSaved(studyOptions.forDeck(selected));
+      studyOptionsForm.updateSaved(studyOptions.forDeck(selected), studyOptions.todayForDeck(selected), day, action);
       optionsStatus.textContent = action === 'exam'
         ? '不正解30分・正解5日・上限9999枚を保存しました。' : '不正解と正解の間隔を保存しました。';
     }

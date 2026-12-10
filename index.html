@@ -251,6 +251,12 @@
           <h3 id="daily-limits-heading">1日の上限</h3>
           <label><span>新規カード/日<small>0は無制限</small></span><span><input id="limit-new" inputmode="numeric" aria-label="新規カードの上限"> 枚</span></label>
           <label><span>復習カード/日<small>0は無制限</small></span><span><input id="limit-review" inputmode="numeric" aria-label="復習カードの上限"> 枚</span></label>
+          <fieldset id="daily-limits-today">
+            <legend>今日だけ</legend>
+            <p id="daily-limits-today-help">空欄なら通常の上限を使います。午前4時に通常の上限へ戻ります。</p>
+            <label><span>新規カード</span><span><input id="limit-new-today" inputmode="numeric" aria-label="今日だけの新規カードの上限" aria-describedby="daily-limits-today-help"> 枚</span></label>
+            <label><span>復習カード</span><span><input id="limit-review-today" inputmode="numeric" aria-label="今日だけの復習カードの上限" aria-describedby="daily-limits-today-help"> 枚</span></label>
+          </fieldset>
         </section>
         <section class="options-card" aria-labelledby="extra-interval-heading">
           <h3 id="extra-interval-heading">その他の間隔</h3>
