@@ -46,7 +46,8 @@ export function validateSnapshot(value, allowedCards, allowedDecks) {
 
   const reviewIds = new Set();
   for (const entry of value.reviews) {
-    if (!answer(entry) || !known(entry.cardId) || !Number.isSafeInteger(entry.reviewId) ||
+    if (!answer(entry) || (entry.answerMs !== undefined &&
+        (!Number.isSafeInteger(entry.answerMs) || entry.answerMs < 0)) || !known(entry.cardId) || !Number.isSafeInteger(entry.reviewId) ||
         entry.reviewId < 1 || entry.reviewId >= Number.MAX_SAFE_INTEGER - 1 || reviewIds.has(entry.reviewId)) return false;
     reviewIds.add(entry.reviewId);
   }

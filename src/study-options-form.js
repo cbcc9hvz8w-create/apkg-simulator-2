@@ -1,4 +1,5 @@
 import { formatLearningSteps, formatInterval, gradeInterval, grades, parseInterval, parseLearningSteps, siblingQueues } from './practice.js';
+import { answerTimerDefaults } from './answer-timer.js';
 import { setupDailyLimitForm } from './daily-limit-form.js';
 
 const quickGrades = ['again', 'good'];
@@ -18,6 +19,12 @@ export function setupStudyOptionsForm(form, { selectPreset, saveDailyLimit }) {
   const applyParentLimits = form.querySelector('#apply-parent-limits');
   const newCardsIgnoreReviewLimit = form.querySelector('#new-ignore-review-limit');
   const siblingControls = Object.fromEntries(siblingQueues.map(queue => [queue, form.querySelector(`#bury-${queue}`)]));
+  const timerControls = {
+    showTimer: form.querySelector('#show-answer-timer'),
+    stopTimerOnAnswer: form.querySelector('#stop-timer-on-answer'),
+    maximumAnswerSeconds: form.querySelector('#maximum-answer-seconds'),
+    secondsToShowQuestion: form.querySelector('#seconds-to-show-question'),
+  };
   const intervalControls = new Map();
   const detailedIntervals = new Map([
     ['again', { input: form.querySelector('#learning-steps-copy'), unit: 'minute' }],
@@ -120,6 +127,11 @@ export function setupStudyOptionsForm(form, { selectPreset, saveDailyLimit }) {
     interdayMix.value = settings.interdayMix ?? 'deck';
     reviewOrder.value = settings.reviewOrder ?? 'deck';
     name.value = settings.optionLabel ?? '';
+    for (const [key, input] of Object.entries(timerControls)) {
+      const value = settings[key] ?? answerTimerDefaults[key];
+      if (input.type === 'checkbox') input.checked = value;
+      else input.value = value;
+    }
   }
 
   function fillExamDefaults() {
@@ -218,8 +230,17 @@ export function setupStudyOptionsForm(form, { selectPreset, saveDailyLimit }) {
       }
       const burySiblings = basicOnly ? previous.burySiblings
         : Object.fromEntries(Object.entries(siblingControls).map(([queue, input]) => [queue, input.checked]));
+      const timing = {};
+      for (const [key, input] of Object.entries(timerControls)) {
+        if (basicOnly) timing[key] = previous[key];
+        else if (input.type === 'checkbox') timing[key] = input.checked;
+        else {
+          if (!input.reportValidity()) return undefined;
+          timing[key] = input.valueAsNumber;
+        }
+      }
       return {
-        intervals, ...daily, learningSteps, relearnInterval, relearningSteps, burySiblings,
+        intervals, ...daily, ...timing, learningSteps, relearnInterval, relearningSteps, burySiblings,
         applyParentLimits: basicOnly ? previous.applyParentLimits : applyParentLimits.checked || undefined,
         newCardsIgnoreReviewLimit: basicOnly ? previous.newCardsIgnoreReviewLimit
           : newCardsIgnoreReviewLimit.checked ? undefined : false,

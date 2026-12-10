@@ -10,7 +10,9 @@ export function reviewPeriod(history, now, days) {
   const hourly = Array(24).fill(0);
   const ratings = { again: 0, hard: 0, good: 0, easy: 0 };
   let total = 0;
-  for (const { grade, answered } of history) {
+  let timed = 0;
+  let elapsed = 0;
+  for (const { grade, answered, answerMs } of history) {
     const local = answered + JST_OFFSET_MS;
     const day = Math.floor(local / DAY_MS);
     if (day < firstDay || answered > now) continue;
@@ -18,6 +20,10 @@ export function reviewPeriod(history, now, days) {
     hourly[Math.floor((local - day * DAY_MS) / HOUR_MS)]++;
     ratings[grade]++;
     total++;
+    if (answerMs !== undefined) {
+      timed++;
+      elapsed += answerMs;
+    }
   }
-  return { total, ratings, daily, hourly, firstDayAt: firstDay * DAY_MS - JST_OFFSET_MS };
+  return { total, ratings, daily, hourly, firstDayAt: firstDay * DAY_MS - JST_OFFSET_MS, averageMs: timed ? elapsed / timed : undefined };
 }

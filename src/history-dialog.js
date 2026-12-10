@@ -79,6 +79,7 @@ export function setupHistoryDialog(dialog, loadEntries) {
     const summary = reviewPeriod(history, Date.now(), days);
     const { good, easy } = summary.ratings;
     metric('accuracy', summary.total ? percent.format((good + easy) / summary.total) : '—');
+    metric('average-time', summary.averageMs === undefined ? '—' : `${(summary.averageMs / 1000).toLocaleString('ja-JP', { maximumFractionDigits: 1 })}秒`);
     metric('recent', `${localNumber(summary.total)}回`);
     metric('days-label', `${days}日`);
     ratings.replaceChildren(...Object.entries(grades).map(([name, grade]) => {

@@ -29,6 +29,7 @@ import { progressFile, readProgressFile } from './progress-file.js';
 import { hasSavedSyncId, setupProgressSync, synchronizeProgress } from './progress-sync.js';
 import { setupViewportReport } from './viewport-report.js';
 import { setupCardTextScale } from './card-text-scale.js';
+import { setupAnswerTimer } from './answer-timer.js';
 import './app.css';
 
 const file = document.querySelector('#file');
@@ -128,6 +129,14 @@ const reportViewport = setupViewportReport(document.querySelector('#study-tools-
 let savedScroll;
 let renderedCardDocument;
 const tabPositionKey = 'apkg-tab-study-position-v1';
+const answerTimer = setupAnswerTimer(document.querySelector('#answer-timer'), {
+  available: () => studying && !document.hidden && !dialogOpen() && !isStudyPaused(),
+  reveal: revealAnswer,
+});
+const studyDialogs = new MutationObserver(() => answerTimer.refresh());
+for (const dialog of document.querySelectorAll('dialog')) {
+  studyDialogs.observe(dialog, { attributes: true, attributeFilter: ['open'] });
+}
 
 function updateView(next) {
   studying = next;
@@ -136,6 +145,7 @@ function updateView(next) {
   library.hidden = next;
   studyPanel.hidden = !next;
   controls.hidden = !next;
+  if (!next) answerTimer.prepare(undefined, false, true);
   reportViewport('view');
 }
 
@@ -157,6 +167,7 @@ function updateSprint() {
       sprintTimer = setTimeout(updateSprint, Math.min(remaining, 500));
     }
   }
+  answerTimer.refresh();
   const blocked = sprintBlocksStudy(sprint, now);
   reveal.disabled = blocked;
   hideTodayButton.disabled = blocked;
@@ -206,7 +217,10 @@ function update(preferredId) {
     state.daily, scopeLimits, hiddenToday, false, scopeCards);
   const preferred = preferredId === undefined || hiddenForToday(hiddenToday, now).includes(preferredId)
     ? undefined : cards.find(card => card.id === preferredId && card.original.queue !== -1);
+  const previousCard = current;
   current = preferred ?? queue.card;
+  const currentOptions = current && studyOptions.forDeck(current.deckId);
+  answerTimer.prepare(currentOptions, answer, !preferred || current?.id !== previousCard?.id);
   const filtered = Boolean(state.settings.filteredStudy);
   filteredStudyBar.hidden = !filtered;
   const fromSelection = filtered && state.settings.filteredFromSelection;
@@ -249,7 +263,6 @@ function update(preferredId) {
     return;
   }
   releaseMedia = showCard(frame, current, media, answer);
-  const currentOptions = studyOptions.forDeck(current.deckId);
   for (const interval of grading.querySelectorAll('small')) {
     const grade = interval.parentElement.dataset.grade;
     interval.textContent = formatInterval(gradePlan(currentOptions, current, state.progress[current.id], grade, now).interval);
@@ -433,6 +446,7 @@ function revealAnswer() {
   if (busy || !studying || !current || answer || dialogOpen() || isStudyPaused() || frame.hasAttribute('data-preparing')) return;
   answer = true;
   update(current.id);
+  return true;
 }
 
 async function gradeCard(grade) {
@@ -450,7 +464,7 @@ async function gradeCard(grade) {
       trackInterday: interdayMix !== 'deck',
     });
     const reviewId = state.revision + 1;
-    const event = { reviewId, cardId: current.id, ...marked.progress[current.id] };
+    const event = { reviewId, cardId: current.id, ...marked.progress[current.id], answerMs: answerTimer.measuredMilliseconds() };
     const buried = Object.values(options.burySiblings ?? {}).some(Boolean) ? burySiblings({
       cards: studySourceCards(), current, progress: state.progress,
       hiddenToday: state.settings.hiddenToday, now, importedAt: state.importedAt, options: options.burySiblings,
@@ -1257,6 +1271,7 @@ frame.addEventListener('load', () => {
         savedScroll = undefined;
       }
       renderedCardDocument = document;
+      answerTimer.shown();
     });
   }
   document?.addEventListener('keydown', handleStudyKeys);
@@ -1328,6 +1343,7 @@ listenForGamepad({
   },
 });
 document.addEventListener('visibilitychange', () => {
+  answerTimer.refresh();
   if (document.hidden) saveTabPosition();
   else if (state && !current) update();
 });

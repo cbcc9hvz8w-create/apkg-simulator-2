@@ -1,5 +1,8 @@
 import { dailyBuckets, dailyLimitsOnDay, defaultDailyLimit, gradeInterval, grades, siblingQueues } from './practice.js';
 
+import { answerTimerKeys } from '../sync/study-options.mjs';
+import { answerTimerDefaults } from './answer-timer.js';
+
 export function deckStudyOptions(decks, settings) {
   const byName = new Map([...decks].map(([id, name]) => [name, id]));
   const ancestors = new Map();
@@ -189,6 +192,7 @@ export function saveSingleDailyLimit(settings, scope, { bucket, kind, amount, da
 function presetValues(settings, name) {
   return {
     optionLabel: name,
+    ...Object.fromEntries(answerTimerKeys.filter(key => settings[key] !== undefined).map(key => [key, settings[key]])),
     intervals: Object.fromEntries(Object.keys(grades).map(grade => [grade, gradeInterval(settings, grade)])),
     learningSteps: settings.learningSteps ?? null,
     relearningSteps: settings.relearningSteps ?? null,
@@ -235,6 +239,9 @@ export function saveDeckStudyOptions(settings, scope, next, inherited, keepDaily
   }
   if (scope === undefined) return { ...settings, ...next, ...(keepDailyLimits && { dailyLimits: settings.dailyLimits }) };
   const own = {};
+  for (const key of answerTimerKeys) {
+    if ((next[key] ?? answerTimerDefaults[key]) !== (inherited[key] ?? answerTimerDefaults[key])) own[key] = next[key];
+  }
   for (const grade of Object.keys(grades)) {
     const previous = gradeInterval(inherited, grade);
     const interval = next.intervals[grade];

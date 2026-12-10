@@ -20,7 +20,18 @@ const optionChecks = {
   burySiblings: value => fields(value, ['new', 'review', 'interday'], checked => typeof checked === 'boolean'),
   optionLabel: value => typeof value === 'string' && value.length <= 80,
   studyPresetId: presetId,
+  showTimer: value => typeof value === 'boolean',
+  stopTimerOnAnswer: value => typeof value === 'boolean',
+  maximumAnswerSeconds: value => Number.isInteger(value) && value >= 0 && value <= 86400,
+  secondsToShowQuestion: value => Number.isInteger(value) && value >= 0 && value <= 3600,
 };
+export const answerTimerKeys = ['showTimer', 'stopTimerOnAnswer', 'maximumAnswerSeconds', 'secondsToShowQuestion'];
+
+export function hasAnswerTimerOptions(options) {
+  return options && [options, ...Object.values(options.deckStudy ?? {}), ...Object.values(options.studyPresets ?? {})]
+    .some(setting => answerTimerKeys.some(key => setting[key] !== undefined));
+}
+
 const units = { minute: 1, hour: 60, day: 1440 };
 const optionKeys = Object.keys(optionChecks);
 const presetOptionKeys = optionKeys.filter(key =>

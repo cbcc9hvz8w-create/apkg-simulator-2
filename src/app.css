@@ -209,8 +209,8 @@ select, input[inputmode] {
 .options-field { display: grid; grid-template-columns: minmax(0, 1fr) min(224px, 45%); align-items: center; gap: 8px; min-height: 58px; padding-block: 6px; }
 .options-field + .options-field, .options-field + #intervals-new { border-top: 1px solid #dedbd1; }
 .options-field small { display: block; color: #686b63; }
-#sibling-settings label { display: flex; flex-direction: row-reverse; justify-content: space-between; gap: 12px; align-items: center; min-height: 58px; padding-block: 8px; }
-#sibling-settings label + label { border-top: 1px solid #dedbd1; }
+:is(#sibling-settings label, #options .options-switch) { display: flex; flex-direction: row-reverse; justify-content: space-between; gap: 12px; align-items: center; min-height: 58px; padding-block: 8px; }
+:is(#sibling-settings label + label, #options .options-switch + label) { border-top: 1px solid #dedbd1; }
 #daily-limits label { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 9px 0; font-weight: 650; }
 #daily-limits label + label { border-top: 1px solid #dedbd1; }
 #daily-limits small { display: block; color: #686b63; font-weight: 400; }
@@ -218,7 +218,7 @@ select, input[inputmode] {
 #daily-limit-status { margin: 6px 0 0; color: #607a65; font-size: .8rem; text-align: end; }
 #daily-limits :is(#apply-parent-limits-label, #new-ignore-review-limit-label) { flex-direction: row-reverse; margin-top: 8px; }
 #daily-limits :is(#apply-parent-limits-label, #new-ignore-review-limit-label) span { white-space: normal; }
-#options :is(#sibling-settings, #daily-limits) input[type="checkbox"] {
+#options :is(#sibling-settings, #daily-limits, .options-switch) input[type="checkbox"] {
   appearance: none;
   flex: 0 0 auto;
   width: 52px;
@@ -230,7 +230,7 @@ select, input[inputmode] {
   border-radius: 100px;
   background: radial-gradient(circle at 16px, #fff 11px, transparent 12px), #e5e1d7;
 }
-#options :is(#sibling-settings, #daily-limits) input[type="checkbox"]:checked {
+#options :is(#sibling-settings, #daily-limits, .options-switch) input[type="checkbox"]:checked {
   background: radial-gradient(circle at 36px, #fff 11px, transparent 12px), #607a65;
 }
 .daily-limit-row { display: grid; grid-template-columns: minmax(0, 1fr) min(100%, 224px); gap: 10px; align-items: center; padding-block: 8px; }
@@ -616,3 +616,7 @@ select, input[inputmode] {
 body[data-migrating="true"][data-view="library"] { grid-template-rows: auto auto 1fr auto; }
 body[data-view="study"] #migration-notice { display: none; }
 #origin-migration { margin-top: .7rem; }
+
+#answer-timer { display: block; text-align: center; font-size: .8rem; font-variant-numeric: tabular-nums; }
+#answer-timer[hidden] { display: none; }
+.options-switch small { display: block; color: #686b63; }

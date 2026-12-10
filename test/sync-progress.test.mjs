@@ -16,7 +16,7 @@ test('shared hosts keep accounts separate and reject a stale sync write', async 
     };
     const origin = 'https://example.test';
     const url = origin + '/api/sync/v1/progress/' + 'a'.repeat(64);
-    async function request(key, body, from = origin, withOptions = false, withCards = false, steps = 0, dayLimits = 0, suspensions = false, reviewOrder = 0, interday = false, presets = false) {
+    async function request(key, body, from = origin, withOptions = false, withCards = false, steps = 0, dayLimits = 0, suspensions = false, reviewOrder = 0, interday = false, presets = false, answerTimer = false) {
       const headers = { origin: from };
       if (key) {
         headers.Authorization = `Bearer ${key}`;
@@ -27,7 +27,7 @@ test('shared hosts keep accounts separate and reject a stale sync write', async 
         deckOptions: withOptions ? '1' : '0', cards: withCards ? '1' : '0', steps: String(steps),
         dayLimits: String(dayLimits), suspensions: suspensions ? '1' : '0', reviewOrder: String(reviewOrder),
         interday: interday ? '1' : '0',
-        presets: presets ? '1' : '0',
+        presets: presets ? '1' : '0', answerTimer: answerTimer ? '1' : '0',
       }), {
         method: body ? 'PUT' : 'GET', headers, body: body ? JSON.stringify(body) : undefined,
       }), database);
@@ -209,6 +209,17 @@ test('shared hosts keep accounts separate and reject a stale sync write', async 
     assert.deepEqual(await (await request(firstKey, undefined, origin, true, true, 2, 4, true, 3, true, true)).json(), {
       revision: 18, snapshot: overridden,
     });
+    const timed = {
+      ...overridden,
+      deckOptions: { ...overridden.deckOptions, showTimer: true, maximumAnswerSeconds: 10 },
+      reviews: [{ reviewId: 1, cardId: 42, ...first.progress[42], answerMs: 7200 }],
+    };
+    const current = (body, timer) => request(firstKey, body, origin, true, true, 2, 4, true, 3, true, true, timer);
+    assert.equal((await current({ revision: 18, snapshot: timed }, false)).status, 426);
+    assert.equal((await current({ revision: 18, snapshot: timed }, true)).status, 200);
+    assert.equal((await current(undefined, false)).status, 426);
+    assert.equal((await current({ revision: 19, snapshot: overridden }, false)).status, 426);
+    assert.deepEqual(await (await current(undefined, true)).json(), { revision: 19, snapshot: timed });
   } finally {
     sqlite.close();
   }
