@@ -1,10 +1,12 @@
 import { isExamCard, renderCardDocument } from './card-document.mjs';
+import { examColumnBlocks } from './card-styles.mjs';
 import { renderClozes } from './cloze.mjs';
 import { unpackEntry } from './apkg.js';
 import { occlusionContainer, prepareOcclusion } from './image-occlusion.js';
 
 const decoder = new TextDecoder();
 const examAnswerOnly = '.qb-answer, .answer_wrapper, .correct_answer, .correct_rate_info, .selection_rates_info, .qb-option-rate';
+const examColumnDimensions = ['width', 'min-width', 'max-width', 'inline-size', 'min-inline-size', 'max-inline-size', 'box-sizing'];
 
 function parseContent(html) {
   const element = document.createElement('template');
@@ -89,6 +91,12 @@ export function showCard(frame, card, media, answer) {
     }
   }
   if (exam) {
+    // Important inline widths otherwise take precedence over the responsive column rules.
+    for (const block of page.querySelectorAll(examColumnBlocks)) {
+      for (const property of examColumnDimensions) {
+        if (block.style?.getPropertyPriority(property) === 'important') block.style.removeProperty(property);
+      }
+    }
     for (const table of page.querySelectorAll('table')) {
       if (table.parentElement?.closest('.qb-table-scroll')) continue;
       const scroll = document.createElement('div');

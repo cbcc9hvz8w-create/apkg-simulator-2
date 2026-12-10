@@ -1,3 +1,11 @@
+export const examColumnBlocks = [
+  '.qb-card', '.qb-answer', '.qb-section', '.qb-question-header',
+  '.qb-question-body', '.qb-question', '.qb-options', '.question-main',
+  '.question-main .question-content', '.question-main .body',
+  '.multiple-answer-options', '.qb-link-row', '.answer_wrapper',
+  '.correct_rate_info', '.selection_rates_info', '.desc', '.basic',
+].join(',');
+
 // Style rules recovered from the pinned v3.4.135 distribution.
 export function cardStyles(palette, cardCss) {
   return `
@@ -17,12 +25,12 @@ img,svg,video{display:block;max-width:100%;height:auto;max-height:62vh;object-fi
   /* Imported QB CSS is loaded first. These iPad corrections must override its
      fixed desktop width and oversized answer divider. */
   body.apkg-qb-card{width:100%!important;max-width:none!important;margin:0!important;padding:clamp(14px,2vw,28px) max(clamp(16px,3vw,40px),calc((100% - 880px) / 2))!important;font-size:clamp(17px,1.65vw,22px)!important;line-height:1.65!important;text-align:left!important}
-  body.apkg-qb-card :is(.qb-card,.qb-answer,.qb-section){width:100%!important;max-width:none!important;margin-left:auto!important;margin-right:auto!important}
-  body.apkg-qb-card :is(.qb-question-header,.qb-question-body,.qb-question,.qb-options){width:100%!important;max-width:none!important;margin-left:0!important;margin-right:0!important}
-  body.apkg-qb-card :is(.question-main,.qb-link-row,.answer_wrapper,.correct_rate_info,.selection_rates_info,.desc,.basic){width:100%!important;max-width:100%!important;margin-inline:auto!important}
+  body.apkg-qb-card :is(${examColumnBlocks}){box-sizing:border-box!important;inline-size:100%!important;min-inline-size:0!important;max-inline-size:100%!important}
+  body.apkg-qb-card :is(.qb-card,.qb-answer,.qb-section,.question-main,.qb-link-row,.answer_wrapper,.correct_rate_info,.selection_rates_info,.desc,.basic){margin-inline:auto!important}
+  body.apkg-qb-card :is(.qb-question-header,.qb-question-body,.qb-question,.qb-options){margin-inline:0!important}
   body.apkg-qb-card .qb-table-scroll{display:block!important;width:100%!important;max-width:100%!important;min-width:0!important;overflow-x:auto!important}
-  body.apkg-qb-card .question-main{display:block!important}body.apkg-qb-card .question-main :is(.question-content,.body){width:100%!important;max-width:none!important}
-  body.apkg-qb-card .multiple-answer-options{display:grid!important;width:100%!important;max-width:none!important;margin:1.15em 0 0!important;padding:0!important;gap:.55em!important}
+  body.apkg-qb-card .question-main{display:block!important}
+  body.apkg-qb-card .multiple-answer-options{display:grid!important;margin:1.15em 0 0!important;padding:0!important;gap:.55em!important}
   body.apkg-qb-card .multiple-answer-options>li{display:block!important;width:100%!important;margin:0!important;padding:0!important}
   body.apkg-qb-card .multiple-answer-options .ans{display:block!important;width:100%!important;white-space:normal!important}
   body.apkg-qb-card .multiple-answer-options.qb-answer-choice-results{gap:.25em!important}

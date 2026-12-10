@@ -46,13 +46,14 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(QuietServer, directory=ROOT /
     Thread(target=server.serve_forever, daemon=True).start()
     browser = getattr(playwright, engine).launch(**options)
     page = browser.new_page(viewport={'width': 1280, 'height': 960}, has_touch=True)
-    url = sys.argv[2] if len(sys.argv) > 2 else f'http://127.0.0.1:{server.server_port}/'
+    url = sys.argv[2] if len(sys.argv) > 2 and sys.argv[2] != 'local' else f'http://127.0.0.1:{server.server_port}/'
     page.goto(url)
-    page.locator('#file').set_input_files(ROOT / 'test/fixtures/exam-layout-wide-table.apkg')
+    fixture = Path(sys.argv[3]) if len(sys.argv) > 3 else ROOT / 'test/fixtures/exam-layout-wide-table.apkg'
+    page.locator('#file').set_input_files(fixture)
     start_from_library(page)
     body = page.frame_locator('#card').locator('body')
     expect(body.get_by_text('国試の合成問題 1')).to_be_visible()
-    front = ['.qb-question-header', '.question-main', '.multiple-answer-options']
+    front = ['.qb-question-header', '.question-main', '.question-content', '.multiple-answer-options']
     back = front + ['.qb-link-row', ':scope > .answer_wrapper', ':scope > .correct_rate_info',
                     '.selection_rates_info', '.desc', '.basic']
     for viewport in [(1280, 960), (960, 820), (560, 820), (390, 820)]:
