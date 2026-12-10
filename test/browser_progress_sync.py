@@ -1,4 +1,4 @@
-"""Synchronize two empty browser profiles using the same APKG and account."""
+"""Synchronize two empty browser profiles using the same APKG and a shared app-specific sync ID."""
 from pathlib import Path
 from subprocess import PIPE, Popen
 import sys
@@ -11,15 +11,34 @@ engine = sys.argv[1]
 launch = {'executable_path': '/usr/bin/chromium', 'args': ['--no-sandbox']} if engine == 'chromium' else {}
 
 
-def opened(browser, url, account):
+def opened(browser, url):
     context = browser.new_context(viewport={'width': 1180, 'height': 820}, has_touch=True)
-    if account:
-        context.add_cookies([{'name': 'test-account', 'value': account, 'url': url}])
     page = context.new_page()
     page.goto(url)
     page.locator('#file').set_input_files(ROOT / 'test/fixtures/modern.apkg')
     expect(page.locator('#library-current')).to_be_visible()
     return page
+
+
+def open_sync_panel(page):
+    page.locator('#library-settings' if page.locator('#library').is_visible() else '#study-tools').click()
+    page.get_by_role('button', name='学習記録を同期', exact=True).click()
+
+
+def configure_key(page, key=None):
+    open_sync_panel(page)
+    panel = page.locator('#progress-sync-panel')
+    # Native password inputs have no implicit textbox role on some engines.
+    field = panel.get_by_label('同期ID', exact=True)
+    if key:
+        field.fill(key)
+        panel.get_by_role('button', name='同期IDを保存', exact=True).click()
+    else:
+        panel.get_by_role('button', name='新しい同期IDを作る', exact=True).click()
+    expect(page.locator('#progress-sync-status')).to_have_text('同期IDを保存しました。')
+    key = field.input_value()
+    page.locator('#study-tools-dialog').get_by_role('button', name='閉じる', exact=True).click()
+    return key
 
 
 def sync(page, message):
@@ -45,13 +64,15 @@ with Popen(command, stdout=PIPE, text=True) as server:
         assert url.startswith('http://127.0.0.1:')
         with sync_playwright() as playwright:
             browser = getattr(playwright, engine).launch(**launch)
-            first, second = [opened(browser, url, 'one') for _ in range(2)]
-            other = opened(browser, url, 'two')
-            guest = opened(browser, url, None)
+            first, second, other, guest = [opened(browser, url) for _ in range(4)]
+            key = configure_key(first)
+            assert key.startswith('apkg-') and len(key) == 69
+            configure_key(second, key)
+            assert configure_key(other) != key
             start_from_library(first)
             grade(first, 'good', '検証問題 1')
             sync(first, 'この端末の学習記録を同期しました。')
-            sync(guest, '同じChatGPTアカウントでサインインしてください。')
+            sync(guest, '同期IDを作るか、もう一方の端末で作った同期IDを保存してください。')
             sync(other, '同期する変更はありません。')
             expect(other.locator('#library button[data-scope=""]')).to_contain_text('新規 3')
 

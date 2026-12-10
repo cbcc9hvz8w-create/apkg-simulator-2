@@ -930,11 +930,11 @@ listenForGamepad({
 });
 document.addEventListener('visibilitychange', () => { if (state && !current && !document.hidden) update(); });
 
-setupProgressSync(toolsDialog, async () => {
+setupProgressSync(toolsDialog, async key => {
   if (busy || !state) return undefined;
   busy = true;
   try {
-    const outcome = await synchronizeProgress(state.id, state.collection.cards);
+    const outcome = await synchronizeProgress(state.id, state.collection.cards, key);
     if (['uploaded', 'downloaded', 'unchanged'].includes(outcome)) state = await loadSession();
     if (outcome === 'downloaded') {
       setScope();

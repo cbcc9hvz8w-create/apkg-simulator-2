@@ -23,10 +23,6 @@ const server = createServer(async (incoming, outgoing) => {
     const origin = `http://127.0.0.1:${server.address().port}`;
     const url = new URL(incoming.url, origin);
     const headers = new Headers(incoming.headers);
-    // Simulate what Sites dispatch does. Never copy this test-only cookie rule into hosting.
-    headers.delete('oai-authenticated-user-id');
-    const account = /(?:^|;\s*)test-account=(one|two)(?:;|$)/.exec(headers.get('cookie') ?? '')?.[1];
-    if (account) headers.set('oai-authenticated-user-id', account);
     const put = incoming.method === 'PUT';
     const request = new Request(url, {
       method: incoming.method, headers,

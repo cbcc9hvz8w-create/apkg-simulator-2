@@ -123,7 +123,12 @@
       <div id="progress-sync-panel" hidden>
         <p>別の端末にも同じAPKGを読み込んでください。採点、復習予定、履歴、フラグを同期します。</p>
         <p id="progress-sync-status" role="status"></p>
-        <a href="/signin-with-chatgpt" target="_top" hidden>ChatGPTでサインイン</a>
+        <label>同期ID <input id="progress-sync-key" type="password" autocomplete="off" spellcheck="false" autocapitalize="none"></label>
+        <div>
+          <button id="progress-sync-save-key" type="button">同期IDを保存</button>
+          <button id="progress-sync-create-key" type="button">新しい同期IDを作る</button>
+          <button id="progress-sync-copy-key" type="button">同期IDをコピー</button>
+        </div>
       </div>
       <button id="viewport-report-button" type="button">表示診断</button>
       <details id="viewport-report" hidden>
