@@ -1,6 +1,7 @@
 import { renderCardDocument } from './card-document.mjs';
 import { renderClozes } from './cloze.mjs';
 import { unpackEntry } from './apkg.js';
+import { occlusionContainer, prepareOcclusion } from './image-occlusion.js';
 
 const decoder = new TextDecoder();
 
@@ -65,8 +66,36 @@ export function showCard(frame, card, media, answer) {
       image.removeAttribute('src');
     }
   }
-  frame.srcdoc = renderCardDocument({
-    question: template.innerHTML, css: css.replaceAll('<', '\\3c '), ordinal: card.ordinal,
-  });
-  return () => links.forEach(url => URL.revokeObjectURL(url));
+  let disposed = false;
+  const occlusion = occlusionContainer(page);
+  const cleanup = () => {
+    for (const url of links.splice(0)) URL.revokeObjectURL(url);
+  };
+  const reveal = () => {
+    if (disposed) return;
+    delete frame.dataset.preparing;
+    frame.hidden = false;
+  };
+  const show = () => {
+    if (disposed) {
+      cleanup();
+      return;
+    }
+    if (occlusion) frame.addEventListener('load', reveal, { once: true });
+    else reveal();
+    frame.srcdoc = renderCardDocument({
+      question: template.innerHTML, css: css.replaceAll('<', '\\3c '), ordinal: card.ordinal,
+    });
+  };
+  if (occlusion) {
+    frame.dataset.preparing = '';
+    frame.hidden = true;
+    prepareOcclusion(page, occlusion, answer, links).then(show);
+  } else show();
+  return () => {
+    disposed = true;
+    frame.removeEventListener('load', reveal);
+    delete frame.dataset.preparing;
+    cleanup();
+  };
 }

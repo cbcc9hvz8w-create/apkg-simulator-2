@@ -50,7 +50,8 @@ export function setupCardBrowser(dialog, { getCards, getDecks, onSave, onAdd }) 
       const button = document.createElement('button');
       button.type = 'button';
       button.dataset.cardId = card.id;
-      button.textContent = searchable(card).find(Boolean)?.slice(0, 140) || '画像・空欄のカード';
+      const header = card.fields.Header ? plainText(card.fields.Header) : '';
+      button.textContent = (header || searchable(card).find(Boolean))?.slice(0, 140) || '画像・空欄のカード';
       return button;
     });
     matches.textContent = `${items.length.toLocaleString('ja-JP')}枚`;

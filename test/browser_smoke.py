@@ -186,6 +186,61 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(QuietServer, directory=ROOT /
     capped.get_by_role('button', name='カードを探す').click()
     capped.get_by_role('searchbox', name='検索').fill('追加した解答')
     expect(capped.get_by_role('button', name='追加した問題', exact=True)).to_be_visible()
-    print(f'{engine}: full practice path, stored note edits and additions, reset, and flags passed.')
+    occlusion = browser.new_page(viewport={'width': 1180, 'height': 820}, has_touch=True)
+    occlusion.goto(f'http://127.0.0.1:{server.server_port}/')
+    occlusion.locator('#file').set_input_files(ROOT / 'test/fixtures/occlusion.apkg')
+    masked = occlusion.frame_locator('#card').locator('#image-occlusion-container img')
+    toggle = occlusion.get_by_role('button', name='マスクを表示／非表示')
+
+    def pixels(image):
+        image.evaluate('image => image.decode()')
+        return image.evaluate('''image => {
+          const canvas = image.ownerDocument.createElement('canvas');
+          canvas.width = canvas.height = 1;
+          const context = canvas.getContext('2d');
+          return [[36,25],[168,116],[270,151]].map(([x,y]) => {
+            context.drawImage(image,x,y,1,1,0,0,1,1);
+            return Array.from(context.getImageData(0,0,1,1).data);
+          });
+        }''')
+
+    active, inactive, empty = [255, 142, 142, 255], [255, 235, 162, 255], [255, 255, 255, 255]
+    seen = set()
+    for _ in range(2):
+        expect(masked).to_have_js_property('naturalWidth', 300)
+        expect(toggle).to_be_hidden()
+        front = pixels(masked)
+        rectangle_active = front[0] == active
+        assert front == ([active, inactive, active] if rectangle_active else [inactive, active, active]), front
+        seen.add(rectangle_active)
+        occlusion.get_by_role('button', name='画像を拡大').click()
+        assert pixels(occlusion.locator('#viewer-image')) == front
+        occlusion.get_by_role('button', name='画像を閉じる').click()
+        occlusion.set_viewport_size({'width': 390, 'height': 720})
+        assert pixels(masked) == front
+        occlusion.get_by_role('button', name='答えを表示').click()
+        expect(toggle).to_be_visible()
+        expected = [empty, inactive, active] if rectangle_active else [inactive, empty, active]
+        assert pixels(masked) == expected
+        toggle.click()
+        assert pixels(masked) == [empty, empty, empty]
+        toggle.click()
+        assert pixels(masked) == expected
+        occlusion.locator('[data-grade="good"]').click()
+    assert seen == {True, False}
+    occlusion.get_by_role('button', name='カードを探す').click()
+    browser_dialog = occlusion.locator('#card-browser')
+    browser_dialog.get_by_role('button', name='Image Occlusion', exact=True).first.click()
+    field = browser_dialog.get_by_role('textbox', name='Occlusion', exact=True)
+    field.fill(field.input_value().replace('image-occlusion:rect:', 'image-occlusion:unknown:'))
+    browser_dialog.get_by_role('button', name='カードを保存').click()
+    expect(browser_dialog).to_be_hidden()
+    occlusion.get_by_role('button', name='演習設定').click()
+    occlusion.once('dialog', lambda dialog: dialog.accept())
+    occlusion.get_by_role('button', name='全カードを新規に戻す').click()
+    panel = occlusion.frame_locator('#card').locator('#image-occlusion-container')
+    expect(panel).to_have_text('画像穴埋めを表示できませんでした。')
+    expect(masked).to_have_count(0)
+    print(f'{engine}: practice path, edits, reset, flags, and pixel-verified image occlusion passed.')
 
     browser.close()

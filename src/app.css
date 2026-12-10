@@ -186,3 +186,5 @@ select, input[inputmode] {
 #flag[data-color="6"] { color: #24677a; }
 #flag[data-color="7"] { color: #74368c; }
 #reset-study { color: #99342f; }
+#card-loading { display: none; color: #5b635b; }
+#card[data-preparing] + #card-loading { display: block; }

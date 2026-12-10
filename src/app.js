@@ -37,6 +37,7 @@ const imageViewer = document.querySelector('#image-viewer');
 const cardBrowser = document.querySelector('#card-browser');
 const openImage = setupImageViewer(imageViewer);
 const showImage = document.querySelector('#show-image');
+const toggleMasks = document.querySelector('#toggle-masks');
 const sprintDialog = document.querySelector('#sprint-dialog');
 const sprintControls = document.querySelector('#sprint-controls');
 const sprintClock = document.querySelector('#sprint-clock');
@@ -119,6 +120,8 @@ function update(preferredId) {
     flag.dataset.color = flag.value;
   }
   showImage.hidden = true;
+  toggleMasks.hidden = true;
+  toggleMasks.setAttribute('aria-pressed', 'false');
   updateSprint();
 
   reveal.hidden = !current || answer;
@@ -196,14 +199,14 @@ file.addEventListener('change', () => run(async () => {
 }));
 
 function revealAnswer() {
-  if (busy || !current || answer || dialogOpen() || isStudyPaused()) return;
+  if (busy || !current || answer || dialogOpen() || isStudyPaused() || frame.hasAttribute('data-preparing')) return;
   answer = true;
   update(current.id);
 }
 
 async function gradeCard(grade) {
   await run(async () => {
-    if (!answer || !current || dialogOpen() || isStudyPaused()) return;
+    if (!answer || !current || dialogOpen() || isStudyPaused() || frame.hasAttribute('data-preparing')) return;
     const interval = gradeInterval(state.settings, grade);
     const now = Date.now();
     const marked = recordGrade({ progress: state.progress, id: current.id, grade, now, interval });
@@ -429,12 +432,20 @@ frame.addEventListener('load', () => {
   document?.addEventListener('keydown', handleStudyKeys);
   const images = document?.querySelectorAll('img[src]') ?? [];
   showImage.hidden = images.length === 0;
+  toggleMasks.hidden = !(answer && document?.querySelector('img[data-apkg-unmasked-image]'));
   for (const image of images) {
     image.style.cursor = 'zoom-in';
     image.addEventListener('click', () => {
       if (!busy) openImage(image);
     });
   }
+});
+toggleMasks.addEventListener('click', () => {
+  const image = frame.contentDocument?.querySelector('img[data-apkg-unmasked-image]');
+  if (!answer || !image || busy) return;
+  const unmasked = toggleMasks.getAttribute('aria-pressed') === 'true';
+  image.src = unmasked ? image.dataset.apkgMaskedImage : image.dataset.apkgUnmaskedImage;
+  toggleMasks.setAttribute('aria-pressed', String(!unmasked));
 });
 showImage.addEventListener('click', () => {
   const image = frame.contentDocument?.querySelector('img[src]');
