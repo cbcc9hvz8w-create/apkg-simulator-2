@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { cardKind, gradeInterval, usesRelearnInterval, hiddenForToday, hideForToday, orderedCards, recordGrade, restoreHidden, studyQueue, undoGrade, parseInterval, formatInterval, recordDailyAnswer, resetStudy, applyStudyReset } from '../src/practice.js';
+import { burySiblings, cardKind, gradeInterval, usesRelearnInterval, hiddenForToday, hideForToday, orderedCards, recordGrade, restoreHidden, studyQueue, undoGrade, parseInterval, formatInterval, recordDailyAnswer, resetStudy, applyStudyReset } from '../src/practice.js';
 
 const now = new Date(2026, 11, 10, 12).getTime();
 const minute = 60_000;
@@ -190,4 +190,21 @@ test('learning and relearning use separate Again intervals across retries', () =
   assert.equal(reviewMiss[1].due - now, 12 * minute);
   assert.equal(grade('again', reviewMiss)[1].due - now, 12 * minute);
   assert.deepEqual(gradeInterval({}, 'again', true), gradeInterval({}, 'again'));
+});
+
+
+test('sibling bury follows Anki queue priority and excludes the current card and short learning', () => {
+  const newSibling = id => ({ ...newCard(id), noteId: 10 });
+  const current = newSibling(1);
+  const review = { ...newSibling(3), original: { type: 2, queue: 2, due: 0 } };
+  const interday = { ...newSibling(4), original: { type: 1, queue: 3, due: 0 } };
+  const intraday = { ...newSibling(5), original: { type: 1, queue: 1, due: now / 1000 } };
+  const unavailable = { ...newSibling(6), original: { type: 0, queue: -1, due: 6 } };
+  const cards = [current, newSibling(2), review, interday, intraday, unavailable, newCard(7)];
+  const parameters = { cards, progress: {}, now, options: { new: true, review: true, interday: true } };
+  assert.deepEqual(burySiblings({ ...parameters, current }), [2]);
+  assert.deepEqual(burySiblings({ ...parameters, current: review }), [1, 2]);
+  assert.deepEqual(burySiblings({ ...parameters, current: interday }), [1, 2, 3]);
+  assert.deepEqual(burySiblings({ ...parameters, current: intraday }), [1, 2, 3, 4]);
+  assert.deepEqual(burySiblings({ ...parameters, current: review, hiddenToday: hideForToday(undefined, 2, now) }), [1]);
 });

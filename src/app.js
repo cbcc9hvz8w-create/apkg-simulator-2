@@ -4,7 +4,7 @@ import { ArchiveReader } from './archive-reader.js';
 import { showCard } from './render.js';
 import { listPackages, loadReviewHistory, loadSession, saveArchive, savePackage, saveProgress, saveSyncSnapshot, selectPackage } from './storage.js';
 import {
-  cardKind, cardSchedule, dailyBuckets, defaultDailyLimit, formatInterval, gradeInterval, grades, orderedCards,
+  burySiblings, cardKind, cardSchedule, dailyBuckets, defaultDailyLimit, formatInterval, gradeInterval, grades, orderedCards,
   applyStudyReset, hiddenForToday, hideForToday, recordDailyAnswer, recordGrade,
   remainingNewCount, resetStudy, restoreHidden, studyQueue, undoGrade, usesRelearnInterval,
 } from './practice.js';
@@ -357,15 +357,25 @@ async function gradeCard(grade) {
     if (!answer || !current || dialogOpen() || isStudyPaused() || frame.hasAttribute('data-preparing')) return;
     const previous = state.progress[current.id];
     const relearning = usesRelearnInterval(current, previous);
-    const interval = gradeInterval(studyOptions.forDeck(current.deckId), grade, relearning);
+    const options = studyOptions.forDeck(current.deckId);
+    const interval = gradeInterval(options, grade, relearning);
     const now = Date.now();
     const learning = Boolean(cardKind(current, state.progress));
     const marked = recordGrade({ progress: state.progress, id: current.id, grade, now, interval, learning, relearning });
     const daily = recordDailyAnswer(state.daily, current, previous, now);
     const reviewId = state.revision + 1;
     const event = { reviewId, cardId: current.id, ...marked.progress[current.id] };
+    const buried = Object.values(options.burySiblings ?? {}).some(Boolean) ? burySiblings({
+      cards: applyStudyReset(allSourceCards(), state.settings.resetIds), current, progress: state.progress,
+      hiddenToday: state.settings.hiddenToday, now, importedAt: state.importedAt, options: options.burySiblings,
+    }) : [];
+    let settings = state.settings;
+    if (buried.length) {
+      const hiddenToday = buried.reduce((hidden, id) => hideForToday(hidden, id, now), settings.hiddenToday);
+      settings = { ...settings, hiddenToday };
+    }
     await persist(
-      { ...marked, daily, undo: { ...marked.undo, daily: state.daily, reviewId } },
+      { ...marked, daily, settings, undo: { ...marked.undo, daily: state.daily, reviewId, ...(buried.length ? { buried } : {}) } },
       { add: event },
     );
     answer = false;
@@ -424,8 +434,11 @@ function undo() {
       const hiddenToday = restoreHidden(state.settings.hiddenToday, new Set([entry.id]));
       await persist({ settings: { ...state.settings, hiddenToday }, undo: undefined });
     } else {
+      const settings = entry.buried?.length
+        ? { ...state.settings, hiddenToday: restoreHidden(state.settings.hiddenToday, new Set(entry.buried)) }
+        : state.settings;
       await persist(
-        { progress: undoGrade(state.progress, entry), daily: entry.daily, undo: undefined },
+        { progress: undoGrade(state.progress, entry), daily: entry.daily, settings, undo: undefined },
         { undo: entry.reviewId },
       );
     }

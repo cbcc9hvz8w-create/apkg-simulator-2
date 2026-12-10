@@ -4,6 +4,7 @@ const DAY = 24 * HOUR;
 const IMPORTED_LEARN_AHEAD = 20 * MINUTE;
 const durations = { minute: MINUTE, hour: HOUR, day: DAY };
 export const dailyBuckets = ['new', 'review'];
+export const siblingQueues = ['new', 'review', 'interday'];
 export const defaultDailyLimit = 9999;
 
 export const grades = {
@@ -160,6 +161,28 @@ function earlyRetry(progress) {
 function isRetry(card, attempt) {
   if (attempt) return attempt.grade === 'again' || earlyRetry(attempt);
   return card.original.type === 1 || card.original.type === 3;
+}
+
+function buryQueue(card, attempt) {
+  if (isRetry(card, attempt)) {
+    const intraday = attempt ? earlyRetry(attempt) : isIntradayLearning(card, importedSchedule(card));
+    return intraday ? 'intraday' : 'interday';
+  }
+  return !attempt && card.original.type === 0 ? 'new' : 'review';
+}
+
+export function burySiblings({ cards, current, progress, hiddenToday, now, importedAt, options }) {
+  if (current.noteId === undefined || !siblingQueues.some(queue => options?.[queue])) return [];
+  const priority = ['intraday', 'interday', 'review', 'new'];
+  const currentQueue = priority.indexOf(buryQueue(current, progress[current.id]));
+  const hidden = new Set(hiddenForToday(hiddenToday, now));
+  const ids = [];
+  for (const card of cards) {
+    if (card.id === current.id || card.noteId !== current.noteId || hidden.has(card.id) || !canShow(card, importedAt, now)) continue;
+    const queue = buryQueue(card, progress[card.id]);
+    if (options[queue] && priority.indexOf(queue) >= currentQueue) ids.push(card.id);
+  }
+  return ids;
 }
 
 export function usesRelearnInterval(card, attempt) {

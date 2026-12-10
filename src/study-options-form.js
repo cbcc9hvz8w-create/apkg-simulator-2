@@ -1,4 +1,4 @@
-import { dailyBuckets, defaultDailyLimit, formatInterval, gradeInterval, grades, parseDailyLimit, parseInterval } from './practice.js';
+import { dailyBuckets, defaultDailyLimit, formatInterval, gradeInterval, grades, parseDailyLimit, parseInterval, siblingQueues } from './practice.js';
 
 const quickGrades = ['again', 'good'];
 
@@ -7,6 +7,7 @@ export function setupStudyOptionsForm(form) {
   const name = form.querySelector('#options-name');
   const order = form.querySelector('#order');
   const limits = Object.fromEntries(dailyBuckets.map(bucket => [bucket, form.querySelector(`#limit-${bucket}`)]));
+  const siblingControls = Object.fromEntries(siblingQueues.map(queue => [queue, form.querySelector(`#bury-${queue}`)]));
   const intervalControls = new Map();
   const relearn = form.querySelector('#interval-relearn');
   const relearnUnit = form.querySelector('#unit-relearn');
@@ -58,6 +59,7 @@ export function setupStudyOptionsForm(form) {
     relearn.setCustomValidity('');
     relearn.value = settings.relearnInterval?.amount ?? '';
     relearnUnit.value = settings.relearnInterval?.unit ?? 'minute';
+    for (const [queue, input] of Object.entries(siblingControls)) input.checked = settings.burySiblings?.[queue] ?? false;
     order.value = settings.order ?? 'original';
     name.value = settings.optionLabel ?? '';
   }
@@ -139,8 +141,10 @@ export function setupStudyOptionsForm(form) {
           return undefined;
         }
       }
+      const burySiblings = basicOnly ? previous.burySiblings
+        : Object.fromEntries(Object.entries(siblingControls).map(([queue, input]) => [queue, input.checked]));
       return {
-        intervals, dailyLimits, relearnInterval, order: basicOnly ? previous.order ?? 'original' : order.value,
+        intervals, dailyLimits, relearnInterval, burySiblings, order: basicOnly ? previous.order ?? 'original' : order.value,
         orderSeed: previous.orderSeed, optionLabel: basicOnly ? previous.optionLabel : name.value.trim(),
       };
     },

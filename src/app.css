@@ -197,6 +197,9 @@ select, input[inputmode] {
 .options-stacked { display: grid; gap: 6px; margin: 8px 0; font-weight: 700; }
 .options-name input { max-width: 320px; }
 .options-columns { display: grid; gap: 18px; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; margin-top: 4px; }
+#sibling-settings p { margin: .3rem 0; color: #686b63; font-size: .875rem; }
+#sibling-settings label { display: flex; gap: 8px; align-items: center; min-height: 44px; padding-block: 8px; }
+#options #sibling-settings input { appearance: auto; flex: 0 0 auto; width: 20px; min-height: 20px; padding: 0; accent-color: #a93621; }
 #daily-limits label { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 9px 0; font-weight: 650; }
 #daily-limits label + label { border-top: 1px solid #dedbd1; }
 #daily-limits small { display: block; color: #686b63; font-weight: 400; }

@@ -26,6 +26,9 @@ export function setupOriginalDeckSettings(dialog) {
       input.value = limit;
       input.setCustomValidity('');
     }
+    for (const [queue, bury] of Object.entries(compatible.burySiblings ?? {})) {
+      dialog.querySelector(`#bury-${queue}`).checked = bury;
+    }
     status.textContent = '入力欄に反映しました。「設定を保存」で適用できます。';
   });
 
@@ -34,7 +37,7 @@ export function setupOriginalDeckSettings(dialog) {
     details.hidden = !preset;
     if (!preset) return;
     compatible = compatibleDeckSettings(preset);
-    apply.hidden = !compatible.relearnInterval && !Object.keys(compatible.intervals).length && !Object.keys(compatible.dailyLimits).length;
+    apply.hidden = !compatible.burySiblings && !compatible.relearnInterval && !Object.keys(compatible.intervals).length && !Object.keys(compatible.dailyLimits).length;
     name.textContent = preset.name;
     const minutes = values => values.map(amount => `${Number(amount.toFixed(3))}分`).join('、') || 'なし';
     const count = value => Number.isFinite(value) ? `${value.toLocaleString('ja-JP')}枚` : '―';

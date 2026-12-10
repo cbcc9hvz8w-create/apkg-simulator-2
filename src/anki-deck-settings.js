@@ -51,6 +51,7 @@ export function modernDeckSettings(decks, presets) {
       name: row.name, learn: steps(fields, 1), relearn: steps(fields, 2),
       newLimit: numeric(fields, 9) ?? 0, reviewLimit: numeric(fields, 10) ?? 0,
       good: numeric(fields, 18), easy: numeric(fields, 19),
+      burySiblings: { new: Boolean(numeric(fields, 27)), review: Boolean(numeric(fields, 28)), interday: Boolean(numeric(fields, 29)) },
     };
   }));
 }
@@ -61,6 +62,7 @@ export function legacyDeckSettings(decks, presets) {
   })), valuesById(presets, row => ({
     name: row.name, learn: validSteps(row.new?.delays), relearn: validSteps(row.lapse?.delays),
     newLimit: row.new?.perDay, reviewLimit: row.rev?.perDay, good: row.new?.ints?.[0], easy: row.new?.ints?.[1],
+    burySiblings: { new: Boolean(row.new?.bury), review: Boolean(row.rev?.bury), interday: Boolean(row.buryInterdayLearning) },
   })));
 }
 
@@ -81,5 +83,5 @@ export function compatibleDeckSettings(preset) {
     if (limit) dailyLimits[bucket] = limit;
   }
   const relearnInterval = preset.relearn.length === 1 ? parseInterval(String(preset.relearn[0]), 'minute') : undefined;
-  return { intervals, dailyLimits, relearnInterval };
+  return { intervals, dailyLimits, relearnInterval, burySiblings: preset.burySiblings };
 }

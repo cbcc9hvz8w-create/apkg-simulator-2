@@ -225,7 +225,7 @@
           <summary>Ankiの元設定</summary>
           <p id="anki-preset-name"></p>
           <dl></dl>
-          <p>1段階の習得・再習得の間隔と、1〜9999枚の上限を入力欄に反映できます。</p>
+          <p>1段階の習得・再習得の間隔、1〜9999枚の上限、兄弟カードの非表示を入力欄に反映できます。</p>
           <button type="button">対応する値を入力欄に反映</button>
         </details>
       </section>
@@ -244,6 +244,13 @@
             <select id="unit-relearn" aria-label="再習得の単位"><option value="minute">分</option><option value="hour">時間</option><option value="day">日</option></select>
           </div>
           <small id="relearn-help">再習得中にも使います。空欄なら上の「不正解」と同じ間隔です。</small>
+        </section>
+        <section class="options-card" id="sibling-settings" aria-labelledby="siblings-heading">
+          <h3 id="siblings-heading">兄弟カードの非表示</h3>
+          <p>同じノートから作ったカードを、その日に続けて出さないようにします。</p>
+          <label><input type="checkbox" id="bury-new">兄弟関係の新規カードを同じ日に表示しない</label>
+          <label><input type="checkbox" id="bury-review">兄弟関係の復習カードを同じ日に表示しない</label>
+          <label><input type="checkbox" id="bury-interday">日をまたぐ習得中の兄弟カードを同じ日に表示しない</label>
         </section>
       </div>
       <div class="browser-actions">

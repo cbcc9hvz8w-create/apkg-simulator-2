@@ -1,4 +1,4 @@
-import { dailyBuckets, defaultDailyLimit, gradeInterval, grades } from './practice.js';
+import { dailyBuckets, defaultDailyLimit, gradeInterval, grades, siblingQueues } from './practice.js';
 
 export function deckStudyOptions(decks, settings) {
   const byName = new Map([...decks].map(([id, name]) => [name, id]));
@@ -24,6 +24,8 @@ export function deckStudyOptions(decks, settings) {
         ...inherited, ...own,
         intervals: { ...inherited.intervals, ...own.intervals },
         dailyLimits: { ...inherited.dailyLimits, ...own.dailyLimits },
+        burySiblings: own.burySiblings || inherited.burySiblings
+          ? { ...inherited.burySiblings, ...own.burySiblings } : undefined,
       } : inherited);
     }
     return effective.get(id);
@@ -66,6 +68,11 @@ export function saveDeckStudyOptions(settings, scope, next, inherited) {
   for (const bucket of dailyBuckets) {
     if (next.dailyLimits[bucket] !== (inherited.dailyLimits?.[bucket] ?? defaultDailyLimit)) {
       (own.dailyLimits ??= {})[bucket] = next.dailyLimits[bucket];
+    }
+  }
+  for (const queue of siblingQueues) {
+    if ((next.burySiblings?.[queue] ?? false) !== (inherited.burySiblings?.[queue] ?? false)) {
+      (own.burySiblings ??= {})[queue] = next.burySiblings?.[queue] ?? false;
     }
   }
   if (next.order !== (inherited.order ?? 'original')) {

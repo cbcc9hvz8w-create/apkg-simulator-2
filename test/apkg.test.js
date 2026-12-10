@@ -19,15 +19,16 @@ test('reads Anki 25.09 preset values consistently from modern and legacy exports
     const presets = [...deck.originalDeckSettings.values()];
     const single = presets.find(preset => preset.name === '一段階');
     const multiple = presets.find(preset => preset.name === '複数ステップ');
-    assert.deepEqual(single, { name: '一段階', learn: [60], relearn: [60], newLimit: 17, reviewLimit: 8000, good: 6, easy: 8 });
-    assert.deepEqual(multiple, { name: '複数ステップ', learn: [3, 30], relearn: [10], newLimit: 123, reviewLimit: 0, good: 4, easy: 9 });
+    const burySiblings = { new: false, review: false, interday: false };
+    assert.deepEqual(single, { name: '一段階', learn: [60], relearn: [60], newLimit: 17, reviewLimit: 8000, good: 6, easy: 8, burySiblings });
+    assert.deepEqual(multiple, { name: '複数ステップ', learn: [3, 30], relearn: [10], newLimit: 123, reviewLimit: 0, good: 4, easy: 9, burySiblings });
     assert.deepEqual(compatibleDeckSettings(single), {
       intervals: { again: { amount: 60, unit: 'minute' }, good: { amount: 6, unit: 'day' }, easy: { amount: 8, unit: 'day' } },
       dailyLimits: { new: 17, review: 8000 },
-      relearnInterval: { amount: 60, unit: 'minute' },
+      relearnInterval: { amount: 60, unit: 'minute' }, burySiblings,
     });
     assert.deepEqual(compatibleDeckSettings(multiple), { intervals: {}, dailyLimits: { new: 123 },
-      relearnInterval: { amount: 10, unit: 'minute' } });
+      relearnInterval: { amount: 10, unit: 'minute' }, burySiblings });
   }
 });
 
@@ -83,4 +84,14 @@ test('streamed hashing preserves earlier saved APKG identifiers', async () => {
   assert.equal(await legacy.read('image.png'), example);
   await legacy.close();
   assert.equal(await legacy.read('image.png'), undefined);
+});
+
+
+test('Anki 25.09 modern and legacy preset formats preserve all sibling switches', async () => {
+  for (const format of ['modern', 'legacy']) {
+    const collection = await read(`bury-${format}`);
+    const preset = [...collection.originalDeckSettings.values()].find(item => item.name === '兄弟カード検証');
+    assert.deepEqual(preset?.burySiblings, { new: true, review: true, interday: true });
+    assert.deepEqual(compatibleDeckSettings(preset).burySiblings, preset.burySiblings);
+  }
 });
