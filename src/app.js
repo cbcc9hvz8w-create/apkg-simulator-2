@@ -15,6 +15,7 @@ import { setupDeckList } from './deck-list.js';
 import { basicCard, editedCards, editNote } from './note-edits.js';
 import { listenForGamepad } from './gamepad.js';
 import { formatRemaining, sprintBlocksStudy, sprintRemaining, startSprint, toggleSprint } from './sprint.js';
+import { setupAppUpdate } from './app-update.js';
 import './app.css';
 
 const file = document.querySelector('#file');
@@ -532,5 +533,14 @@ await run(async () => {
 });
 
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {
-  navigator.serviceWorker.register('./service-worker.js').catch(error => console.warn('Offline startup:', error));
+  const updateStatus = document.querySelector('#update-status');
+  setupAppUpdate({
+    button: document.querySelector('#update-app'),
+    status: updateStatus,
+    runUpdate(action) {
+      file.disabled = true;
+      return run(action, updateStatus).finally(() => { file.disabled = false; });
+    },
+    isBusy: () => busy,
+  });
 }

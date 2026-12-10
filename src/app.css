@@ -18,6 +18,7 @@ header, footer {
 }
 header {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
   gap: 1rem;
@@ -39,8 +40,8 @@ h2 { margin: 0; font-size: 1rem; overflow-wrap: anywhere; }
 .file-action:focus-within { outline: 2px solid #305a99; }
 main, #deck { min-height: 0; }
 #deck { max-width: 960px; margin: 0 auto; padding: .8rem 1rem; }
-#status { color: #5b635b; margin: .4rem 0; }
-#status:empty { display: none; }
+#status, #update-status { color: #5b635b; margin: .4rem 0; }
+#status:empty, #update-status:empty { display: none; }
 #card { display: block; width: 100%; height: min(72dvh, 800px); border: 1px solid var(--line); background: white; }
 footer { position: sticky; bottom: 0; border-top: 1px solid var(--line); text-align: center; padding-bottom: max(.65rem, env(safe-area-inset-bottom)); }
 #counts { margin-bottom: .3rem; font-size: .875rem; color: #305a99; }

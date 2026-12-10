@@ -13,10 +13,12 @@
   <header>
     <h1>APKG Simulator</h1>
     <label id="packages-label" hidden>APKG <select id="packages" aria-label="読み込んだAPKG"></select></label>
+    <button id="update-app" type="button" hidden>更新確認</button>
     <label class="file-action">APKGを選ぶ<input id="file" type="file" accept=".apkg"></label>
   </header>
   <main>
     <section id="deck" aria-label="演習">
+      <p id="update-status" role="status"></p>
       <div class="deck-toolbar">
         <div class="deck-title">
           <h2 id="title">APKGを読み込む</h2>

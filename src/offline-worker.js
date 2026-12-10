@@ -5,7 +5,12 @@ const SHELL = new URL('index.html', SCOPE).href;
 const ASSETS = new Set(BUILD_FILES.map(name => new URL(name, SCOPE).href));
 
 self.addEventListener('install', event => {
-  event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(ASSETS)));
+  const requests = Array.from(ASSETS, url => new Request(url, { cache: 'reload' }));
+  event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(requests)));
+});
+
+self.addEventListener('message', event => {
+  if (event.data === 'APPLY_UPDATE') event.waitUntil(self.skipWaiting());
 });
 
 self.addEventListener('activate', event => {

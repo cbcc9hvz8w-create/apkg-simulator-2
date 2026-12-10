@@ -24,6 +24,7 @@
 - 採点と直前の取り消しを保存するため、再読み込み後に続けられます。複数タブからの古い採点による上書きを防ぎます。「完了」は直近の採点が正解か簡単のカードを数えます。
 - 「画像を拡大」から開き、×か画像の外側を押して閉じられます。WebKitで画像自体をタップして開く操作は検証中です。標準ゲームパッドとキーボードからも演習できます。ゲームパッドは模擬入力で確認しました。
 - インストール後にアプリをオフラインで開き、保存済みのAPKGで演習を再開できます。Chromiumのオフライン試験とWebKitのService Worker制御を確認しました。
+- 画面上部の「更新確認」で新版を適用できます。更新後も、保存した出題位置・採点・取り消しを引き継ぎます。更新を操作したタブだけが自動で読み直されます。
 
 381MBの合成APKGで、取り込み、画像の表示、元ファイルがなくなったあとの再開をChromiumとLinux WebKitで確認しました。実際の大容量国試デッキ、詳細なAnkiスケジューリング、iPadとゲームパッドの実機は次の確認対象です。GitHub Pagesは公開用の候補を別途確認してから設定します。
 
@@ -40,3 +41,5 @@ npm run build
 PythonのPlaywrightを用意した場合、ビルド後に `python test/browser_smoke.py chromium` または `python test/browser_smoke.py webkit` を実行できます。この環境のChromiumは `/usr/bin/chromium` にあります。大容量確認は `python test/large_import.py chromium` または `python test/large_import.py webkit` で行えます。テスト用アーカイブは一時領域に合成し、終了時に削除します。
 
 保存形式の更新を確認するには、別の作業場所で v0.6.0（`ca06e3a`）をビルドし、`python test/storage_upgrade.py /旧版のdist chromium` を実行します。`webkit` に置き換えて同じ確認ができます。
+
+「更新確認」の試験では、別の作業場所にこの版のソースを用意し、`index.html` の `<title>` を `APKG Simulator 更新試験` に変更してビルドします。元の作業場所で `python test/browser_update.py /変更後のdist chromium` を実行します。`webkit` でも実行できます。

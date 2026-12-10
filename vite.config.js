@@ -18,6 +18,7 @@ function offlineShell() {
         hash.update(name).update(await readFile(join(output, name)));
       }
       const source = await readFile(new URL('./src/offline-worker.js', import.meta.url), 'utf8');
+      hash.update(source);
       const worker = `const BUILD_HASH = "${hash.digest('hex').slice(0, 16)}";\nconst BUILD_FILES = ${JSON.stringify(files)};\n${source}`;
       await writeFile(join(output, 'service-worker.js'), worker);
     },
