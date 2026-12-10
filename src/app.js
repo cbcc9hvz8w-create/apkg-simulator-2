@@ -22,6 +22,7 @@ import { setupGamepadSettings } from './gamepad-settings.js';
 import { formatRemaining, sprintBlocksStudy, sprintRemaining, startSprint, toggleSprint } from './sprint.js';
 import { setupAppUpdate } from './app-update.js';
 import { setupStudyCardInput } from './study-card-input.js';
+import { setupProgressSync, synchronizeProgress } from './progress-sync.js';
 import { setupViewportReport } from './viewport-report.js';
 import { setupCardTextScale } from './card-text-scale.js';
 import './app.css';
@@ -882,6 +883,23 @@ listenForGamepad({
   },
 });
 document.addEventListener('visibilitychange', () => { if (state && !current && !document.hidden) update(); });
+
+setupProgressSync(toolsDialog, async () => {
+  if (busy || !state) return undefined;
+  busy = true;
+  try {
+    const outcome = await synchronizeProgress(state.id, state.collection.cards);
+    if (['uploaded', 'downloaded', 'unchanged'].includes(outcome)) state = await loadSession();
+    if (outcome === 'downloaded') {
+      setScope();
+      if (!studying) renderLibrary();
+    }
+    return outcome;
+  } finally {
+    busy = false;
+    drainImport();
+  }
+});
 
 await run(async () => {
   state = await loadSession();

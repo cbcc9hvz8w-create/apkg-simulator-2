@@ -1,0 +1,35 @@
+const grades = new Set(['again', 'hard', 'good', 'easy']);
+const cardId = value => Number.isSafeInteger(value) && value !== 0;
+const time = value => Number.isSafeInteger(value) && value >= 0 && value <= 8_640_000_000_000_000;
+const record = value => value && typeof value === 'object' && !Array.isArray(value);
+const ids = value => Array.isArray(value) && value.every(cardId);
+const answer = value => record(value) && grades.has(value.grade) && time(value.answered) && time(value.due) &&
+  (value.earlyRetry === undefined || typeof value.earlyRetry === 'boolean');
+
+export function validateSnapshot(value, allowedCards) {
+  if (!record(value) || value.format !== 1 || !record(value.progress) ||
+      !record(value.flags) || !ids(value.resetIds) || !Array.isArray(value.reviews)) return false;
+  const known = id => cardId(id) && (!allowedCards || allowedCards.has(id));
+  const knownList = list => ids(list) && list.every(known);
+  const validDaily = value.daily === null || (record(value.daily) && time(value.daily.day) &&
+    knownList(value.daily.new) && knownList(value.daily.review));
+  const validHidden = value.hiddenToday === null || (record(value.hiddenToday) && time(value.hiddenToday.day) &&
+    knownList(value.hiddenToday.ids));
+  if (!validDaily || !validHidden || !knownList(value.resetIds)) return false;
+
+  const reviewIds = new Set();
+  for (const entry of value.reviews) {
+    if (!answer(entry) || !known(entry.cardId) || !Number.isSafeInteger(entry.reviewId) ||
+        entry.reviewId < 1 || entry.reviewId >= Number.MAX_SAFE_INTEGER - 1 || reviewIds.has(entry.reviewId)) return false;
+    reviewIds.add(entry.reviewId);
+  }
+  return Object.entries(value.progress).every(([id, attempt]) => String(Number(id)) === id && known(Number(id)) && answer(attempt)) &&
+    Object.entries(value.flags).every(([id, flag]) => String(Number(id)) === id && known(Number(id)) &&
+      Number.isInteger(flag) && flag >= 0 && flag <= 7);
+}
+
+export function hasProgress(snapshot) {
+  return Boolean(Object.keys(snapshot.progress).length || Object.keys(snapshot.flags).length ||
+    snapshot.reviews.length || snapshot.resetIds.length || snapshot.daily?.new.length ||
+    snapshot.daily?.review.length || snapshot.hiddenToday?.ids.length);
+}

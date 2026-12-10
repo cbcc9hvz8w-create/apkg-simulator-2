@@ -179,3 +179,76 @@ export function saveProgress({ id, revision, progress, settings, undo, daily, ed
     };
   });
 }
+
+export async function readSyncSnapshot(id) {
+  const db = await database();
+  try {
+    const lookup = db.transaction(['progress', 'reviewHistory']);
+    const [progress, history] = await Promise.all([
+      result(lookup.objectStore('progress').get(id)),
+      result(lookup.objectStore('reviewHistory').index('packageId').getAll(id)),
+    ]);
+    if (progress?.addedCards?.length || Object.keys(progress?.edits ?? {}).length) {
+      throw new Error('このデッキには端末内の追加・編集があります。現在の同期ではそのデータを扱えません。');
+    }
+    const settings = progress?.settings ?? {};
+    return {
+      revision: progress?.revision ?? 0,
+      checkpoint: settings.syncCheckpoint,
+      snapshot: {
+        format: 1, progress: progress?.answers ?? {}, daily: progress?.daily ?? null,
+        flags: settings.flags ?? {}, resetIds: settings.resetIds ?? [], hiddenToday: settings.hiddenToday ?? null,
+        reviews: history.map(({ packageId: _package, ...entry }) => entry),
+      },
+    };
+  } finally {
+    db.close();
+  }
+}
+
+export function saveSyncSnapshot(id, expectedRevision, checkpoint, snapshot) {
+  const stores = snapshot ? ['progress', 'reviewHistory'] : ['progress'];
+  return write(stores, (transaction, reject) => {
+    const progress = transaction.objectStore('progress');
+    const lookup = progress.get(id);
+    lookup.onsuccess = () => {
+      const current = lookup.result;
+      if ((current?.revision ?? 0) !== expectedRevision) {
+        reject(new Error('同期中にこの端末の学習データが変わりました。もう一度同期してください。'));
+        transaction.abort();
+        return;
+      }
+
+      const settings = { ...current?.settings, syncCheckpoint: checkpoint };
+      const next = { ...current, settings, revision: expectedRevision + 1 };
+      if (!snapshot) {
+        if (settings.studyPosition?.revision === expectedRevision) {
+          settings.studyPosition = { ...settings.studyPosition, revision: next.revision };
+        }
+        progress.put(next, id);
+        return;
+      }
+
+      next.answers = snapshot.progress;
+      next.daily = snapshot.daily ?? undefined;
+      next.undo = undefined;
+      settings.flags = snapshot.flags;
+      settings.resetIds = snapshot.resetIds;
+      settings.hiddenToday = snapshot.hiddenToday ?? undefined;
+      settings.studyPosition = undefined;
+      for (const entry of snapshot.reviews) next.revision = Math.max(next.revision, entry.reviewId + 1);
+      progress.put(next, id);
+      const reviews = transaction.objectStore('reviewHistory');
+      const existing = reviews.index('packageId').openKeyCursor(IDBKeyRange.only(id));
+      existing.onsuccess = () => {
+        const cursor = existing.result;
+        if (cursor) {
+          reviews.delete(cursor.primaryKey);
+          cursor.continue();
+        } else {
+          for (const entry of snapshot.reviews) reviews.add({ ...entry, packageId: id });
+        }
+      };
+    };
+  });
+}

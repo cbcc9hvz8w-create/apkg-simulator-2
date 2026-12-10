@@ -121,6 +121,12 @@
       <button id="settings" type="button">演習設定</button>
       <button id="gamepad-button" type="button" hidden>ゲームパッド</button>
       <button id="study-update" type="button" hidden>更新確認</button>
+      <button id="progress-sync" type="button" hidden>学習記録を同期</button>
+      <div id="progress-sync-panel" hidden>
+        <p>別の端末にも同じAPKGを読み込んでください。採点、復習予定、履歴、フラグを同期します。</p>
+        <p id="progress-sync-status" role="status"></p>
+        <a href="/signin-with-chatgpt" target="_top" hidden>ChatGPTでサインイン</a>
+      </div>
       <button id="viewport-report-button" type="button">表示診断</button>
       <details id="viewport-report" hidden>
         <summary>画面サイズの記録</summary>

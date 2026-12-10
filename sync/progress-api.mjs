@@ -1,3 +1,5 @@
+import { validateSnapshot } from './snapshot.mjs';
+
 const path = /^\/api\/sync\/v1\/progress\/([a-f0-9]{64})$/;
 const maxBytes = 1024 * 1024;
 
@@ -31,10 +33,13 @@ async function readSnapshot(request) {
 // authenticated request header and is never accepted from a request body or URL.
 export async function syncProgress(request, database) {
   const url = new URL(request.url);
+  const accountPath = url.pathname === '/api/sync/v1/account';
   const packageId = path.exec(url.pathname)?.[1];
-  if (!packageId) return json({ code: 'not_found' }, 404);
+  if (!packageId && !accountPath) return json({ code: 'not_found' }, 404);
   const accountId = request.headers.get('oai-authenticated-user-id');
   if (!accountId) return json({ code: 'sign_in_required' }, 401);
+  if (accountPath) return request.method === 'GET' ? json({ accountId }) : json({ code: 'method_not_allowed' }, 405);
+  if (request.headers.get('x-apkg-sync-account') !== accountId) return json({ code: 'account_changed' }, 409);
 
   if (request.method === 'GET') {
     const row = await database.prepare(
@@ -53,9 +58,7 @@ export async function syncProgress(request, database) {
   catch { return json({ code: 'invalid_json' }, 400); }
   if (!input) return json({ code: 'invalid_size_or_body' }, 413);
   const { revision, snapshot } = input;
-  if (!Number.isSafeInteger(revision) || revision < 0 ||
-      snapshot?.format !== 1 || !snapshot.progress || typeof snapshot.progress !== 'object' ||
-      Array.isArray(snapshot.progress)) {
+  if (!Number.isSafeInteger(revision) || revision < 0 || !validateSnapshot(snapshot)) {
     return json({ code: 'invalid_snapshot' }, 422);
   }
 

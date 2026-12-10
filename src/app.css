@@ -522,7 +522,8 @@ select, input[inputmode] {
 #library-package-picker { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; color: #4a535f; min-width: 0; flex: 1 1 350px; font-size: .875rem; }
 #library-packages { flex: 1 1 210px; width: 100%; overflow: hidden; text-overflow: ellipsis; }
 #library-resume { color: #305a99; font-weight: 650; }
-#viewport-report { width: 100%; }
+#viewport-report, #progress-sync-panel { width: 100%; }
+#progress-sync-panel p { margin: .4rem 0; }
 #viewport-report-text { display: block; width: 100%; margin-block: 6px; font: .8rem ui-monospace, monospace; resize: vertical; }
 #viewport-report-status:empty { display: none; }
 #library [data-deck-rows] { margin: 8px 0; }
