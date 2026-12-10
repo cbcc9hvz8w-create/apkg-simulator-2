@@ -1,5 +1,5 @@
-const BUILD_HASH = "87ce59f7480eaa9b";
-const BUILD_FILES = ["assets/import-worker-e5toT2zR.js","assets/index-9w6xADiI.css","assets/index-CSabU50q.js","assets/sqlite3-1OfyVWLO.wasm","assets/sqlite3-opfs-async-proxy-DZfWh9lZ.js","icons/apple-touch-icon.png","icons/icon-192.png","icons/icon-512.png","index.html","manifest.webmanifest"];
+const BUILD_HASH = "be65660b4eb56f5c";
+const BUILD_FILES = ["assets/import-worker-D2CaPe2_.js","assets/index-9w6xADiI.css","assets/index-BwQXdc7w.js","assets/sqlite3-1OfyVWLO.wasm","assets/sqlite3-opfs-async-proxy-DZfWh9lZ.js","icons/apple-touch-icon.png","icons/icon-192.png","icons/icon-512.png","index.html","manifest.webmanifest"];
 const SCOPE = self.registration.scope;
 const CACHE_PREFIX = `apkg-next:${SCOPE}:`;
 const CACHE = CACHE_PREFIX + BUILD_HASH;
