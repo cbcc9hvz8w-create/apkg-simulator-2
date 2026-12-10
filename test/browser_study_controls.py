@@ -64,8 +64,6 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(QuietServer, directory=ROOT /
     larger.click()
     page.reload()
     expect(scale).to_have_text('1.1')
-    expect(body).to_have_attribute('data-apkg-face', 'question')
-    layer.press('Enter')
     expect(body).to_have_attribute('data-apkg-face', 'answer')
     expect(body.get_by_text('B 正答')).to_be_visible()
     page.wait_for_function('''expected => {
@@ -75,5 +73,7 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(QuietServer, directory=ROOT /
     }''', arg=before * 1.1)
     page.locator('[data-grade="good"]').click()
     expect(body.get_by_text('国試の合成問題 2')).to_be_visible()
+    layer.press('Enter')
+    expect(body).to_have_attribute('data-apkg-face', 'answer')
     print(f'{engine}: drag scrolled without revealing; touch and keyboard revealed; font size survived reload and grading.')
     browser.close()

@@ -119,6 +119,8 @@ let availablePackages = [];
 let studying = history.state?.apkgStudy === true;
 const reportViewport = setupViewportReport(document.querySelector('#study-tools-dialog'));
 let savedScroll;
+let renderedCardDocument;
+const tabPositionKey = 'apkg-tab-study-position-v1';
 
 function updateView(next) {
   studying = next;
@@ -180,6 +182,7 @@ function canUndo(entry, now) {
 
 function update(preferredId) {
   clearTimeout(refreshTimer);
+  renderedCardDocument = undefined;
   releaseMedia?.();
   releaseMedia = undefined;
   tapLayer.hidden = true;
@@ -258,11 +261,19 @@ function readScope() {
   return ids.map(id => byId.get(id)).filter(Boolean);
 }
 
-function setScope(useSavedPosition = false) {
+function readTabPosition() {
+  try {
+    const position = JSON.parse(sessionStorage.getItem(tabPositionKey));
+    if (position?.packageId === state.id) return position;
+  } catch { /* The browser may deny or clear tab storage. */ }
+}
+
+function setScope(useSavedPosition = false, tabPosition) {
   cards = readScope();
-  const checkpoint = state.settings.studyPosition;
-  const position = useSavedPosition && checkpoint?.revision === state.revision && checkpoint.scope === state.settings.scope &&
-    cards.some(card => card.id === checkpoint.cardId) ? checkpoint : undefined;
+  const hidden = hiddenForToday(state.settings.hiddenToday, Date.now());
+  const position = useSavedPosition && [tabPosition, state.settings.studyPosition].find(checkpoint =>
+    checkpoint?.revision === state.revision && checkpoint.scope === state.settings.scope &&
+    !hidden.includes(checkpoint.cardId) && cards.some(card => card.id === checkpoint.cardId));
   answer = position?.answer ?? false;
   savedScroll = position ? { cardId: position.cardId, top: position.scrollY } : undefined;
   update(position?.cardId);
@@ -277,7 +288,7 @@ function refreshScopeChoices() {
   scope.value = state.settings.scope ?? '';
 }
 
-async function startSession() {
+async function startSession(resumeTab = false) {
   releaseMedia?.();
   if (media) await media.close();
   const reader = state.archive?.id ? new ArchiveReader(state.archive) : state.archive;
@@ -290,7 +301,8 @@ async function startSession() {
   packages.replaceChildren(...availablePackages.map(item => new Option(item.name, item.id)));
   packages.value = state.id;
   document.querySelector('#packages-label').hidden = availablePackages.length < 2;
-  const restored = setScope(studying);
+  const tabPosition = resumeTab && studying && !history.state?.studyPaused ? readTabPosition() : undefined;
+  const restored = setScope(studying, tabPosition);
   if (studying && history.state?.studyPaused) {
     if (restored && !state.settings.sprint) pauseDialog.showModal();
     else setPauseMarker(false);
@@ -591,12 +603,21 @@ function setPauseMarker(paused) {
   history.replaceState({ ...history.state, studyPaused: paused }, '');
 }
 
+function studyPosition(revision, scope) {
+  return { scope, cardId: current.id, answer, scrollY: frame.contentWindow?.scrollY ?? 0, revision };
+}
+
+function saveTabPosition() {
+  if (!studying || !current || !renderedCardDocument || renderedCardDocument !== frame.contentDocument) return;
+  try {
+    sessionStorage.setItem(tabPositionKey, JSON.stringify({
+      ...studyPosition(state.revision, state.settings.scope), packageId: state.id,
+    }));
+  } catch { /* Explicit pause still saves through IndexedDB. */ }
+}
+
 async function saveStudyPosition(settings = state.settings) {
-  const studyPosition = {
-    scope: settings.scope, cardId: current.id, answer,
-    scrollY: frame.contentWindow?.scrollY ?? 0, revision: state.revision + 1,
-  };
-  await persist({ settings: { ...settings, studyPosition } });
+  await persist({ settings: { ...settings, studyPosition: studyPosition(state.revision + 1, settings.scope) } });
 }
 
 function pauseStudy() {
@@ -988,10 +1009,12 @@ frame.addEventListener('load', () => {
     requestAnimationFrame(() => {
       applyTextScale();
       reportViewport('card');
-      if (document === frame.contentDocument && !frame.hidden && savedScroll && savedScroll.cardId === current?.id) {
+      if (document !== frame.contentDocument || frame.hidden || !current || !document?.body?.dataset.apkgFace) return;
+      if (savedScroll?.cardId === current.id) {
         frame.contentWindow?.scrollTo({ top: savedScroll.top, behavior: 'instant' });
         savedScroll = undefined;
       }
+      renderedCardDocument = document;
     });
   }
   document?.addEventListener('keydown', handleStudyKeys);
@@ -1062,7 +1085,11 @@ listenForGamepad({
     if (current && studying && !dialogOpen()) frame.contentWindow?.scrollBy({ top: distance, behavior: 'instant' });
   },
 });
-document.addEventListener('visibilitychange', () => { if (state && !current && !document.hidden) update(); });
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) saveTabPosition();
+  else if (state && !current) update();
+});
+window.addEventListener('pagehide', saveTabPosition);
 
 async function syncCurrentProgress(key, background, receivedId) {
   if (busy) return undefined;
@@ -1116,7 +1143,7 @@ await run(async () => {
     document.querySelector('#migration-notice').hidden = false;
   }
   updateView(Boolean(state && studying));
-  if (state) await startSession();
+  if (state) await startSession(true);
 });
 
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {
