@@ -97,7 +97,7 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(QuietServer, directory=ROOT /
         expect(card.get_by_text('国試の合成問題 2')).to_be_visible()
         click_study_tool(page, '学習履歴')
         history = page.locator('#history-dialog')
-        expect(history.get_by_text(label, exact=True)).to_be_visible()
+        expect(history.locator('#history-list').get_by_text(label, exact=True)).to_be_visible()
         history.get_by_role('button', name='閉じる').click()
         press(4)
         expect(card.get_by_text('国試の合成問題 1')).to_be_visible()

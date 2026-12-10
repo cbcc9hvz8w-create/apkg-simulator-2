@@ -26,7 +26,8 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(QuietServer, directory=ROOT /
     page = browser.new_page(viewport={'width': 1180, 'height': 820}, has_touch=True)
     started = fixture.stat().st_mtime
     page.clock.set_fixed_time(datetime.fromtimestamp(started))
-    page.goto(f'http://127.0.0.1:{server.server_port}/')
+    url = sys.argv[3] if len(sys.argv) > 3 else f'http://127.0.0.1:{server.server_port}/'
+    page.goto(url)
     page.locator('#file').set_input_files(fixture)
     start_from_library(page)
     card = page.frame_locator('#card').locator('body')
