@@ -1,3 +1,4 @@
+import { studyOptionKeys } from '../sync/study-options.mjs';
 import { apiBase, canonicalAppUrl, isFormerSyncApp } from './sync-location.js';
 import { importApkg } from './import-apkg.js';
 import { packageMedia } from './zip-media.js';
@@ -300,7 +301,8 @@ async function startSession() {
 
 async function persist(changes, historyChange) {
   const next = { ...state, ...changes };
-  const syncChanged = historyChange || ['flags', 'hiddenToday', 'resetIds'].some(key => next.settings[key] !== state.settings[key]);
+  const syncChanged = historyChange || ['flags', 'hiddenToday', 'resetIds', ...studyOptionKeys]
+    .some(key => next.settings[key] !== state.settings[key]);
   await saveProgress(next, historyChange);
   state = { ...next, revision: next.revision + 1 };
   if (syncChanged) scheduleProgressSync();
@@ -1061,7 +1063,7 @@ async function syncCurrentProgress(key, background, receivedId) {
   if (!state) return 'no-deck';
   const id = state.id;
   if (receivedId && receivedId !== id) return 'download-pending';
-  return synchronizeProgress(id, state.collection.cards, key, async (revision, checkpoint, snapshot) => {
+  return synchronizeProgress(id, state.collection, key, async (revision, checkpoint, snapshot) => {
     if (busy || state?.id !== id || (background && (studying || dialogOpen() || document.hidden))) return false;
     busy = true;
     try {

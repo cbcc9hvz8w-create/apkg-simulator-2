@@ -45,26 +45,27 @@ async function call(path, options) {
   }
 }
 
-export async function synchronizeProgress(id, cards, key, applyDownload, { downloadOnly = false } = {}) {
+export async function synchronizeProgress(id, collection, key, applyDownload, { downloadOnly = false } = {}) {
   if (!isSyncKey(key)) return 'key-required';
   const account = await syncKeyId(key);
-  const local = await readSyncSnapshot(id);
+  const local = await readSyncSnapshot(id, { withOptions: true });
   if (local.checkpoint && local.checkpoint.account !== account) return 'account-changed';
-  const allowedCards = new Set(cards.map(card => card.id));
-  if (!validateSnapshot(local.snapshot, allowedCards)) throw new Error('この端末の学習記録の形式を確認できませんでした。');
+  const allowedCards = new Set(collection.cards.map(card => card.id));
+  const allowedDecks = new Set(collection.decks.keys());
+  if (!validateSnapshot(local.snapshot, allowedCards, allowedDecks)) throw new Error('この端末の学習記録の形式を確認できませんでした。');
 
-  const route = '/progress/' + encodeURIComponent(id);
+  const route = '/progress/' + encodeURIComponent(id) + '?deckOptions=1';
   const accountHeader = { Authorization: `Bearer ${key}`, 'X-APKG-Sync-Account': account };
   const remote = await call(route, { headers: accountHeader });
   if (remote.keyRequired) return 'key-required';
   if (remote.conflict) return 'account-changed';
   if (!Number.isSafeInteger(remote.revision) ||
-      (remote.revision ? !validateSnapshot(remote.snapshot, allowedCards) : remote.snapshot !== null)) {
+      (remote.revision ? !validateSnapshot(remote.snapshot, allowedCards, allowedDecks) : remote.snapshot !== null)) {
     throw new Error('同期先の学習記録の形式を確認できませんでした。');
   }
 
   // An explicit reset is still a change once the deck has been synchronized.
-  const localHash = hasProgress(local.snapshot) || local.checkpoint ? await snapshotHash(local.snapshot) : null;
+  const localHash = hasProgress(local.snapshot) || local.snapshot.deckOptions || local.checkpoint ? await snapshotHash(local.snapshot) : null;
   const remoteHash = await snapshotHash(remote.snapshot);
   const plan = planProgressSync({ hash: localHash }, { revision: remote.revision, hash: remoteHash }, local.checkpoint);
   if (plan === 'conflict') return 'conflict';

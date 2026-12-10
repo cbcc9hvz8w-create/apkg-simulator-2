@@ -2,6 +2,7 @@
 import sys
 from pathlib import Path
 from playwright.sync_api import expect, sync_playwright
+from browser_helpers import click_study_tool
 
 root = Path(__file__).resolve().parents[1]
 url = sys.argv[2]
@@ -44,6 +45,11 @@ with sync_playwright() as p:
     assert key.startswith('apkg-')
     close(sender)
     start(sender)
+    click_study_tool(sender, '演習設定')
+    sender.locator('#interval-again').fill('120')
+    sender.locator('#new-review-mix').select_option('review-first')
+    sender.get_by_role('button', name='設定を保存', exact=True).click()
+    expect(sender.locator('#options')).to_be_hidden()
     sender.get_by_role('button', name='答えを表示').click()
     sender.locator('[data-grade="again"]').click()
     expect(sender.locator('#reveal')).to_be_visible()
@@ -65,6 +71,10 @@ with sync_playwright() as p:
     close(receiver)
     receiver.reload()
     start(receiver)
+    click_study_tool(receiver, '演習設定')
+    expect(receiver.locator('#interval-again')).to_have_value('120')
+    expect(receiver.locator('#new-review-mix')).to_have_value('review-first')
+    receiver.locator('#options').get_by_role('button', name='閉じる', exact=True).click()
     card = receiver.frame_locator('#card').locator('body')
     receiver.locator('#study-tools').click()
     receiver.get_by_role('button', name='学習履歴', exact=True).click()
@@ -77,5 +87,5 @@ with sync_playwright() as p:
         receiver.locator('[data-grade="good"]').click()
         expect(card).to_have_attribute('data-apkg-face', 'question')
     expect(card.get_by_role('img', name='Synthetic test image')).to_have_js_property('naturalWidth', 1)
-    print(f'{engine}: public URL worked without login in two fresh profiles. APKG, image and review history restored.')
+    print(f'{engine}: public URL worked without login in two fresh profiles. APKG, image, review history and deck options restored.')
     browser.close()

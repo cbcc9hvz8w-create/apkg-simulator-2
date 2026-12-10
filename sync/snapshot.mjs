@@ -1,3 +1,5 @@
+import { validateStudyOptions } from './study-options.mjs';
+
 const grades = new Set(['again', 'hard', 'good', 'easy']);
 const cardId = value => Number.isSafeInteger(value) && value !== 0;
 const time = value => Number.isSafeInteger(value) && value >= 0 && value <= 8_640_000_000_000_000;
@@ -7,9 +9,10 @@ const answer = value => record(value) && grades.has(value.grade) && time(value.a
   (value.earlyRetry === undefined || typeof value.earlyRetry === 'boolean') &&
   (value.relearning === undefined || typeof value.relearning === 'boolean');
 
-export function validateSnapshot(value, allowedCards) {
+export function validateSnapshot(value, allowedCards, allowedDecks) {
   if (!record(value) || value.format !== 1 || !record(value.progress) ||
-      !record(value.flags) || !ids(value.resetIds) || !Array.isArray(value.reviews)) return false;
+      !record(value.flags) || !ids(value.resetIds) || !Array.isArray(value.reviews) ||
+      (value.deckOptions !== undefined && !validateStudyOptions(value.deckOptions, allowedDecks))) return false;
   const known = id => cardId(id) && (!allowedCards || allowedCards.has(id));
   const knownList = list => ids(list) && list.every(known);
   const validDaily = value.daily === null || (record(value.daily) && time(value.daily.day) &&

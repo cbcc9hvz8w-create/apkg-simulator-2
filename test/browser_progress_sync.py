@@ -7,7 +7,7 @@ import sys
 from urllib.request import Request, urlopen
 
 from playwright.sync_api import expect, sync_playwright
-from browser_helpers import start_from_library
+from browser_helpers import click_study_tool, start_from_library
 
 ROOT = Path(__file__).resolve().parents[1]
 engine = sys.argv[1]
@@ -83,6 +83,33 @@ def grade(page, name, expected_question):
     expect(page.locator('#reveal')).to_be_visible()
 
 
+def set_options(page, minutes, upper_limit):
+    start_from_library(page)
+    click_study_tool(page, '演習設定')
+    page.locator('#interval-again').fill(str(minutes))
+    page.locator('#interval-good').fill('3')
+    page.locator('#new-review-mix').select_option('review-first')
+    page.locator('#limit-new').fill(str(upper_limit))
+    page.locator('#bury-new').check()
+    page.get_by_role('button', name='設定を保存', exact=True).click()
+    expect(page.locator('#options')).to_be_hidden()
+    page.locator('#back-to-library').click()
+    expect(page.locator('#library')).to_be_visible()
+
+
+def expect_options(page, minutes, upper_limit):
+    start_from_library(page)
+    click_study_tool(page, '演習設定')
+    expect(page.locator('#interval-again')).to_have_value(str(minutes))
+    expect(page.locator('#interval-good')).to_have_value('3')
+    expect(page.locator('#new-review-mix')).to_have_value('review-first')
+    expect(page.locator('#limit-new')).to_have_value(str(upper_limit))
+    expect(page.locator('#bury-new')).to_be_checked()
+    page.locator('#options').get_by_role('button', name='閉じる').click()
+    page.locator('#back-to-library').click()
+    expect(page.locator('#library')).to_be_visible()
+
+
 command = ['node', str(ROOT / 'sync/local-preview.mjs'), *sys.argv[2:]]
 with Popen(command, stdout=PIPE, text=True, env={**os.environ, 'APKG_SYNC_TEST_GATE': '1'}) as server:
     try:
@@ -130,6 +157,24 @@ with Popen(command, stdout=PIPE, text=True, env={**os.environ, 'APKG_SYNC_TEST_G
             left.bring_to_front()
             enable_auto(left)
             start_from_library(left)
+            # Synchronize deck settings independently of answering any cards.
+            source, destination = [opened(browser, url) for _ in range(2)]
+            option_key = configure_key(source)
+            configure_key(destination, option_key)
+            set_options(source, 120, 77)
+            sync(source, 'この端末の学習記録を同期しました。')
+            sync(destination, '別の端末の学習記録を反映しました。')
+            destination.reload()
+            expect_options(destination, 120, 77)
+            set_options(source, 180, 33)
+            set_options(destination, 90, 55)
+            sync(source, 'この端末の学習記録を同期しました。')
+            sync(destination, '両方の端末に別の変更があります。学習記録を上書きせず、同期を止めました。')
+            expect_options(destination, 90, 55)
+            print(f'{engine}: deck settings alone synchronized and concurrent edits were preserved.')
+            source.close()
+            destination.close()
+            left.bring_to_front()
             writes_state(url, 'start')
             grade(left, 'good', '検証問題 1')
             await_writes(left, url, 'pending', 1)

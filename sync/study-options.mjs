@@ -1,0 +1,61 @@
+const optionChecks = {
+  intervals: value => fields(value, ['again', 'hard', 'good', 'easy'], interval),
+  relearnInterval: value => value === null || interval(value),
+  dailyLimits: value => fields(value, ['new', 'review'], limit => Number.isInteger(limit) && limit >= 0 && limit <= 9999),
+  order: value => ['original', 'shuffle'].includes(value),
+  orderSeed: value => Number.isInteger(value) && value >= 0 && value <= 0xffffffff,
+  reviewMix: value => ['deck', 'mix', 'new-first', 'review-first'].includes(value),
+  burySiblings: value => fields(value, ['new', 'review', 'interday'], checked => typeof checked === 'boolean'),
+  optionLabel: value => typeof value === 'string' && value.length <= 80,
+};
+const units = { minute: 1, hour: 60, day: 1440 };
+export const studyOptionKeys = [...Object.keys(optionChecks), 'deckStudy'];
+
+function record(value) {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+function fields(value, keys, predicate) {
+  return record(value) && Object.entries(value).every(([key, part]) => keys.includes(key) && predicate(part));
+}
+
+function interval(value) {
+  return record(value) && Object.keys(value).length === 2 && Number.isSafeInteger(value.amount) &&
+    value.amount > 0 && typeof value.unit === 'string' && Object.hasOwn(units, value.unit) && value.amount * units[value.unit] <= 36500 * units.day;
+}
+
+function options(value) {
+  return record(value) && Object.entries(value).every(([key, option]) =>
+    Object.hasOwn(optionChecks, key) && optionChecks[key](option));
+}
+
+export function validateStudyOptions(value, allowedDecks) {
+  if (!record(value)) return false;
+  const { deckStudy, ...common } = value;
+  return options(common) && (deckStudy === undefined || record(deckStudy) &&
+    Object.entries(deckStudy).every(([key, option]) => {
+      const id = Number(key);
+      return Number.isSafeInteger(id) && id > 0 && String(id) === key && (!allowedDecks || allowedDecks.has(id)) && options(option);
+    }));
+}
+
+function definedOptions(source, keys) {
+  if (!record(source)) return {};
+  return Object.fromEntries(keys.filter(key => source[key] !== undefined).map(key => [key, source[key]]));
+}
+
+export function readStudyOptions(settings) {
+  const current = definedOptions(settings, Object.keys(optionChecks));
+  if (record(settings.deckStudy)) {
+    current.deckStudy = Object.fromEntries(Object.entries(settings.deckStudy).map(([id, options]) =>
+      [id, definedOptions(options, Object.keys(optionChecks))]));
+  }
+  return Object.keys(current).length ? current : undefined;
+}
+
+export function replaceStudyOptions(settings, next) {
+  for (const key of studyOptionKeys) {
+    if (Object.hasOwn(next, key)) settings[key] = next[key];
+    else delete settings[key];
+  }
+}

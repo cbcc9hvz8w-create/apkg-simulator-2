@@ -1,4 +1,5 @@
 import { displayDeckNames } from './deck-names.js';
+import { readStudyOptions, replaceStudyOptions } from '../sync/study-options.mjs';
 import { hasProgress } from '../sync/snapshot.mjs';
 
 const DB_NAME = 'apkg-simulator-next-v1';
@@ -262,7 +263,7 @@ function learningSnapshot(progress, history) {
   };
 }
 
-export async function readSyncSnapshot(id) {
+export async function readSyncSnapshot(id, { withOptions = false } = {}) {
   const db = await database();
   try {
     const lookup = db.transaction(['progress', 'reviewHistory', 'settings']);
@@ -274,10 +275,14 @@ export async function readSyncSnapshot(id) {
     if (progress?.addedCards?.length || Object.keys(progress?.edits ?? {}).length) {
       throw new Error('このデッキには端末内の追加・編集があります。現在の同期ではそのデータを扱えません。');
     }
+    const settings = progress?.settings ?? {};
+    const snapshot = learningSnapshot(progress, history);
+    const deckOptions = withOptions ? readStudyOptions(settings) : undefined;
+    if (deckOptions) snapshot.deckOptions = deckOptions;
     return {
       revision: progress?.revision ?? 0,
-      checkpoint: checkpoint ?? progress?.settings?.syncCheckpoint,
-      snapshot: learningSnapshot(progress, history),
+      checkpoint: checkpoint ?? settings.syncCheckpoint,
+      snapshot,
     };
   } finally {
     db.close();
@@ -354,6 +359,7 @@ export function saveSyncSnapshot(id, expectedRevision, checkpoint, snapshot) {
         settings.resetIds = snapshot.resetIds;
         settings.hiddenToday = snapshot.hiddenToday ?? undefined;
         settings.studyPosition = undefined;
+        if (checkpoint && snapshot.deckOptions) replaceStudyOptions(settings, snapshot.deckOptions);
         for (const entry of snapshot.reviews) next.revision = Math.max(next.revision, entry.reviewId + 1);
         progress.put(next, id);
         const catalog = transaction.objectStore('catalog');

@@ -16,14 +16,14 @@ test('shared hosts keep accounts separate and reject a stale sync write', async 
     };
     const origin = 'https://example.test';
     const url = origin + '/api/sync/v1/progress/' + 'a'.repeat(64);
-    async function request(key, body, from = origin) {
+    async function request(key, body, from = origin, withOptions = false) {
       const headers = { origin: from };
       if (key) {
         headers.Authorization = `Bearer ${key}`;
         headers['X-APKG-Sync-Account'] = await syncKeyId(key);
       }
       if (body) headers['content-type'] = 'application/json';
-      return syncProgress(new Request(url, {
+      return syncProgress(new Request(url + (withOptions ? '?deckOptions=1' : ''), {
         method: body ? 'PUT' : 'GET', headers, body: body ? JSON.stringify(body) : undefined,
       }), database);
     }
@@ -47,6 +47,23 @@ test('shared hosts keep accounts separate and reject a stale sync write', async 
     assert.equal((await request(firstKey, { revision: 1, snapshot: first })).status, 409);
     assert.equal((await request(firstKey, { revision: 0, snapshot: first })).status, 409);
     assert.deepEqual(await (await request(firstKey)).json(), { revision: 2, snapshot: second });
+    const deckOptions = { intervals: { again: { amount: 120, unit: 'minute' } },
+      deckStudy: { 1: { reviewMix: 'review-first', dailyLimits: { new: 7 } } } };
+    const configured = { ...second, deckOptions };
+    assert.equal((await request(firstKey, { revision: 2, snapshot: configured }, origin, true)).status, 200);
+    assert.deepEqual(await (await request(firstKey)).json(), { revision: 3, snapshot: second });
+    assert.deepEqual(await (await request(firstKey, undefined, origin, true)).json(), { revision: 3, snapshot: configured });
+
+    assert.equal((await request(firstKey, { revision: 3, snapshot: first })).status, 200);
+    assert.deepEqual(await (await request(firstKey, undefined, origin, true)).json(), {
+      revision: 4, snapshot: { ...first, deckOptions },
+    });
+    const invalid = { ...first, deckOptions: { order: 'unknown' } };
+    assert.equal((await request(firstKey, { revision: 4, snapshot: invalid }, origin, true)).status, 422);
+    assert.equal((await request(firstKey, { revision: 4, snapshot: { ...first, deckOptions: {} } }, origin, true)).status, 200);
+    assert.deepEqual(await (await request(firstKey, undefined, origin, true)).json(), {
+      revision: 5, snapshot: { ...first, deckOptions: {} },
+    });
   } finally {
     sqlite.close();
   }
