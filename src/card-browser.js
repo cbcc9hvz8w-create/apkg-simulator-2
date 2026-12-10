@@ -35,6 +35,8 @@ export function setupCardBrowser(dialog, { getCards, getSchedule, getDecks, rend
   const results = dialog.querySelector('#card-results');
   const more = dialog.querySelector('#more-cards');
   const study = dialog.querySelector('#study-search-results');
+  const select = dialog.querySelector('#select-study-cards');
+  const studySelected = dialog.querySelector('#study-selected-cards');
   const studyStatus = dialog.querySelector('#browser-study-status');
   const editor = dialog.querySelector('#card-edit');
   const fields = dialog.querySelector('#card-fields');
@@ -58,6 +60,8 @@ export function setupCardBrowser(dialog, { getCards, getSchedule, getDecks, rend
   let deckFilter;
   let appliedQuery;
   let resultIds = [];
+  let selecting = false;
+  const selectedIds = new Set();
   let adding = false;
   let returningToSearch = false;
   let tileLimit = BATCH_SIZE;
@@ -108,6 +112,18 @@ export function setupCardBrowser(dialog, { getCards, getSchedule, getDecks, rend
     disposePreview = renderPreview(previewFrame, card);
   }
 
+  function updateStudyActions() {
+    const blocked = pending || input.value !== appliedQuery;
+    select.disabled = Boolean(pending) || (!selecting && !resultIds.length);
+    study.hidden = selecting;
+    study.disabled = Boolean(blocked) || !resultIds.length;
+    studySelected.hidden = !selecting;
+    studySelected.disabled = Boolean(blocked) || !selectedIds.size;
+    studySelected.textContent = `選んだカードを演習（${selectedIds.size.toLocaleString('ja-JP')}枚）`;
+    select.textContent = selecting ? '選択を終了' : 'カードを選択';
+    search.toggleAttribute('data-selecting', selecting);
+  }
+
   function showResults() {
     const matchesQuery = cardSearch(appliedQuery);
     const cards = getCards();
@@ -129,6 +145,12 @@ export function setupCardBrowser(dialog, { getCards, getSchedule, getDecks, rend
       if (matchesQuery(item)) items.push(item);
     }
     sortBrowserCards(items, sort.value);
+    resultIds = items.map(item => item.card.id);
+    if (selectedIds.size) {
+      const matching = new Set(resultIds);
+      for (const id of selectedIds) if (!matching.has(id)) selectedIds.delete(id);
+    }
+    updateStudyActions();
     const resultsPage = items.slice(0, tileLimit);
     const selection = (resultsPage.find(item => item.card === previewed) ?? resultsPage[0])?.card;
     const heading = document.createElement('strong');
@@ -169,10 +191,20 @@ export function setupCardBrowser(dialog, { getCards, getSchedule, getDecks, rend
       interval.className = 'card-result-detail';
       interval.textContent = intervalLabel(item.interval);
       button.append(text, status, due, interval);
-      return button;
+      if (!selecting) return button;
+
+      const row = document.createElement('div');
+      row.className = 'selectable-card-result';
+      const pick = document.createElement('label');
+      const checkbox = document.createElement('input');
+      checkbox.type = 'checkbox';
+      checkbox.value = String(card.id);
+      checkbox.checked = selectedIds.has(card.id);
+      checkbox.setAttribute('aria-label', `${heading.textContent}を選択`);
+      pick.append(checkbox);
+      row.append(pick, button);
+      return row;
     });
-    resultIds = items.map(item => item.card.id);
-    study.disabled = !resultIds.length || input.value !== appliedQuery || Boolean(pending);
     matches.textContent = `${items.length.toLocaleString('ja-JP')}枚`;
     more.hidden = items.length <= tileLimit;
     results.replaceChildren(...entries);
@@ -243,23 +275,40 @@ export function setupCardBrowser(dialog, { getCards, getSchedule, getDecks, rend
     runSearch();
   });
   input.addEventListener('input', () => {
-    study.disabled = !resultIds.length || input.value !== appliedQuery || Boolean(pending);
+    updateStudyActions();
     studyStatus.textContent = '';
   });
-  study.addEventListener('click', async () => {
-    if (pending || savedSearches.pending || !resultIds.length || input.value !== appliedQuery) return;
+  select.addEventListener('click', () => {
+    selecting = !selecting;
+    selectedIds.clear();
+    studyStatus.textContent = '';
+    showResults();
+  });
+  results.addEventListener('change', event => {
+    const checkbox = event.target;
+    if (!checkbox.matches('input[type="checkbox"]')) return;
+    const id = Number(checkbox.value);
+    if (checkbox.checked) selectedIds.add(id);
+    else selectedIds.delete(id);
+    updateStudyActions();
+  });
+
+  async function beginStudy(ids, fromSelection) {
+    if (pending || savedSearches.pending || !ids.length || input.value !== appliedQuery) return;
     pending = true;
-    study.disabled = true;
+    updateStudyActions();
     studyStatus.textContent = '';
     try {
-      await onStudy(resultIds);
+      await onStudy(ids, fromSelection);
     } catch (error) {
       studyStatus.textContent = error instanceof Error ? error.message : '演習を開始できませんでした。';
     } finally {
       pending = false;
-      study.disabled = !resultIds.length || input.value !== appliedQuery;
+      updateStudyActions();
     }
-  });
+  }
+  study.addEventListener('click', () => beginStudy(resultIds, false));
+  studySelected.addEventListener('click', () => beginStudy(resultIds.filter(id => selectedIds.has(id)), true));
   sort.addEventListener('change', () => {
     tileLimit = BATCH_SIZE;
     showResults();
@@ -278,7 +327,8 @@ export function setupCardBrowser(dialog, { getCards, getSchedule, getDecks, rend
     const firstNew = tileLimit;
     tileLimit += BATCH_SIZE;
     showResults();
-    results.children[firstNew]?.focus();
+    const first = results.children[firstNew];
+    (selecting ? first?.querySelector('input') : first)?.focus();
   });
   results.addEventListener('click', event => {
     const button = event.target.closest('[data-card-id]');
@@ -336,6 +386,8 @@ export function setupCardBrowser(dialog, { getCards, getSchedule, getDecks, rend
     if (dialog.open) return;
     tileLimit = BATCH_SIZE;
     appliedQuery = '';
+    selecting = false;
+    selectedIds.clear();
     studyStatus.textContent = '';
     deckFilter = undefined;
     clearPreview();

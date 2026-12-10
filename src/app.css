@@ -342,6 +342,8 @@ select, input[inputmode] {
 #saved-card-search-status:empty { display: none; }
 .browser-study-action { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
 .browser-study-action button { background: #a93621; color: #fff; border-color: transparent; font-weight: 700; }
+.browser-study-action #select-study-cards { color: #332b24; border-color: var(--line); background: #fff; }
+#card-search[data-selecting] #select-study-cards { color: #8d331f; background: #f6ebe6; }
 .browser-study-action button:disabled { color: #655d55; background: #eeebe2; }
 .browser-study-action small, #browser-study-status { color: #5b635b; font-size: 12px; }
 #browser-study-status { width: 100%; margin: 0; }
@@ -373,6 +375,10 @@ select, input[inputmode] {
   background: #eeebe2;
   font-size: 12px;
 }
+#card-search[data-selecting] .card-result-heading { padding-inline-start: 60px; }
+.selectable-card-result { display: grid; grid-template-columns: 42px minmax(0, 1fr); }
+.selectable-card-result label { display: grid; place-items: center; border-bottom: 1px solid var(--line); cursor: pointer; }
+.selectable-card-result input { inline-size: 21px; block-size: 21px; accent-color: #a93621; }
 .card-result-heading h3 { font: inherit; font-weight: 750; margin: 0; }
 #card-results button {
   width: 100%;

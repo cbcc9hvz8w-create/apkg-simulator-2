@@ -66,6 +66,7 @@ const cloudSyncEnabled = Boolean(document.querySelector('meta[name="apkg-cloud-s
 if (cloudSyncEnabled) librarySettings.disabled = false;
 const resumeStudy = document.querySelector('#library-resume');
 const filteredStudyBar = document.querySelector('#filtered-study-bar');
+const filteredStudyLabel = document.querySelector('#filtered-study-label');
 const openHistory = setupHistoryDialog(historyDialog, loadReviewHistory);
 const openImage = setupImageViewer(imageViewer);
 const showImage = document.querySelector('#show-image');
@@ -190,6 +191,8 @@ function update(preferredId) {
   current = preferred ?? queue.card;
   const filtered = Boolean(state.settings.filteredStudy);
   filteredStudyBar.hidden = !filtered;
+  const fromSelection = filtered && state.settings.filteredFromSelection;
+  filteredStudyLabel.textContent = fromSelection ? '選んだカードを演習中' : '検索結果を演習中';
   frame.hidden = !current;
   studyEditButton.disabled = !current;
   controls.hidden = false;
@@ -200,7 +203,8 @@ function update(preferredId) {
   status.textContent = current ? '' : queue.capReached
     ? '今日の上限に達しました。'
     : queue.hiddenCount ? '今日だけ非表示にしたカードを出し直せます。'
-      : filtered ? '検索結果にいま出題できるカードはありません。' : 'いま出題できるカードはありません。';
+      : filtered ? (fromSelection ? '選んだカードにいま出題できるものはありません。' : '検索結果にいま出題できるカードはありません。')
+        : 'いま出題できるカードはありません。';
   renderCounts(queue, cardKind(current, state.progress));
   totals.textContent = `${cards.length.toLocaleString('ja-JP')} / 新規 ${remainingNewCount(cards, state.progress).toLocaleString('ja-JP')}`;
   totals.hidden = false;
@@ -428,7 +432,7 @@ hideTodayButton.addEventListener('click', hideCurrentForToday);
 restoreHiddenButton.addEventListener('click', restoreHiddenInScope);
 async function selectScope(id, preserveFilter = false) {
   if (id !== state.settings.scope || (!preserveFilter && state.settings.filteredStudy)) {
-    await persist({ settings: { ...state.settings, scope: id, filteredStudy: undefined } });
+    await persist({ settings: { ...state.settings, scope: id, filteredStudy: undefined, filteredFromSelection: undefined } });
     setScope();
   }
   scope.value = state.settings.scope ?? '';
@@ -650,11 +654,11 @@ const openCardBrowser = setupCardBrowser(cardBrowser, {
       drainImport();
     }
   },
-  async onStudy(ids) {
+  async onStudy(ids, fromSelection) {
     if (busy) throw new Error('処理が完了してからもう一度お試しください。');
     busy = true;
     try {
-      await persist({ settings: { ...state.settings, filteredStudy: ids, studyPosition: undefined } });
+      await persist({ settings: { ...state.settings, filteredStudy: ids, filteredFromSelection: fromSelection, studyPosition: undefined } });
       cardBrowser.close();
       setScope();
     } finally {
