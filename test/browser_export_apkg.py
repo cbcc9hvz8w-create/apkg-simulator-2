@@ -45,10 +45,11 @@ def snapshot(collection):
     )
 
 
-def save_apkg(page, source, output, *, schedule=False):
+def save_apkg(page, source, output, *, schedule=False, settings=False):
     page.locator('#library-settings').click()
     page.locator('#apkg-export-tools summary').click()
     page.locator('#include-apkg-schedule').set_checked(schedule)
+    page.locator('#include-apkg-settings').set_checked(settings)
     page.locator('#prepare-apkg-export').click()
     expect(page.locator('#apkg-export-status')).to_have_text('APKGを保存できます。', timeout=20000)
     with page.expect_download() as event:
@@ -173,6 +174,14 @@ with TemporaryDirectory() as temp, ThreadingHTTPServer(
         click_study_tool(page, '演習設定')
         page.locator('#interval-again').fill('30m')
         page.locator('#interval-good').fill('5d')
+        page.locator('#interval-relearn').fill('3m 45m')
+        page.locator('#new-review-mix').select_option('new-first')
+        page.locator('#show-answer-timer').check()
+        page.locator('#maximum-answer-seconds').fill('25')
+        page.locator('#limit-new-tab-preset').click()
+        page.locator('#limit-new-preset').fill('0')
+        page.locator('#limit-new-preset').press('Tab')
+        expect(page.locator('#daily-limit-status')).to_have_text('保存済み')
         page.get_by_role('button', name='設定を保存', exact=True).click()
         expect(page.locator('#options')).to_be_hidden()
         rendered_card = page.frame_locator('#card').locator('body')
@@ -208,5 +217,16 @@ with TemporaryDirectory() as temp, ThreadingHTTPServer(
             load(scheduled, schedule_output)
             assert snapshot(scheduled) == before_repeat
         assert sha256(source.read_bytes()).digest() == original
+        settings_output = directory / f'{source.stem}-exported-with-settings.apkg'
+        save_apkg(page, source, settings_output, schedule=True, settings=True)
+        with closing(Collection(str(directory / f'{source.stem}-with-settings.anki2'))) as configured:
+            load(configured, settings_output)
+            configured_id = configured.decks.id('書き出したデッキ', create=False)
+            config = configured.decks.config_dict_for_deck_id(configured_id)
+            assert config['new']['delays'] == [30], config
+            assert config['new']['ints'][0] == 5, config
+            assert config['lapse']['delays'] == [3, 45], config
+            assert config['new']['perDay'] == 9999, config
+            assert config['newMix'] == 2 and config['timer'] == 1 and config['maxTaken'] == 25, config
         page.close()
-        print(f'{engine}: {source.stem} APKG contents, optional schedule, and history verified in Anki {buildinfo.version}.')
+        print(f'{engine}: {source.stem} APKG contents, optional schedule, history, and settings verified in Anki {buildinfo.version}.')

@@ -5,6 +5,8 @@ import assert from 'node:assert/strict';
 import initSqlite from '@sqlite.org/sqlite-wasm';
 import { readApkg, unpackEntry } from '../src/apkg.js';
 import { writeApkg } from '../src/apkg-export.js';
+import { apkgDeckSettings } from '../src/apkg-export-settings.js';
+import { deckStudyOptions } from '../src/deck-study-options.js';
 import { packageMedia } from '../src/zip-media.js';
 import { packageId } from '../src/package-id.js';
 import { compatibleDeckSettings } from '../src/anki-deck-settings.js';
@@ -14,6 +16,43 @@ const sql = await initSqlite();
 const fixture = name => readFileSync(new URL(`fixtures/${name}.apkg`, import.meta.url));
 const archive = name => new Blob([fixture(name)]);
 const read = name => readApkg(sql, archive(name));
+
+test('exports changed deck settings and preserves the original settings of unrelated decks', async () => {
+  for (const format of ['modern', 'legacy']) {
+    const file = archive(`options-${format}`);
+    const before = await readApkg(sql, file);
+    const parent = [...before.decks].find(([, name]) => name === '元設定の検証')[0];
+    const child = [...before.decks].find(([, name]) => name.endsWith('::直前演習'))[0];
+    const settings = {
+      deckStudy: { [child]: { dailyLimitOverrides: { new: 0 }, studyPresetId: 'test-preset' } },
+      studyPresets: { 'test-preset': {
+        optionLabel: '試験用の設定', learningSteps: [{ amount: 3, unit: 'minute' }, { amount: 2, unit: 'hour' }],
+        relearnInterval: { amount: 45, unit: 'minute' }, dailyLimits: { new: 84, review: 300 },
+        intervals: { good: { amount: 5, unit: 'day' }, easy: { amount: 8, unit: 'day' } },
+        newSort: 'random-card', reviewOrder: 'long-interval', burySiblings: { review: true },
+        maximumAnswerSeconds: 25, fsrsRetention: 0.95,
+      } },
+    };
+    const deckSettings = apkgDeckSettings(settings, deckStudyOptions(before.decks, settings), [parent, child]);
+    assert.equal(deckSettings.length, 1);
+    const output = await writeApkg(sql, file, { deckSettings });
+    const after = await readApkg(sql, output);
+    assert.deepEqual(after.originalDeckSettings.get(parent), before.originalDeckSettings.get(parent));
+    const copy = after.originalDeckSettings.get(child);
+    assert.notEqual(copy.ankiPresetId, before.originalDeckSettings.get(child).ankiPresetId);
+    assert.equal(copy.name, '試験用の設定');
+    assert.deepEqual(copy.learn, [3, 120]);
+    assert.deepEqual(copy.relearn, [45]);
+    assert.equal(copy.good, 5);
+    assert.equal(copy.newLimit, 9999);
+    assert.equal(copy.reviewLimit, 300);
+    assert.equal(copy.newSort, 'random-card');
+    assert.equal(copy.reviewOrder, 'long-interval');
+    assert.equal(copy.burySiblings.review, true);
+    assert.equal(copy.answerTimer.maximumAnswerSeconds, 25);
+    assert.ok(Math.abs(copy.fsrs.desiredRetention - 0.95) < 1e-6);
+  }
+});
 
 test('exports FSRS attempts without changing the memory or next due time', async () => {
   const now = studyDayStart(Date.now()) + 8 * 3600_000;

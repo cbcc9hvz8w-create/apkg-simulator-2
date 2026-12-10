@@ -2,11 +2,11 @@ import { fieldText, readFields } from './anki-protobuf.js';
 import { maxLearningSteps } from '../sync/study-options.mjs';
 import { parseDailyLimit, parseInterval } from './practice.js';
 
-const newGatherOrders = ['deck', 'lowest', 'highest', 'random-notes', 'random-cards', 'deck-random-notes'];
-const newDisplayOrders = ['template', 'gather-order', 'template-random', 'random-note-template', 'random-card'];
-const reviewMixes = ['mix', 'review-first', 'new-first'];
-const interdayMixes = ['mix', 'after', 'before'];
-const reviewOrders = {
+export const newGatherOrders = ['deck', 'lowest', 'highest', 'random-notes', 'random-cards', 'deck-random-notes'];
+export const newDisplayOrders = ['template', 'gather-order', 'template-random', 'random-note-template', 'random-card'];
+export const reviewMixes = ['mix', 'review-first', 'new-first'];
+export const interdayMixes = ['mix', 'after', 'before'];
+export const reviewOrders = {
   0: 'due', 1: 'due-then-deck', 2: 'deck-then-due', 3: 'short-interval', 4: 'long-interval',
   5: 'ease-low', 6: 'ease-high', 7: 'recall-low', 8: 'random', 9: 'added', 10: 'reverse-added', 11: 'recall-high',
 };

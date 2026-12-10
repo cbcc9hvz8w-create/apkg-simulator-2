@@ -26,7 +26,7 @@ self.addEventListener('message', async ({ data }) => {
 });
 
 async function exportFromArchive(data) {
-  const { id, archive, mediaIndex, replacedMedia, edits, tagEdits, deckNames, addedCards, attempts } = data;
+  const { id, archive, mediaIndex, replacedMedia, edits, tagEdits, deckNames, addedCards, attempts, deckSettings } = data;
   try {
     const replacements = new Map();
     for (const name of replacedMedia) {
@@ -48,7 +48,7 @@ async function exportFromArchive(data) {
       }
     }
     const blob = await writeApkg(sqlite, source, {
-      packageId: id, edits, tagEdits, deckNames, addedCards, replacements, schedules: [...schedules.values()],
+      packageId: id, edits, tagEdits, deckNames, addedCards, replacements, schedules: [...schedules.values()], deckSettings,
     },
       (done, total) => self.postMessage({ progress: Math.floor(done / total * 100) }));
     self.postMessage({ blob });
