@@ -53,8 +53,11 @@
           <button id="start-sprint" type="button">Sprint</button>
         </div>
       </div>
-      <iframe id="card" title="カード" sandbox="allow-same-origin" hidden></iframe>
-      <p id="card-loading" role="status">画像を準備しています。</p>
+      <div id="card-stage">
+        <iframe id="card" title="カード" sandbox="allow-same-origin" hidden></iframe>
+        <p id="card-loading" role="status">画像を準備しています。</p>
+        <button id="card-tap-layer" type="button" aria-label="問題をタップして解答を開く" hidden></button>
+      </div>
     </section>
   </main>
   <footer id="controls" hidden>
@@ -77,6 +80,11 @@
         <option value="6">水色のフラグ</option>
         <option value="7">紫のフラグ</option>
       </select>
+      <div id="card-text-scale" aria-label="カードの文字サイズ" role="group">
+        <button id="text-smaller" type="button" aria-label="カードの文字を小さく">A−</button>
+        <output aria-label="文字サイズの倍率"></output>
+        <button id="text-larger" type="button" aria-label="カードの文字を大きく">A＋</button>
+      </div>
     </div>
     <button id="reveal" type="button">答えを表示</button>
     <div id="grades" hidden></div>

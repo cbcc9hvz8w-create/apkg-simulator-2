@@ -20,6 +20,8 @@ import { commandForButton } from './gamepad-bindings.js';
 import { setupGamepadSettings } from './gamepad-settings.js';
 import { formatRemaining, sprintBlocksStudy, sprintRemaining, startSprint, toggleSprint } from './sprint.js';
 import { setupAppUpdate } from './app-update.js';
+import { setupStudyCardInput } from './study-card-input.js';
+import { setupCardTextScale } from './card-text-scale.js';
 import './app.css';
 
 const file = document.querySelector('#file');
@@ -28,6 +30,8 @@ const totals = document.querySelector('#deck-card-totals');
 const flag = document.querySelector('#flag');
 const status = document.querySelector('#status');
 const frame = document.querySelector('#card');
+const tapLayer = document.querySelector('#card-tap-layer');
+const applyTextScale = setupCardTextScale(frame, document.querySelector('#card-text-scale'));
 const counts = document.querySelector('#counts');
 const controls = document.querySelector('#controls');
 const reveal = document.querySelector('#reveal');
@@ -145,6 +149,7 @@ function update(preferredId) {
   clearTimeout(refreshTimer);
   releaseMedia?.();
   releaseMedia = undefined;
+  tapLayer.hidden = true;
   if (!studying) return;
 
   const now = Date.now();
@@ -589,8 +594,17 @@ function handleStudyKeys(event) {
 }
 
 document.addEventListener('keydown', handleStudyKeys);
+const updateTapLayer = setupStudyCardInput(tapLayer, frame, {
+  reveal: revealAnswer,
+  openImage,
+  enabled: () => studying && current && !busy && !dialogOpen() && !frame.hasAttribute('data-preparing'),
+});
 frame.addEventListener('load', () => {
   const document = frame.contentDocument;
+  if (studying && current) {
+    updateTapLayer(answer);
+    requestAnimationFrame(applyTextScale);
+  }
   document?.addEventListener('keydown', handleStudyKeys);
   const images = document?.querySelectorAll('img[src]') ?? [];
   showImage.hidden = images.length === 0;

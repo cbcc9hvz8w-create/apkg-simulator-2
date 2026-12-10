@@ -155,10 +155,8 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(QuietServer, directory=ROOT /
     image.evaluate("(image) => Object.assign(image.style, {width: '160px', height: '100px'})")
     image_button = page.get_by_role('button', name='画像を拡大')
     expect(image_button).to_be_visible()
-    if engine == 'chromium':
-        image.tap()
-    else:
-        image_button.click()
+    box = image.bounding_box()
+    page.touchscreen.tap(box['x'] + box['width'] / 2, box['y'] + box['height'] / 2)
     viewer = page.locator('#image-viewer')
     expect(viewer).to_be_visible()
     viewer.get_by_role('button', name='画像を閉じる').click()

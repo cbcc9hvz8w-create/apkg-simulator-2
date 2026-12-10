@@ -44,6 +44,9 @@ main, #deck { min-height: 0; }
 #status:empty, #update-status:empty { display: none; }
 main > :is(#status, #update-status) { max-width: 960px; margin-inline: auto; padding-inline: 1rem; }
 #card { display: block; width: 100%; height: min(72dvh, 800px); border: 1px solid var(--line); background: white; }
+#card-stage { position: relative; }
+#card-tap-layer { position: absolute; inset: 0; width: 100%; border: 0; background: transparent; padding: 0; cursor: pointer; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }
+#card-tap-layer:focus-visible { outline: 2px solid #305a99; outline-offset: -4px; }
 footer { position: sticky; bottom: 0; border-top: 1px solid var(--line); text-align: center; padding-bottom: max(.65rem, env(safe-area-inset-bottom)); }
 #counts { margin-bottom: .3rem; font-size: .875rem; color: #305a99; }
 #grades { display: grid; margin: 0 auto; max-width: 40rem; grid-template-columns: repeat(4,minmax(0,1fr)); gap: .4rem; }
@@ -84,6 +87,8 @@ select, input[inputmode] {
 #scope { max-width: min(40vw, 18rem); text-overflow: ellipsis; }
 .progress-row { max-width: 40rem; margin: 0 auto .4rem; justify-content: center; flex-wrap: wrap; }
 .progress-row button { padding: .2rem .55rem; }
+#card-text-scale { display: inline-flex; align-items: center; gap: .25rem; }
+#card-text-scale output { min-width: 2rem; font-size: .85rem; font-variant-numeric: tabular-nums; }
 #counts { display: flex; gap: .65rem; flex-wrap: wrap; justify-content: center; margin: 0; }
 #counts [aria-current="true"] { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; }
 #counts [data-kind="retry"] { color: #9d332a; }
