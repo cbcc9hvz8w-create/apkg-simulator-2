@@ -6,7 +6,7 @@ from threading import Thread
 import sys
 
 from playwright.sync_api import expect, sync_playwright
-from browser_helpers import start_from_library
+from browser_helpers import start_from_library, click_study_tool, choose_study_option
 
 ROOT = Path(__file__).resolve().parents[1]
 engine = sys.argv[1]
@@ -29,7 +29,7 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(QuietServer, directory=ROOT /
     expect(body).to_contain_text('検証問題 1')
     pick = page.locator('#scope')
     child = pick.locator('option').filter(has_text='::B')
-    pick.select_option(child.get_attribute('value'))
+    choose_study_option(page, pick, child.get_attribute('value'))
     expect(body).to_contain_text('検証問題 2')
     page.get_by_role('button', name='カードを探す').click()
     page.get_by_role('button', name='カードを追加').click()
@@ -38,8 +38,7 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(QuietServer, directory=ROOT /
     page.get_by_role('button', name='カードを保存').click()
     expect(page.locator('#deck-card-totals')).to_have_text('2 / 新規 2')
 
-    settings = page.get_by_role('button', name='演習設定')
-    settings.click()
+    click_study_tool(page, '演習設定')
     expect(page.locator('#options-deck')).to_contain_text('::B')
     page.locator('#interval-again').fill('60')
     page.locator('#interval-good').fill('2')
@@ -48,12 +47,12 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(QuietServer, directory=ROOT /
     expect(page.locator('#options')).to_be_hidden()
     page.reload()
     expect(body).to_contain_text('検証問題 2')
-    settings.click()
+    click_study_tool(page, '演習設定')
     expect(page.locator('#interval-again')).to_have_value('60')
     expect(page.locator('#interval-good')).to_have_value('2')
     page.locator('#options').get_by_role('button', name='閉じる').click()
 
-    pick.select_option('')
+    choose_study_option(page, pick, '')
     expect(body).to_contain_text('検証問題 1')
     reveal = page.get_by_role('button', name='答えを表示')
     again = page.locator('[data-grade="again"]')
@@ -88,9 +87,9 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(QuietServer, directory=ROOT /
     missed, = [review for review in attempts if review['grade'] == 'again']
     assert missed['due'] - missed['answered'] == 3600000, missed
 
-    pick.select_option(child.get_attribute('value'))
+    choose_study_option(page, pick, child.get_attribute('value'))
     expect(page.locator('#deck-card-totals')).to_have_text('2 / 新規 1')
-    settings.click()
+    click_study_tool(page, '演習設定')
     page.get_by_role('button', name='上のデッキの設定に戻す').click()
     expect(body).to_contain_text('サブデッキの追加問題')
     reveal.click()

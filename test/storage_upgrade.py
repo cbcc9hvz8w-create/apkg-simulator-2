@@ -8,7 +8,7 @@ from threading import Thread
 import sys
 
 from playwright.sync_api import expect, sync_playwright
-from browser_helpers import start_from_library
+from browser_helpers import start_from_library, click_study_tool
 
 ROOT = Path(__file__).resolve().parents[1]
 old_build = Path(sys.argv[1])
@@ -54,9 +54,8 @@ with TemporaryDirectory() as temp, sync_playwright() as playwright:
         start_from_library(page)
         card = page.frame_locator('#card').locator('body')
         expect(card).to_contain_text('A [...] and second omission')
-        history_button = page.get_by_role('button', name='学習履歴', exact=True)
         history = page.locator('#history-dialog')
-        history_button.click()
+        click_study_tool(page, '学習履歴')
         expect(history.locator('#history-total')).to_have_text('0回')
         history.get_by_role('button', name='閉じる', exact=True).click()
         page.get_by_role('button', name='1つ戻す').click()
@@ -67,7 +66,7 @@ with TemporaryDirectory() as temp, sync_playwright() as playwright:
         page.locator('#file').set_input_files(fixture)
         expect(page.locator('#status')).to_have_text('')
         expect(card).to_contain_text('A [...] and second omission')
-        history_button.click()
+        click_study_tool(page, '学習履歴')
         expect(history.locator('#history-total')).to_have_text('1回')
         expect(history.locator('#history-accuracy')).to_have_text('100%')
         print(f'{engine}: old images, saved progress and undo survived the database upgrade and re-import.')

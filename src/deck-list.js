@@ -4,14 +4,15 @@ const collator = new Intl.Collator('ja', { numeric: true });
 const format = value => value.toLocaleString('ja-JP');
 const expanded = new Map();
 
-function setupDeckRows(panel, onSelect) {
+function setupDeckRows(panel, onSelect, onOptions) {
   const rows = panel.querySelector('[data-deck-rows]');
   const status = panel.querySelector('[data-deck-status]');
   let pending = false;
 
-  function row(node, selected, expansion, includeChildren) {
+  function row(node, selected, expansion, includeChildren, today, all = false) {
     const item = document.createElement('li');
-    const selection = document.createElement(node.id === undefined && node.path ? 'div' : 'button');
+    if (today) item.className = 'library-deck';
+    const selection = document.createElement(!all && node.id === undefined && node.path ? 'div' : 'button');
     selection.className = 'deck-list-row';
     const name = document.createElement('strong');
     name.textContent = node.name;
@@ -20,10 +21,28 @@ function setupDeckRows(panel, onSelect) {
     selection.append(name, counts);
     if (selection instanceof HTMLButtonElement) {
       selection.type = 'button';
-      selection.dataset.scope = node.id ?? '';
+      selection.dataset.scope = all ? '' : node.id ?? '';
       if (node.id === selected) selection.setAttribute('aria-current', 'true');
     }
     item.append(selection);
+    if (today && node.id !== undefined) {
+      const menu = document.createElement('button');
+      menu.type = 'button';
+      menu.className = 'library-deck-menu';
+      menu.dataset.deckOptions = node.id;
+      menu.setAttribute('aria-label', `${node.name}のデッキオプション`);
+      menu.textContent = '•••';
+      item.append(menu);
+      const availability = today(node.id);
+      const note = document.createElement('div');
+      note.className = 'library-deck-today';
+      const fresh = document.createElement('span');
+      fresh.textContent = `新規 ${format(availability.new)}`;
+      const review = document.createElement('span');
+      review.textContent = `復習 ${format(availability.review)}`;
+      note.append('今日', fresh, review);
+      item.append(note);
+    }
     const children = [...node.children.values()].filter(child => child.total)
       .sort((left, right) => collator.compare(left.name, right.name));
     if (includeChildren && children.length) {
@@ -45,34 +64,40 @@ function setupDeckRows(panel, onSelect) {
   }
 
   rows.addEventListener('click', async event => {
-    const button = event.target.closest('button[data-scope]');
+    const button = event.target.closest('button[data-scope],button[data-deck-options]');
     if (!button || pending) return;
     pending = true;
     status.textContent = '';
     try {
-      const value = button.dataset.scope;
-      await onSelect(value ? Number(value) : undefined);
+      if (button.dataset.deckOptions) await onOptions(Number(button.dataset.deckOptions));
+      else {
+        const value = button.dataset.scope;
+        await onSelect(value ? Number(value) : undefined);
+      }
     } catch (error) {
       status.textContent = error instanceof Error ? error.message : 'デッキを切り替えられませんでした。';
     } finally {
       pending = false;
     }
   });
-  const render = ({ id, collection, cards, progress, selected }) => {
+  const render = ({ id, collection, cards, progress, selected, today }) => {
     const root = deckTree(collection.decks, cards, progress);
     if (!expanded.has(id)) expanded.set(id, new Set());
     const expansion = expanded.get(id);
     const children = [...root.children.values()].filter(child => child.total)
       .sort((left, right) => collator.compare(left.name, right.name));
-    rows.replaceChildren(row(root, selected, expansion, false),
-      ...children.map(child => row(child, selected, expansion, true)));
+    const single = today && children.length === 1;
+    const entries = children.map(child => row(child, selected, expansion, true, today, single));
+    if (!single) entries.unshift(row(root, selected, expansion, false));
+    rows.replaceChildren(...entries);
     status.textContent = '';
+    return { decks: children.length, cards: root.total };
   };
   return { render, busy: () => pending };
 }
 
-export function setupDeckLibrary(panel, onSelect) {
-  return setupDeckRows(panel, onSelect).render;
+export function setupDeckLibrary(panel, onSelect, onOptions) {
+  return setupDeckRows(panel, onSelect, onOptions).render;
 }
 
 export function setupDeckList(dialog, onSelect) {

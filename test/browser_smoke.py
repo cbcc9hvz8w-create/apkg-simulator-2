@@ -6,7 +6,7 @@ from threading import Thread
 import sys
 
 from playwright.sync_api import expect, sync_playwright
-from browser_helpers import start_from_library
+from browser_helpers import start_from_library, click_study_tool, choose_study_option
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -36,7 +36,7 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(QuietServer, directory=ROOT /
     expect(card).to_contain_text('検証問題 1')
     expect(card).not_to_contain_text('検証解答')
     scope = page.locator('#scope')
-    page.get_by_role('button', name='デッキ一覧', exact=True).click()
+    click_study_tool(page, 'デッキ一覧')
     decks = page.locator('#deck-list')
     expect(decks.get_by_role('button', name='すべてのデッキ 3 / 新規 3', exact=True)).to_be_visible()
     child_row = decks.get_by_role('button', name='B 1 / 新規 1', exact=True)
@@ -44,7 +44,7 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(QuietServer, directory=ROOT /
     decks.get_by_text('サブデッキ（2）', exact=True).click()
     expect(child_row).to_be_visible()
     decks.get_by_role('button', name='閉じる', exact=True).click()
-    page.get_by_role('button', name='デッキ一覧', exact=True).click()
+    click_study_tool(page, 'デッキ一覧')
     expect(child_row).to_be_visible()
     child_row.click()
     expect(decks).to_be_hidden()
@@ -52,9 +52,9 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(QuietServer, directory=ROOT /
     child = scope.locator('option').filter(has_text='::B')
     page.reload()
     expect(scope.locator('option:checked')).to_contain_text('::B')
-    scope.select_option('')
+    choose_study_option(page, scope, '')
     expect(card).to_contain_text('検証問題 1')
-    page.get_by_role('button', name='演習設定').click()
+    click_study_tool(page, '演習設定')
     page.locator('#interval-again').fill('180')
     page.locator('#interval-good').fill('270')
     page.locator('#unit-good').select_option('minute')
@@ -103,7 +103,7 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(QuietServer, directory=ROOT /
     stale.close()
     page.reload()
     expect(card).to_contain_text('検証問題 2')
-    page.get_by_role('button', name='学習履歴', exact=True).click()
+    click_study_tool(page, '学習履歴')
     history = page.locator('#history-dialog')
     expect(history.locator('#history-total')).to_have_text('1回')
     expect(history.locator('#history-accuracy')).to_have_text('0%')
@@ -112,7 +112,7 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(QuietServer, directory=ROOT /
     page.get_by_role('button', name='1つ戻す').click()
     expect(page.locator('#toast')).to_have_text('直前の操作を取り消しました。')
     expect(card).to_contain_text('検証問題 1')
-    page.get_by_role('button', name='学習履歴', exact=True).click()
+    click_study_tool(page, '学習履歴')
     expect(history.locator('#history-total')).to_have_text('0回')
     expect(history.locator('li')).to_have_count(0)
     history.get_by_role('button', name='閉じる', exact=True).click()
@@ -129,19 +129,19 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(QuietServer, directory=ROOT /
     expect(card).to_contain_text('検証解答（追記）')
     page.locator('[data-grade="good"]').click()
     expect(page.locator('#status')).to_have_text('いま出題できるカードはありません。')
-    page.get_by_role('button', name='学習履歴', exact=True).click()
+    click_study_tool(page, '学習履歴')
     expect(history.locator('#history-total')).to_have_text('4回')
     expect(history.locator('#history-accuracy')).to_have_text('75%')
     expect(history.locator('#history-recent')).to_have_text('4回')
     expect(history.locator('li')).to_have_count(4)
     expect(history.locator('li').first).to_contain_text('正解')
     history.get_by_role('button', name='閉じる', exact=True).click()
-    scope.select_option(child.get_attribute('value'))
-    page.get_by_role('button', name='学習履歴', exact=True).click()
+    choose_study_option(page, scope, child.get_attribute('value'))
+    click_study_tool(page, '学習履歴')
     expect(history.locator('#history-total')).to_have_text('1回')
     expect(history.locator('#history-accuracy')).to_have_text('100%')
     history.get_by_role('button', name='閉じる', exact=True).click()
-    scope.select_option('')
+    choose_study_option(page, scope, '')
 
     page.locator('#file').set_input_files(ROOT / 'test/fixtures/modern-media.apkg')
     expect(page.locator('#title')).to_have_text('modern-media.apkg')
@@ -153,30 +153,29 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(QuietServer, directory=ROOT /
     assert image.evaluate('(image) => image.naturalWidth') > 0
     # The generated fixture stores a single pixel. Give it a touch-sized box.
     image.evaluate("(image) => Object.assign(image.style, {width: '160px', height: '100px'})")
-    image_button = page.get_by_role('button', name='画像を拡大')
-    expect(image_button).to_be_visible()
+    expect(page.locator('#show-image')).not_to_have_attribute('hidden', '')
     box = image.bounding_box()
     page.touchscreen.tap(box['x'] + box['width'] / 2, box['y'] + box['height'] / 2)
     viewer = page.locator('#image-viewer')
     expect(viewer).to_be_visible()
     viewer.get_by_role('button', name='画像を閉じる').click()
     expect(viewer).to_be_hidden()
-    image_button.click()
+    click_study_tool(page, '画像を拡大')
     expect(viewer).to_be_visible()
     viewer.locator('.viewer-toolbar').click(position={'x': 5, 'y': 5})
     expect(viewer).to_be_hidden()
     page.get_by_role('button', name='答えを表示').click()
     page.locator('[data-grade="good"]').click()
     expect(card).to_contain_text('A [...] and second omission')
-    packages = page.get_by_role('combobox', name='読み込んだAPKG')
-    packages.select_option(label='modern.apkg')
+    packages = page.locator('#packages')
+    choose_study_option(page, packages, label='modern.apkg')
     expect(page.locator('#status')).to_have_text('いま出題できるカードはありません。')
     page.wait_for_function('Boolean(navigator.serviceWorker.controller)')
     if engine == 'chromium':
         page.context.set_offline(True)
         page.reload()
         expect(page.locator('#status')).to_have_text('いま出題できるカードはありません。')
-        page.get_by_role('combobox', name='読み込んだAPKG').select_option(label='legacy.apkg')
+        choose_study_option(page, page.locator('#packages'), label='legacy.apkg')
         expect(card).to_contain_text('A [...] and second omission')
         page.locator('#file').set_input_files(ROOT / 'test/fixtures/legacy.apkg')
         expect(page.locator('#status')).to_have_text('')
@@ -185,7 +184,7 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(QuietServer, directory=ROOT /
     capped.goto(f'http://127.0.0.1:{server.server_port}/')
     capped.locator('#file').set_input_files(ROOT / 'test/fixtures/modern.apkg')
     start_from_library(capped)
-    capped.get_by_role('button', name='演習設定').click()
+    click_study_tool(capped, '演習設定')
     limit = capped.get_by_role('textbox', name='新規カードの上限')
     expect(limit).to_have_value('9999')
     limit.fill('1')
@@ -203,7 +202,7 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(QuietServer, directory=ROOT /
     capped.get_by_role('button', name='答えを表示').click()
     capped.locator('[data-grade="good"]').click()
     expect(capped.locator('#status')).to_have_text('今日の上限に達しました。')
-    capped.get_by_role('button', name='演習設定').click()
+    click_study_tool(capped, '演習設定')
     capped.once('dialog', lambda dialog: dialog.dismiss())
     capped.get_by_role('button', name='全カードを新規に戻す').click()
     expect(capped.locator('#options')).to_be_visible()
@@ -212,7 +211,7 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(QuietServer, directory=ROOT /
     expect(capped.locator('#options')).to_be_hidden()
     expect(capped.locator('#deck-card-totals')).to_have_text('3 / 新規 3')
     expect(flag).to_have_value('1')
-    capped.get_by_role('button', name='学習履歴', exact=True).click()
+    click_study_tool(capped, '学習履歴')
     capped_history = capped.locator('#history-dialog')
     expect(capped_history.locator('#history-total')).to_have_text('0回')
     capped_history.get_by_role('button', name='閉じる', exact=True).click()
@@ -234,7 +233,7 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(QuietServer, directory=ROOT /
     occlusion.locator('#file').set_input_files(ROOT / 'test/fixtures/occlusion.apkg')
     start_from_library(occlusion)
     masked = occlusion.frame_locator('#card').locator('#image-occlusion-container img')
-    toggle = occlusion.get_by_role('button', name='マスクを表示／非表示')
+    toggle = occlusion.locator('#toggle-masks')
 
     def pixels(image):
         image.evaluate('image => image.decode()')
@@ -252,23 +251,23 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(QuietServer, directory=ROOT /
     seen = set()
     for _ in range(2):
         expect(masked).to_have_js_property('naturalWidth', 300)
-        expect(toggle).to_be_hidden()
+        expect(toggle).to_have_attribute('hidden', '')
         front = pixels(masked)
         rectangle_active = front[0] == active
         assert front == ([active, inactive, active] if rectangle_active else [inactive, active, active]), front
         seen.add(rectangle_active)
-        occlusion.get_by_role('button', name='画像を拡大').click()
+        click_study_tool(occlusion, '画像を拡大')
         assert pixels(occlusion.locator('#viewer-image')) == front
         occlusion.get_by_role('button', name='画像を閉じる').click()
         occlusion.set_viewport_size({'width': 390, 'height': 720})
         assert pixels(masked) == front
         occlusion.get_by_role('button', name='答えを表示').click()
-        expect(toggle).to_be_visible()
+        expect(toggle).not_to_have_attribute('hidden', '')
         expected = [empty, inactive, active] if rectangle_active else [inactive, empty, active]
         assert pixels(masked) == expected
-        toggle.click()
+        click_study_tool(occlusion, 'マスクを表示／非表示')
         assert pixels(masked) == [empty, empty, empty]
-        toggle.click()
+        click_study_tool(occlusion, 'マスクを表示／非表示')
         assert pixels(masked) == expected
         occlusion.locator('[data-grade="good"]').click()
     assert seen == {True, False}
@@ -279,7 +278,7 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(QuietServer, directory=ROOT /
     field.fill(field.input_value().replace('image-occlusion:rect:', 'image-occlusion:unknown:'))
     browser_dialog.get_by_role('button', name='カードを保存').click()
     expect(browser_dialog).to_be_hidden()
-    occlusion.get_by_role('button', name='演習設定').click()
+    click_study_tool(occlusion, '演習設定')
     occlusion.once('dialog', lambda dialog: dialog.accept())
     occlusion.get_by_role('button', name='全カードを新規に戻す').click()
     panel = occlusion.frame_locator('#card').locator('#image-occlusion-container')

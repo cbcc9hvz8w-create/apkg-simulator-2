@@ -8,7 +8,7 @@ from threading import Thread
 import sys
 
 from playwright.sync_api import expect, sync_playwright
-from browser_helpers import start_from_library
+from browser_helpers import start_from_library, click_study_tool
 
 ROOT = Path(__file__).resolve().parents[1]
 new_build = Path(sys.argv[1])
@@ -59,15 +59,15 @@ with TemporaryDirectory() as temp, sync_playwright() as playwright:
 
         copytree(new_build, site, dirs_exist_ok=True)
         with page.expect_event('load'):
-            update.click()
+            click_study_tool(page, '更新確認')
         expect(page).to_have_title('APKG Simulator 更新試験')
         expect(card).to_contain_text('検証問題 2')
-        page.get_by_role('button', name='学習履歴').click()
+        click_study_tool(page, '学習履歴')
         expect(page.locator('#history-total')).to_have_text('1回')
         expect(page.locator('#history-accuracy')).to_have_text('0%')
         expect(other).to_have_title('APKG Simulator 新版')
         with other.expect_event('load'):
-            other.get_by_role('button', name='更新確認', exact=True).click()
+            click_study_tool(other, '更新確認')
         expect(other).to_have_title('APKG Simulator 更新試験')
         other.get_by_role('button', name='1つ戻す').click()
         expect(other.frame_locator('#card').locator('body')).to_contain_text('検証問題 1')

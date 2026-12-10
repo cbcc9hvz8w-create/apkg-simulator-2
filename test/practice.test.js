@@ -26,6 +26,14 @@ test('cards hidden for the day come back at rollover or after restoring their sc
   assert.deepEqual(hideForToday(record, 2, nextDay).ids, [2]);
 });
 
+test('the library preview counts the remaining quota without affecting selection', () => {
+  const daily = recordDailyAnswer(undefined, deck.cards[0], undefined, now);
+  const { progress } = recordGrade({ progress: {}, id: 1, grade: 'good', now, interval: parseInterval('5', 'day') });
+  const queue = studyQueue(deck.cards, deck, progress, now, now, { new: 2 }, daily, undefined, undefined, true);
+  assert.equal(queue.card.id, 2);
+  assert.deepEqual(queue.available, { new: 1, review: 0 });
+});
+
 test('settings use exact minute delays while formatting hours', () => {
   assert.equal(formatInterval(parseInterval('１８０', 'minute')), '3時間後');
   const interval = parseInterval('270', 'minute');

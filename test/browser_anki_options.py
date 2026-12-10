@@ -6,7 +6,7 @@ from threading import Thread
 import sys
 
 from playwright.sync_api import expect, sync_playwright
-from browser_helpers import start_from_library
+from browser_helpers import start_from_library, click_study_tool, choose_study_option
 
 ROOT = Path(__file__).resolve().parents[1]
 engine = sys.argv[1]
@@ -29,9 +29,8 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(QuietServer, directory=ROOT /
         card = page.frame_locator('#card').locator('body')
         expect(card).to_have_text('複数ステップの問題')
         scope = page.locator('#scope')
-        scope.select_option(label='元設定の検証')
-        options_button = page.get_by_role('button', name='演習設定')
-        options_button.click()
+        choose_study_option(page, scope, label='元設定の検証')
+        click_study_tool(page, '演習設定')
         original = page.locator('#anki-preset')
         original.get_by_text('Ankiの元設定').click()
         expect(original).to_contain_text('3分、30分')
@@ -43,11 +42,11 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(QuietServer, directory=ROOT /
         expect(page.locator('#limit-review')).to_have_value('9999')
         page.locator('#options').get_by_role('button', name='閉じる').click()
 
-        scope.select_option(label='元設定の検証::直前演習')
+        choose_study_option(page, scope, label='元設定の検証::直前演習')
         expect(card).to_have_text('一段階の問題')
         page.get_by_role('button', name='答えを表示').click()
         expect(page.locator('[data-grade="again"] small')).to_have_text('30分後')
-        options_button.click()
+        click_study_tool(page, '演習設定')
         original.get_by_text('Ankiの元設定').click()
         expect(original.get_by_text('17枚', exact=True)).to_be_visible()
         copy.click()

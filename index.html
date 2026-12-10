@@ -12,19 +12,22 @@
   <script type="module" src="/src/app.js"></script>
 </head>
 <body>
-  <header>
+  <header id="library-toolbar">
     <h1>APKG Simulator</h1>
-    <label id="packages-label" hidden>APKG <select id="packages" aria-label="読み込んだAPKG"></select></label>
-    <button id="update-app" type="button" hidden>更新確認</button>
-    <button id="install-app" type="button" hidden>ホーム画面に追加</button>
-    <label class="file-action">APKGを選ぶ<input id="file" type="file" accept=".apkg"></label>
+    <div class="library-toolbar-actions">
+      <button id="update-app" type="button" aria-label="更新確認" hidden>↻ 更新確認</button>
+      <label class="file-action">＋ .apkgを読み込む<input id="file" type="file" accept=".apkg"></label>
+      <button id="install-app" type="button" aria-label="ホーム画面に追加" hidden>▣ iPadへ追加</button>
+      <button id="library-settings" type="button" aria-label="設定" title="設定" disabled>⚙</button>
+    </div>
   </header>
   <main>
     <p id="update-status" role="status"></p>
     <p id="status" role="status"></p>
     <section id="library" aria-labelledby="library-title">
-      <h2 id="library-title">デッキ一覧</h2>
-      <p id="library-empty">「APKGを選ぶ」から、Ankiで書き出したデッキを読み込めます。</p>
+      <h2 id="library-title">デッキ</h2>
+      <p id="library-summary" hidden></p>
+      <p id="library-empty">「.apkgを読み込む」から、Ankiで書き出したデッキを読み込めます。</p>
       <ul id="library-packages" hidden></ul>
       <div id="library-current" hidden>
         <div class="library-heading">
@@ -36,23 +39,17 @@
       </div>
     </section>
     <section id="deck" aria-label="演習" hidden>
-      <div class="deck-toolbar">
-        <div class="deck-title">
-          <h2 id="title">APKGを読み込む</h2>
-          <p id="deck-card-totals" hidden></p>
-        </div>
-        <div id="deck-tools" hidden>
-          <label>デッキ <select id="scope"></select></label>
-          <button id="decks-button" type="button">デッキ一覧</button>
-          <button id="toggle-masks" type="button" aria-pressed="false" hidden>マスクを表示／非表示</button>
-          <button id="show-image" type="button" hidden>画像を拡大</button>
-          <button id="history-button" type="button">学習履歴</button>
-          <button id="cards-button" type="button">カードを探す</button>
-          <button id="settings" type="button">演習設定</button>
-          <button id="gamepad-button" type="button" hidden>ゲームパッド</button>
+      <nav id="study-nav" aria-label="カード操作">
+        <div>
+          <button id="study-home" type="button">デッキ</button>
+          <button id="study-add" type="button">追加</button>
           <button id="start-sprint" type="button">Sprint</button>
         </div>
-      </div>
+        <div>
+          <button id="study-edit" type="button">編集</button>
+          <button id="cards-button" type="button" aria-label="カードを探す">ブラウザ</button>
+        </div>
+      </nav>
       <div id="card-stage">
         <iframe id="card" title="カード" sandbox="allow-same-origin" hidden></iframe>
         <p id="card-loading" role="status">画像を準備しています。</p>
@@ -66,31 +63,69 @@
       <button id="toggle-sprint" type="button">一時停止</button>
       <button id="end-sprint" type="button">制限なしで続ける</button>
     </div>
-    <div class="progress-row">
+    <div class="study-footer-left">
       <button id="back-to-library" type="button">← 一覧</button>
+      <label class="study-flag" hidden>
+        <select id="flag" aria-label="フラグ">
+          <option value="0">フラグなし</option>
+          <option value="1">赤のフラグ</option>
+          <option value="2">橙のフラグ</option>
+          <option value="3">緑のフラグ</option>
+          <option value="4">青のフラグ</option>
+          <option value="5">桃のフラグ</option>
+          <option value="6">水色のフラグ</option>
+          <option value="7">紫のフラグ</option>
+        </select>
+        <span aria-hidden="true"></span>
+      </label>
+    </div>
+    <div class="study-footer-center">
       <div id="counts"></div>
-      <button id="undo" type="button" hidden>1つ戻す</button>
-      <button id="hide-today" type="button" hidden>今日だけ非表示</button>
+      <button id="reveal" type="button">答えを表示</button>
+      <div id="grades" hidden></div>
+    </div>
+    <div class="study-footer-right">
+      <button id="undo" type="button" aria-label="1つ戻す" title="1つ戻す" hidden>↶</button>
+      <button id="pause-study" type="button" aria-label="一時停止" title="一時停止" hidden>Ⅱ</button>
+      <button id="hide-today" type="button" aria-label="今日だけ非表示" title="今日だけ非表示" hidden>今日</button>
       <button id="restore-hidden" type="button" aria-label="非表示カードを表示" hidden></button>
-      <select id="flag" aria-label="フラグ" hidden>
-        <option value="0">フラグなし</option>
-        <option value="1">赤のフラグ</option>
-        <option value="2">橙のフラグ</option>
-        <option value="3">緑のフラグ</option>
-        <option value="4">青のフラグ</option>
-        <option value="5">桃のフラグ</option>
-        <option value="6">水色のフラグ</option>
-        <option value="7">紫のフラグ</option>
-      </select>
       <div id="card-text-scale" aria-label="カードの文字サイズ" role="group">
         <button id="text-smaller" type="button" aria-label="カードの文字を小さく">A−</button>
         <output aria-label="文字サイズの倍率"></output>
         <button id="text-larger" type="button" aria-label="カードの文字を大きく">A＋</button>
       </div>
+      <button id="study-tools" type="button" aria-label="その他の操作" title="その他の操作">•••<small aria-hidden="true">その他</small></button>
     </div>
-    <button id="reveal" type="button">答えを表示</button>
-    <div id="grades" hidden></div>
   </footer>
+  <dialog id="study-tools-dialog" aria-labelledby="study-tools-title">
+    <div class="dialog-heading">
+      <h2 id="study-tools-title">その他の操作</h2>
+      <form method="dialog"><button type="submit" aria-label="閉じる">×</button></form>
+    </div>
+    <div class="deck-title">
+      <h3 id="title">APKGを読み込む</h3>
+      <p id="deck-card-totals" hidden></p>
+    </div>
+    <div id="deck-tools" hidden>
+      <label>デッキ <select id="scope"></select></label>
+      <label id="packages-label" hidden>APKG <select id="packages" aria-label="読み込んだAPKG"></select></label>
+      <button id="decks-button" type="button">デッキ一覧</button>
+      <button id="toggle-masks" type="button" aria-pressed="false" hidden>マスクを表示／非表示</button>
+      <button id="show-image" type="button" hidden>画像を拡大</button>
+      <button id="history-button" type="button">学習履歴</button>
+      <button id="settings" type="button">演習設定</button>
+      <button id="gamepad-button" type="button" hidden>ゲームパッド</button>
+      <button id="study-update" type="button" hidden>更新確認</button>
+    </div>
+  </dialog>
+  <dialog id="pause-dialog" aria-labelledby="pause-title">
+    <h2 id="pause-title">一時停止</h2>
+    <p>このカードと解答の表示状態を保存しました。</p>
+    <div class="browser-actions">
+      <button id="pause-exit" type="button">保存してデッキ一覧へ</button>
+      <button id="pause-resume" type="button" autofocus>演習を再開</button>
+    </div>
+  </dialog>
   <dialog id="install-guide" aria-labelledby="install-guide-title">
     <div class="dialog-heading">
       <h2 id="install-guide-title">ホーム画面に追加</h2>
@@ -100,7 +135,7 @@
       <li>このページをSafariで開きます。別のアプリ内で開いている場合は、メニューから「Safariで開く」を選びます。</li>
       <li>Safariの共有ボタン（四角から上向きの矢印）を押し、「ホーム画面に追加」を選びます。</li>
       <li>「Webアプリとして開く」が表示されたらオンにして、「追加」を押します。</li>
-      <li>ホーム画面の「APKG 新版」を開き、「APKGを選ぶ」から学習を始めます。</li>
+      <li>ホーム画面の「APKG 新版」を開き、「.apkgを読み込む」から学習を始めます。</li>
     </ol>
   </dialog>
   <dialog id="options">

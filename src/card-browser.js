@@ -128,11 +128,12 @@ export function setupCardBrowser(dialog, { getCards, getDecks, onSave, onAdd }) 
     }
   });
 
-  return () => {
+  return (mode = 'search', card) => {
     if (dialog.open) return;
     tileLimit = BATCH_SIZE;
     input.value = '';
-    openSearch();
+    if (mode === 'search') openSearch();
+    else openEdit(card);
     dialog.showModal();
   };
 }

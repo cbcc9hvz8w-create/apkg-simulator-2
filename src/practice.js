@@ -156,8 +156,8 @@ function isRetry(card, attempt) {
   return card.original.type === 1 || card.original.type === 3;
 }
 
-function dailyLimitCheck(cards, today, limits, perDeck) {
-  if (!today.new.length && !today.review.length) return () => false;
+function dailyLimitCheck(cards, today, limits, perDeck, reserve = false) {
+  if (!reserve && !today.new.length && !today.review.length) return () => false;
   const deckByCard = new Map(cards.map(card => [card.id, card.deckId]));
   const limitsReached = {};
   const introduced = new Set();
@@ -171,21 +171,28 @@ function dailyLimitCheck(cards, today, limits, perDeck) {
       introduced.add(id);
       for (const { deck } of perDeck?.get(deckId) ?? []) counts.set(deck, (counts.get(deck) ?? 0) + 1);
     }
-    const rootLimit = limits[bucket] ?? defaultDailyLimit;
-    limitsReached[bucket] = { counts, root: rootLimit > 0 && total >= rootLimit };
+    limitsReached[bucket] = { counts, total, rootLimit: limits[bucket] ?? defaultDailyLimit };
   }
   return (card, bucket) => {
     if (!bucket || introduced.has(card.id)) return false;
-    const { counts, root } = limitsReached[bucket];
-    return root || (perDeck?.get(card.deckId) ?? []).some(({ deck, daily }) =>
-      daily[bucket] > 0 && (counts.get(deck) ?? 0) >= daily[bucket]);
+    const usage = limitsReached[bucket];
+    const constraints = perDeck?.get(card.deckId) ?? [];
+    const blocked = (usage.rootLimit > 0 && usage.total >= usage.rootLimit) || constraints.some(({ deck, daily }) =>
+      daily[bucket] > 0 && (usage.counts.get(deck) ?? 0) >= daily[bucket]);
+    if (!blocked && reserve) {
+      usage.total++;
+      for (const { deck } of constraints) usage.counts.set(deck, (usage.counts.get(deck) ?? 0) + 1);
+    }
+    return blocked;
   };
 }
 
-export function studyQueue(cards, collection, progress, now, importedAt, limits = {}, daily, perDeck, hiddenToday) {
+export function studyQueue(cards, collection, progress, now, importedAt, limits = {}, daily, perDeck, hiddenToday, countToday = false) {
   const today = dailyState(daily, now);
   const nextDay = advanceCalendarDay(today.day, 1);
   const isBlocked = dailyLimitCheck(cards, today, limits, perDeck);
+  const isProjectedBlocked = countToday ? dailyLimitCheck(cards, today, limits, perDeck, true) : undefined;
+  const available = { new: 0, review: 0 };
   const hidden = new Set(hiddenForToday(hiddenToday, now));
   let hiddenCount = 0;
   let newCount = 0;
@@ -216,10 +223,12 @@ export function studyQueue(cards, collection, progress, now, importedAt, limits 
     const due = attempt?.due ?? importedDue(card, collection, scheduled, intraday);
     if (isNew(card, progress)) newCount++;
     if (isRetry(card, attempt)) retryCount++;
-    if (isBlocked(card, studyBucket(card, attempt))) {
+    const bucket = studyBucket(card, attempt);
+    if (isBlocked(card, bucket)) {
       if (due <= now) capReached = true;
       nextDue = Math.min(nextDue, Math.max(nextDay, due));
     } else if (due <= now) {
+      if (isProjectedBlocked && bucket && !isProjectedBlocked(card, bucket)) available[bucket]++;
       if (intraday && due < dueRetryAt) {
         dueRetryAt = due;
         dueRetryCard = card;
@@ -233,7 +242,7 @@ export function studyQueue(cards, collection, progress, now, importedAt, limits 
       }
     }
   }
-  return { card: dueRetryCard ?? dueCard ?? earlyCard, newCount, retryCount, correctCount, nextDue, capReached, hiddenCount };
+  return { card: dueRetryCard ?? dueCard ?? earlyCard, newCount, retryCount, correctCount, nextDue, capReached, hiddenCount, available };
 }
 
 export function cardKind(card, progress) {

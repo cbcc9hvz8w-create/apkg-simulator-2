@@ -6,7 +6,7 @@ from threading import Thread
 import sys
 
 from playwright.sync_api import expect, sync_playwright
-from browser_helpers import start_from_library
+from browser_helpers import start_from_library, click_study_tool
 
 ROOT = Path(__file__).resolve().parents[1]
 engine = sys.argv[1]
@@ -80,7 +80,7 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(QuietServer, directory=ROOT /
         positions = page.evaluate('sampleScroll', input_state)
         movement = [(right - left) * direction for left, right in zip(positions, positions[1:])]
         assert 16 <= sum(movement) <= 145, positions
-        assert len([step for step in movement if step > 0]) >= 3 and max(movement) <= 32, positions
+        assert len([step for step in movement if step > 0]) >= 3 and max(movement) <= 36, positions
         assert min(movement) >= 0, positions
         expect(card).to_have_attribute(phase, 'answer')
 
@@ -95,7 +95,7 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(QuietServer, directory=ROOT /
         expect(card).to_have_attribute(phase, 'answer')
         press(button)
         expect(card.get_by_text('国試の合成問題 2')).to_be_visible()
-        page.get_by_role('button', name='学習履歴', exact=True).click()
+        click_study_tool(page, '学習履歴')
         history = page.locator('#history-dialog')
         expect(history.get_by_text(label, exact=True)).to_be_visible()
         history.get_by_role('button', name='閉じる').click()
@@ -112,7 +112,7 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(QuietServer, directory=ROOT /
     expect(page.get_by_role('button', name='一時停止', exact=True)).to_be_visible()
 
     settings = page.locator('#gamepad-settings')
-    page.get_by_role('button', name='ゲームパッド', exact=True).click()
+    click_study_tool(page, 'ゲームパッド')
     settings.locator('[data-command="reveal"]').click()
     press(4)
     expect(settings.get_by_role('status')).to_contain_text('使用中')

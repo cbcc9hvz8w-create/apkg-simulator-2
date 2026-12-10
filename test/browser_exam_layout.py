@@ -56,6 +56,12 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(QuietServer, directory=ROOT /
                     '.selection_rates_info', '.desc', '.basic']
     for viewport in [(1280, 960), (960, 820), (560, 820), (390, 820)]:
         page.set_viewport_size({'width': viewport[0], 'height': viewport[1]})
+        nav = page.locator('#study-nav')
+        expect(nav.get_by_role('button')).to_have_count(5)
+        expect(nav.get_by_role('button', name='追加', exact=True)).to_be_visible()
+        expect(nav.get_by_role('button', name='編集', exact=True)).to_be_visible()
+        assert (nav.bounding_box()['y'] <= 12), nav.bounding_box()
+        expect(page.locator('#library-toolbar')).to_be_hidden()
         expect(body.locator('.local-color')).to_have_css('color', 'rgb(24, 81, 163)')
         expect(body.locator('.local-color')).to_have_css('background-color', 'rgb(253, 228, 135)')
         expect(body.get_by_text('表に入った正答', exact=True)).to_be_hidden()
@@ -71,6 +77,11 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(QuietServer, directory=ROOT /
         assert abs(question_width - aligned(body, back)) <= 1
         grade_bar = page.locator('#grades').bounding_box()
         assert abs(grade_bar['x'] * 2 + grade_bar['width'] - viewport[0]) <= 1, grade_bar
+        if viewport == (1280, 960):
+            # Reference boxes measured on the legacy v3.4.189 study screen.
+            assert grade_bar == {'x': 412, 'y': 885, 'width': 456, 'height': 58}, grade_bar
+            stage = page.locator('#card').bounding_box()
+            assert stage == {'x': 10, 'y': 60, 'width': 1260, 'height': 815}, stage
         page.locator('[data-grade="good"]').click()
         expect(body.get_by_text('国試の合成問題 2')).to_be_visible()
         expect(body.get_by_text('B 正答')).to_be_hidden()

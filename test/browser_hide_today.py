@@ -8,7 +8,7 @@ from zoneinfo import ZoneInfo
 import sys
 
 from playwright.sync_api import expect, sync_playwright
-from browser_helpers import start_from_library
+from browser_helpers import start_from_library, click_study_tool, choose_study_option
 
 ROOT = Path(__file__).resolve().parents[1]
 engine = sys.argv[1]
@@ -64,14 +64,14 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(QuietServer, directory=ROOT /
     expect(body).to_contain_text('検証問題 2')
     scope = page.locator('#scope')
     child = scope.locator('option').filter(has_text='::B')
-    scope.select_option(child.get_attribute('value'))
+    choose_study_option(page, scope, child.get_attribute('value'))
     expect(body).to_contain_text('検証問題 2')
     expect(restore).to_be_hidden()
     hide.click()
     expect(status).to_have_text('今日だけ非表示にしたカードを出し直せます。')
     restore.click()
     expect(body).to_contain_text('検証問題 2')
-    scope.select_option('')
+    choose_study_option(page, scope, '')
     expect(body).to_contain_text('検証問題 2')
     expect(restore).to_have_text('非表示カードを表示（1枚）')
 
@@ -79,7 +79,7 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(QuietServer, directory=ROOT /
     expect(body).to_contain_text('検証問題 3')
     hide.click()
     expect(restore).to_have_text('非表示カードを表示（3枚）')
-    page.get_by_role('button', name='学習履歴', exact=True).click()
+    click_study_tool(page, '学習履歴')
     history = page.locator('#history-dialog')
     expect(history.locator('#history-total')).to_have_text('0回')
     history.get_by_role('button', name='閉じる').click()

@@ -54,12 +54,18 @@ const historyDialog = document.querySelector('#history-dialog');
 const deckList = document.querySelector('#deck-list');
 const library = document.querySelector('#library');
 const studyPanel = document.querySelector('#deck');
+const studyAddButton = document.querySelector('#study-add');
+const studyEditButton = document.querySelector('#study-edit');
+const toolsDialog = document.querySelector('#study-tools-dialog');
+const librarySettings = document.querySelector('#library-settings');
 const resumeStudy = document.querySelector('#library-resume');
 const openHistory = setupHistoryDialog(historyDialog, loadReviewHistory);
 const openImage = setupImageViewer(imageViewer);
 const showImage = document.querySelector('#show-image');
 const toggleMasks = document.querySelector('#toggle-masks');
 const sprintDialog = document.querySelector('#sprint-dialog');
+const pauseDialog = document.querySelector('#pause-dialog');
+const pauseStudyButton = document.querySelector('#pause-study');
 const sprintControls = document.querySelector('#sprint-controls');
 const sprintClock = document.querySelector('#sprint-clock');
 const pauseSprintButton = document.querySelector('#toggle-sprint');
@@ -69,10 +75,8 @@ const gamepadSettings = setupGamepadSettings(gamepadDialog);
 const installGuide = document.querySelector('#install-guide');
 const installButton = document.querySelector('#install-app');
 const standalone = matchMedia('(display-mode: standalone)');
-const appleMobile = /iPad|iPhone|iPod/.test(navigator.userAgent) ||
-  (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 function updateInstallButton() {
-  installButton.hidden = !appleMobile || standalone.matches || navigator.standalone === true;
+  installButton.hidden = standalone.matches || navigator.standalone === true;
 }
 updateInstallButton();
 standalone.addEventListener('change', updateInstallButton);
@@ -81,7 +85,7 @@ installButton.addEventListener('click', () => {
 });
 
 function dialogOpen() {
-  return options.open || imageViewer.open || sprintDialog.open || cardBrowser.open || historyDialog.open || deckList.open || gamepadDialog.open || installGuide.open;
+  return options.open || imageViewer.open || sprintDialog.open || pauseDialog.open || cardBrowser.open || historyDialog.open || deckList.open || gamepadDialog.open || installGuide.open || toolsDialog.open;
 }
 
 let media;
@@ -99,10 +103,11 @@ let toastTimer;
 let sprintTimer;
 let availablePackages = [];
 let studying = history.state?.apkgStudy === true;
+let savedScroll;
 
 function updateView(next) {
   studying = next;
-  history.replaceState({ ...history.state, apkgStudy: next }, '');
+  history.replaceState({ ...history.state, apkgStudy: next, studyPaused: next && history.state?.studyPaused === true }, '');
   document.body.dataset.view = next ? 'study' : 'library';
   library.hidden = next;
   studyPanel.hidden = !next;
@@ -113,6 +118,7 @@ function updateSprint() {
   clearTimeout(sprintTimer);
   const sprint = state?.settings.sprint;
   sprintControls.hidden = !sprint;
+  pauseStudyButton.hidden = Boolean(sprint) || !current;
   const now = Date.now();
   const remaining = sprintRemaining(sprint, now);
   if (sprint) {
@@ -168,6 +174,7 @@ function update(preferredId) {
     ? undefined : cards.find(card => card.id === preferredId);
   current = preferred ?? queue.card;
   frame.hidden = !current;
+  studyEditButton.disabled = !current;
   controls.hidden = false;
   undoButton.hidden = !canUndo(state.undo, now);
   hideTodayButton.hidden = !current;
@@ -179,7 +186,7 @@ function update(preferredId) {
   renderCounts(queue, cardKind(current, state.progress));
   totals.textContent = `${cards.length.toLocaleString('ja-JP')} / 新規 ${remainingNewCount(cards, state.progress).toLocaleString('ja-JP')}`;
   totals.hidden = false;
-  flag.hidden = !current;
+  flag.parentElement.hidden = !current;
   if (current) {
     flag.value = String(state.settings.flags?.[current.id] ?? current.original.flag ?? 0);
     flag.dataset.color = flag.value;
@@ -190,6 +197,7 @@ function update(preferredId) {
   updateSprint();
 
   reveal.hidden = !current || answer;
+  controls.dataset.answer = String(Boolean(current && answer));
   grading.hidden = !current || !answer;
   if (!current) {
     frame.removeAttribute('srcdoc');
@@ -219,10 +227,15 @@ function readScope() {
   return orderedCards(collection, selected, studyOptions.forDeck(selected));
 }
 
-function setScope() {
+function setScope(useSavedPosition = false) {
   cards = readScope();
-  answer = false;
-  update();
+  const checkpoint = state.settings.studyPosition;
+  const position = useSavedPosition && checkpoint?.revision === state.revision && checkpoint.scope === state.settings.scope &&
+    cards.some(card => card.id === checkpoint.cardId) ? checkpoint : undefined;
+  answer = position?.answer ?? false;
+  savedScroll = position ? { cardId: position.cardId, top: position.scrollY } : undefined;
+  update(position?.cardId);
+  return Boolean(position);
 }
 
 async function startSession() {
@@ -237,11 +250,16 @@ async function startSession() {
   for (const [id, name] of choices) scope.add(new Option(name, id));
   scope.value = state.settings.scope ?? '';
   document.querySelector('#deck-tools').hidden = false;
+  librarySettings.disabled = false;
   availablePackages = await listPackages();
   packages.replaceChildren(...availablePackages.map(item => new Option(item.name, item.id)));
   packages.value = state.id;
   document.querySelector('#packages-label').hidden = availablePackages.length < 2;
-  setScope();
+  const restored = setScope(studying);
+  if (studying && history.state?.studyPaused) {
+    if (restored && !state.settings.sprint) pauseDialog.showModal();
+    else setPauseMarker(false);
+  }
   if (!studying) renderLibrary();
 }
 
@@ -402,15 +420,23 @@ function deckListState() {
   };
 }
 
-function resumeFromLibrary() {
+function resumeFromLibrary(useSavedPosition = false) {
   updateView(true);
-  setScope();
+  setScope(useSavedPosition);
 }
 
 const libraryRows = setupDeckLibrary(library, selected => run(async () => {
   await selectScope(selected);
   resumeFromLibrary();
-}, library.querySelector('[data-deck-status]')));
+}, library.querySelector('[data-deck-status]')), async id => {
+  if (busy) return;
+  let selected = false;
+  await run(async () => {
+    await selectScope(id);
+    selected = true;
+  }, library.querySelector('[data-deck-status]'));
+  if (selected) openOptions();
+});
 const libraryPackages = document.querySelector('#library-packages');
 
 function renderLibrary() {
@@ -429,22 +455,68 @@ function renderLibrary() {
     row.append(button);
     return row;
   }));
-  document.querySelector('#library-package-title').textContent = state.filename;
-  resumeStudy.hidden = !Object.keys(state.progress).length && !state.settings.scope;
-  libraryRows(deckListState());
+  const packageTitle = document.querySelector('#library-package-title');
+  packageTitle.textContent = state.filename;
+  packageTitle.hidden = availablePackages.length < 2;
+  resumeStudy.hidden = !Object.keys(state.progress).length && !state.settings.scope && !state.settings.studyPosition;
+  packageTitle.parentElement.hidden = packageTitle.hidden && resumeStudy.hidden;
+  const entry = deckListState();
+  const collection = { ...entry.collection, cards: entry.cards };
+  const now = Date.now();
+  const totals = libraryRows({ ...entry, today: id => {
+    const options = studyOptions.forDeck(id);
+    const candidates = orderedCards(collection, id, options);
+    return studyQueue(candidates, collection, state.progress, now, state.importedAt, options.dailyLimits,
+      state.daily, studyOptions.limitsInScope(id), state.settings.hiddenToday, true).available;
+  } });
+  const summary = document.querySelector('#library-summary');
+  summary.hidden = false;
+  summary.textContent = `${totals.decks.toLocaleString('ja-JP')}デッキ · 全${totals.cards.toLocaleString('ja-JP')}枚`;
 }
 
 libraryPackages.addEventListener('click', event => {
   const id = event.target.closest('button[data-package-id]')?.dataset.packageId;
   if (id) run(() => openPackage(id));
 });
-resumeStudy.addEventListener('click', () => { if (state && !busy) resumeFromLibrary(); });
-document.querySelector('#back-to-library').addEventListener('click', () => {
-  if (busy || dialogOpen()) return;
-  updateView(false);
-  update();
-  renderLibrary();
-});
+resumeStudy.addEventListener('click', () => { if (state && !busy) resumeFromLibrary(true); });
+document.querySelector('#back-to-library').addEventListener('click', leaveStudy);
+document.querySelector('#study-home').addEventListener('click', leaveStudy);
+document.querySelector('#pause-exit').addEventListener('click', leaveStudy);
+document.querySelector('#pause-resume').addEventListener('click', () => pauseDialog.close());
+pauseDialog.addEventListener('close', () => setPauseMarker(false));
+pauseStudyButton.addEventListener('click', pauseStudy);
+
+function setPauseMarker(paused) {
+  history.replaceState({ ...history.state, studyPaused: paused }, '');
+}
+
+async function saveStudyPosition() {
+  const studyPosition = {
+    scope: state.settings.scope, cardId: current.id, answer,
+    scrollY: frame.contentWindow?.scrollY ?? 0, revision: state.revision + 1,
+  };
+  await persist({ settings: { ...state.settings, studyPosition } });
+}
+
+function pauseStudy() {
+  return run(async () => {
+    if (!studying || !current || state.settings.sprint || dialogOpen() || frame.hasAttribute('data-preparing')) return;
+    await saveStudyPosition();
+    setPauseMarker(true);
+    pauseDialog.showModal();
+  });
+}
+
+function leaveStudy() {
+  return run(async () => {
+    if (!studying || (dialogOpen() && !pauseDialog.open)) return;
+    if (!pauseDialog.open && current) await saveStudyPosition();
+    if (pauseDialog.open) pauseDialog.close();
+    updateView(false);
+    update();
+    renderLibrary();
+  });
+}
 document.querySelector('#decks-button').addEventListener('click', () => {
   if (busy || !state || dialogOpen()) return;
   openDeckList(deckListState());
@@ -513,6 +585,26 @@ const openCardBrowser = setupCardBrowser(cardBrowser, {
     update(current?.id);
   },
 });
+studyAddButton.addEventListener('click', () => {
+  if (!busy && state && !dialogOpen()) openCardBrowser('add');
+});
+studyEditButton.addEventListener('click', () => {
+  if (!busy && current && !dialogOpen()) openCardBrowser('edit', current);
+});
+function openTools(title) {
+  if (busy || dialogOpen()) return;
+  toolsDialog.querySelector('#study-tools-title').textContent = title;
+  toolsDialog.showModal();
+}
+
+document.querySelector('#study-tools').addEventListener('click', () => openTools('その他の操作'));
+librarySettings.addEventListener('click', () => openTools('設定'));
+toolsDialog.addEventListener('click', event => {
+  const button = event.target.closest('button');
+  if (button && ['decks-button', 'toggle-masks', 'show-image', 'history-button', 'settings', 'gamepad-button', 'study-update'].includes(button.id)) {
+    toolsDialog.close();
+  }
+}, { capture: true });
 document.querySelector('#cards-button').addEventListener('click', () => {
   if (!busy && state && !dialogOpen()) openCardBrowser();
 });
@@ -530,6 +622,7 @@ inheritOptions.addEventListener('click', () => run(async () => {
   await persist({ settings: { ...state.settings, deckStudy } });
   options.close();
   setScope();
+  if (!studying) renderLibrary();
 }, optionsStatus));
 flag.addEventListener('change', () => run(async () => {
   if (!current) return;
@@ -550,6 +643,7 @@ document.querySelector('#reset-study').addEventListener('click', () => run(async
   await persist(resetStudy(state, cards), { reset: new Set(cards.map(card => card.id)) });
   options.close();
   setScope();
+  if (!studying) renderLibrary();
 }, optionsStatus));
 
 document.querySelector('#start-sprint').addEventListener('click', () => {
@@ -619,6 +713,7 @@ form.addEventListener('submit', event => {
     options.close();
     if (capChanged || orderChanged) answer = false;
     update(capChanged || orderChanged ? undefined : current?.id);
+    if (!studying) renderLibrary();
   }, optionsStatus);
 });
 
@@ -653,7 +748,13 @@ frame.addEventListener('load', () => {
   const document = frame.contentDocument;
   if (studying && current) {
     updateTapLayer(answer);
-    requestAnimationFrame(applyTextScale);
+    requestAnimationFrame(() => {
+      applyTextScale();
+      if (document === frame.contentDocument && !frame.hidden && savedScroll && savedScroll.cardId === current?.id) {
+        frame.contentWindow?.scrollTo({ top: savedScroll.top, behavior: 'instant' });
+        savedScroll = undefined;
+      }
+    });
   }
   document?.addEventListener('keydown', handleStudyKeys);
   const images = document?.querySelectorAll('img[src]') ?? [];
@@ -694,15 +795,21 @@ listenForGamepad({
       gamepadSettings.capture(button);
       return;
     }
-    if (busy || dialogOpen() || !state || !studying) return;
+    if (busy || !state || !studying) return;
     const command = commandForButton(button, answer ? 'answer' : 'question', gamepadSettings.bindings, standard);
+    if (pauseDialog.open) {
+      if (command === 'sprint') pauseDialog.close();
+      return;
+    }
+    if (dialogOpen()) return;
     if (command === 'undo') undo();
     else if (command === 'hideToday') {
       if (current) hideCurrentForToday();
       else restoreHiddenInScope();
     }
-    else if (command === 'sprint' && !sprintControls.hidden) {
-      if (pauseSprintButton.hidden) endSprintButton.click();
+    else if (command === 'sprint') {
+      if (sprintControls.hidden) pauseStudy();
+      else if (pauseSprintButton.hidden) endSprintButton.click();
       else pauseSprintButton.click();
     } else if (command === 'reveal') revealAnswer();
     else if (command && Object.hasOwn(grades, command)) gradeCard(command);
@@ -721,8 +828,12 @@ await run(async () => {
 
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {
   const updateStatus = document.querySelector('#update-status');
+  const updateApp = document.querySelector('#update-app');
+  const studyUpdate = document.querySelector('#study-update');
+  studyUpdate.hidden = false;
+  studyUpdate.addEventListener('click', () => updateApp.click());
   setupAppUpdate({
-    button: document.querySelector('#update-app'),
+    button: updateApp,
     status: updateStatus,
     runUpdate(action) {
       file.disabled = true;
