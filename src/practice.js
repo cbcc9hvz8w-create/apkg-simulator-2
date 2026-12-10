@@ -2,6 +2,8 @@ const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 const durations = { minute: MINUTE, hour: HOUR, day: DAY };
+export const dailyBuckets = ['new', 'review'];
+export const defaultDailyLimit = 9999;
 
 export const grades = {
   again: { label: '不正解', interval: { amount: 30, unit: 'minute' } },
@@ -100,7 +102,7 @@ export function recordDailyAnswer(daily, card, attempt, now) {
 export function parseDailyLimit(value) {
   const text = value.normalize('NFKC').trim();
   const count = Number(text);
-  return /^\d+$/.test(text) && Number.isInteger(count) && count <= 9999 ? count : undefined;
+  return /^\d+$/.test(text) && Number.isInteger(count) && count <= defaultDailyLimit ? count : undefined;
 }
 
 function canShow(card, importedAt, now) {
@@ -139,10 +141,36 @@ function isRetry(card, attempt) {
   return card.original.type === 1 || card.original.type === 3;
 }
 
-export function studyQueue(cards, collection, progress, now, importedAt, limits = {}, daily) {
+function dailyLimitCheck(cards, today, limits, perDeck) {
+  if (!today.new.length && !today.review.length) return () => false;
+  const deckByCard = new Map(cards.map(card => [card.id, card.deckId]));
+  const limitsReached = {};
+  const introduced = new Set();
+  for (const bucket of dailyBuckets) {
+    let total = 0;
+    const counts = new Map();
+    for (const id of today[bucket]) {
+      if (!deckByCard.has(id)) continue;
+      const deckId = deckByCard.get(id);
+      total++;
+      introduced.add(id);
+      for (const { deck } of perDeck?.get(deckId) ?? []) counts.set(deck, (counts.get(deck) ?? 0) + 1);
+    }
+    const rootLimit = limits[bucket] ?? defaultDailyLimit;
+    limitsReached[bucket] = { counts, root: rootLimit > 0 && total >= rootLimit };
+  }
+  return (card, bucket) => {
+    if (!bucket || introduced.has(card.id)) return false;
+    const { counts, root } = limitsReached[bucket];
+    return root || (perDeck?.get(card.deckId) ?? []).some(({ deck, daily }) =>
+      daily[bucket] > 0 && (counts.get(deck) ?? 0) >= daily[bucket]);
+  };
+}
+
+export function studyQueue(cards, collection, progress, now, importedAt, limits = {}, daily, perDeck) {
   const today = dailyState(daily, now);
   const nextDay = advanceCalendarDay(today.day, 1);
-  const introduced = new Set([...today.new, ...today.review]);
+  const isBlocked = dailyLimitCheck(cards, today, limits, perDeck);
   let newCount = 0;
   let retryCount = 0;
   let correctCount = 0;
@@ -166,10 +194,7 @@ export function studyQueue(cards, collection, progress, now, importedAt, limits 
     if (isNew(card, progress)) newCount++;
     if (isRetry(card, attempt)) retryCount++;
     if (attempt?.grade === 'good' || attempt?.grade === 'easy') correctCount++;
-    const bucket = studyBucket(card, attempt);
-    const limit = limits[bucket] ?? 9999;
-    const blocked = bucket && limit > 0 && !introduced.has(card.id) && today[bucket].length >= limit;
-    if (blocked) {
+    if (isBlocked(card, studyBucket(card, attempt))) {
       if (due <= now) capReached = true;
       nextDue = Math.min(nextDue, Math.max(nextDay, due));
     } else if (due <= now) {

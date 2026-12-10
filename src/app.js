@@ -4,10 +4,11 @@ import { ArchiveReader } from './archive-reader.js';
 import { showCard } from './render.js';
 import { listPackages, loadReviewHistory, loadSession, saveArchive, savePackage, saveProgress, selectPackage } from './storage.js';
 import {
-  cardKind, formatInterval, gradeInterval, grades, orderedCards,
+  cardKind, dailyBuckets, defaultDailyLimit, formatInterval, gradeInterval, grades, orderedCards,
   applyStudyReset, parseDailyLimit, parseInterval, recordDailyAnswer, recordGrade, remainingNewCount,
   resetStudy, studyQueue, undoGrade,
 } from './practice.js';
+import { deckStudyOptions, saveDeckStudyOptions } from './deck-study-options.js';
 import { setupImageViewer } from './image-viewer.js';
 import { setupCardBrowser } from './card-browser.js';
 import { setupHistoryDialog } from './history-dialog.js';
@@ -35,6 +36,7 @@ const undoButton = document.querySelector('#undo');
 const options = document.querySelector('#options');
 const form = document.querySelector('#options-form');
 const optionsStatus = document.querySelector('#options-status');
+const inheritOptions = document.querySelector('#inherit-options');
 const toast = document.querySelector('#toast');
 const order = document.querySelector('#order');
 const packages = document.querySelector('#packages');
@@ -74,6 +76,8 @@ function dialogOpen() {
 let media;
 let state;
 let cards = [];
+let studyOptions;
+let scopeLimits;
 let current;
 let releaseMedia;
 let answer = false;
@@ -128,7 +132,7 @@ function update(preferredId) {
 
   const now = Date.now();
   const queue = studyQueue(cards, state.collection, state.progress, now,
-    state.importedAt, state.settings.dailyLimits, state.daily);
+    state.importedAt, studyOptions.forDeck(state.settings.scope).dailyLimits, state.daily, scopeLimits);
   current = (preferredId === undefined ? undefined : cards.find(card => card.id === preferredId)) ?? queue.card;
   frame.hidden = !current;
   controls.hidden = false;
@@ -160,8 +164,9 @@ function update(preferredId) {
     return;
   }
   releaseMedia = showCard(frame, current, media, answer);
+  const currentOptions = studyOptions.forDeck(current.deckId);
   for (const interval of grading.querySelectorAll('small')) {
-    interval.textContent = formatInterval(gradeInterval(state.settings, interval.parentElement.dataset.grade));
+    interval.textContent = formatInterval(gradeInterval(currentOptions, interval.parentElement.dataset.grade));
   }
 }
 
@@ -172,7 +177,10 @@ function allSourceCards() {
 function readScope() {
   const source = applyStudyReset(allSourceCards(), state.settings.resetIds);
   const collection = { ...state.collection, cards: editedCards(source, state.edits) };
-  return orderedCards(collection, state.settings.scope, state.settings);
+  const selected = state.settings.scope;
+  studyOptions = deckStudyOptions(collection.decks, state.settings);
+  scopeLimits = studyOptions.limitsInScope(selected);
+  return orderedCards(collection, selected, studyOptions.forDeck(selected));
 }
 
 function setScope() {
@@ -253,7 +261,7 @@ function revealAnswer() {
 async function gradeCard(grade) {
   await run(async () => {
     if (!answer || !current || dialogOpen() || isStudyPaused() || frame.hasAttribute('data-preparing')) return;
-    const interval = gradeInterval(state.settings, grade);
+    const interval = gradeInterval(studyOptions.forDeck(current.deckId), grade);
     const now = Date.now();
     const marked = recordGrade({ progress: state.progress, id: current.id, grade, now, interval });
     const daily = recordDailyAnswer(state.daily, current, state.progress[current.id], now);
@@ -325,16 +333,20 @@ document.querySelector('#decks-button').addEventListener('click', () => {
 function openOptions() {
   if (busy || !state || dialogOpen()) return;
   optionsStatus.textContent = '';
-  order.value = state.settings.order ?? 'original';
-  for (const bucket of ['new', 'review']) {
+  const selected = state.settings.scope;
+  const active = studyOptions.forDeck(selected);
+  document.querySelector('#options-deck').textContent = state.collection.decks.get(selected) ?? 'すべてのデッキ（共通設定）';
+  inheritOptions.hidden = !studyOptions.hasOverride(selected);
+  order.value = active.order ?? 'original';
+  for (const bucket of dailyBuckets) {
     const input = document.querySelector(`#limit-${bucket}`);
-    input.value = state.settings.dailyLimits?.[bucket] ?? 9999;
+    input.value = active.dailyLimits?.[bucket] ?? defaultDailyLimit;
     input.setCustomValidity('');
   }
   const fields = document.querySelector('#intervals');
   fields.replaceChildren();
   for (const [grade, { label }] of Object.entries(grades)) {
-    const { amount, unit } = gradeInterval(state.settings, grade);
+    const { amount, unit } = gradeInterval(active, grade);
     const line = document.createElement('div');
     line.className = 'interval-control';
     const name = document.createElement('label');
@@ -391,6 +403,13 @@ for (const input of document.querySelectorAll('#daily-limits input')) {
   input.addEventListener('input', () => input.setCustomValidity(''));
 }
 document.querySelector('#close-options').addEventListener('click', () => options.close());
+inheritOptions.addEventListener('click', () => run(async () => {
+  const deckStudy = { ...state.settings.deckStudy };
+  delete deckStudy[state.settings.scope];
+  await persist({ settings: { ...state.settings, deckStudy } });
+  options.close();
+  setScope();
+}, optionsStatus));
 flag.addEventListener('change', () => run(async () => {
   if (!current) return;
   const value = Number(flag.value);
@@ -454,7 +473,7 @@ form.addEventListener('submit', event => {
       intervals[grade] = interval;
     }
     const dailyLimits = {};
-    for (const bucket of ['new', 'review']) {
+    for (const bucket of dailyBuckets) {
       const input = document.querySelector(`#limit-${bucket}`);
       const limit = parseDailyLimit(input.value);
       if (limit === undefined) {
@@ -464,17 +483,21 @@ form.addEventListener('submit', event => {
       }
       dailyLimits[bucket] = limit;
     }
-    const capChanged = ['new', 'review'].some(bucket =>
-      (state.settings.dailyLimits?.[bucket] ?? 9999) !== dailyLimits[bucket]);
-    const settings = { ...state.settings, intervals, dailyLimits, order: order.value };
-    if (settings.order === 'shuffle' && state.settings.order !== 'shuffle') {
-      settings.orderSeed = crypto.getRandomValues(new Uint32Array(1))[0];
+    const selected = state.settings.scope;
+    const previous = studyOptions.forDeck(selected);
+    const orderChanged = (previous.order ?? 'original') !== order.value;
+    const capChanged = dailyBuckets.some(bucket =>
+      (previous.dailyLimits?.[bucket] ?? defaultDailyLimit) !== dailyLimits[bucket]);
+    const next = { intervals, dailyLimits, order: order.value, orderSeed: previous.orderSeed };
+    if (orderChanged && next.order === 'shuffle') {
+      next.orderSeed = crypto.getRandomValues(new Uint32Array(1))[0];
     }
+    const settings = saveDeckStudyOptions(state.settings, selected, next, studyOptions.inherited(selected));
     await persist({ settings });
     cards = readScope();
     options.close();
-    if (capChanged) answer = false;
-    update(capChanged ? undefined : current?.id);
+    if (capChanged || orderChanged) answer = false;
+    update(capChanged || orderChanged ? undefined : current?.id);
   }, optionsStatus);
 });
 

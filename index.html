@@ -82,9 +82,10 @@
   <dialog id="options">
     <form id="options-form">
       <div class="dialog-heading">
-        <h2>次の出題までの間隔</h2>
+        <h2>デッキオプション</h2>
         <button id="close-options" type="button" aria-label="閉じる">×</button>
       </div>
+      <p id="options-deck"></p>
       <label class="order-control">出題順
         <select id="order">
           <option value="original">順番通り</option>
@@ -100,7 +101,8 @@
       </fieldset>
       <p id="options-status" role="status"></p>
       <div class="browser-actions">
-        <button type="submit">間隔を保存</button>
+        <button type="submit">設定を保存</button>
+        <button id="inherit-options" type="button" hidden>上のデッキの設定に戻す</button>
         <button id="reset-study" type="button">全カードを新規に戻す</button>
       </div>
     </form>

@@ -1,0 +1,76 @@
+import { dailyBuckets, defaultDailyLimit, gradeInterval, grades } from './practice.js';
+
+export function deckStudyOptions(decks, settings) {
+  const byName = new Map([...decks].map(([id, name]) => [name, id]));
+  const ancestors = new Map();
+  for (const [id, name] of decks) {
+    const parents = [];
+    for (let end = name.indexOf('::'); end >= 0; end = name.indexOf('::', end + 2)) {
+      const parent = byName.get(name.slice(0, end));
+      if (parent !== undefined) parents.push(parent);
+    }
+    ancestors.set(id, parents);
+  }
+  const overrides = settings.deckStudy ?? {};
+  const effective = new Map();
+
+  function forDeck(id) {
+    if (id === undefined) return settings;
+    if (!effective.has(id)) {
+      const ancestor = ancestors.get(id)?.at(-1);
+      const inherited = forDeck(ancestor);
+      const own = overrides[id];
+      effective.set(id, own ? {
+        ...inherited, ...own,
+        intervals: { ...inherited.intervals, ...own.intervals },
+        dailyLimits: { ...inherited.dailyLimits, ...own.dailyLimits },
+      } : inherited);
+    }
+    return effective.get(id);
+  }
+
+  function limitsInScope(scope) {
+    const result = new Map();
+    for (const [id, parents] of ancestors) {
+      const chain = [...parents, id];
+      const start = scope === undefined ? 0 : chain.indexOf(scope) + 1;
+      if (scope !== undefined && !start) continue;
+      const limits = chain.slice(start).flatMap(deck => {
+        const daily = overrides[deck]?.dailyLimits;
+        return daily ? [{ deck, daily }] : [];
+      });
+      if (limits.length) result.set(id, limits);
+    }
+    return result;
+  }
+
+  return {
+    forDeck,
+    limitsInScope,
+    hasOverride: id => Object.hasOwn(overrides, id),
+    inherited: id => forDeck(ancestors.get(id)?.at(-1)),
+  };
+}
+
+export function saveDeckStudyOptions(settings, scope, next, inherited) {
+  if (scope === undefined) return { ...settings, ...next };
+  const own = {};
+  for (const grade of Object.keys(grades)) {
+    const previous = gradeInterval(inherited, grade);
+    const interval = next.intervals[grade];
+    if (previous.amount !== interval.amount || previous.unit !== interval.unit) (own.intervals ??= {})[grade] = interval;
+  }
+  for (const bucket of dailyBuckets) {
+    if (next.dailyLimits[bucket] !== (inherited.dailyLimits?.[bucket] ?? defaultDailyLimit)) {
+      (own.dailyLimits ??= {})[bucket] = next.dailyLimits[bucket];
+    }
+  }
+  if (next.order !== (inherited.order ?? 'original')) {
+    own.order = next.order;
+    own.orderSeed = next.orderSeed;
+  }
+  const deckStudy = { ...settings.deckStudy };
+  if (Object.keys(own).length) deckStudy[scope] = own;
+  else delete deckStudy[scope];
+  return { ...settings, deckStudy };
+}

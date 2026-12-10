@@ -104,6 +104,7 @@ select, input[inputmode] {
 #intervals { display: grid; gap: .5rem; margin-top: .6rem; }
 .interval-control { display: grid; grid-template-columns: 5rem minmax(0, 1fr) 5rem; gap: .5rem; align-items: center; }
 #options-status:empty { display: none; }
+#options-deck { overflow-wrap: anywhere; color: #5b635b; }
 #options button[type="submit"] { margin-top: .7rem; }
 #toast {
   position: fixed;
