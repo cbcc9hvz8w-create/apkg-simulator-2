@@ -1,5 +1,5 @@
 export function importApkg(file, expectedId) {
-  const worker = new Worker(new URL('./import-worker.js', import.meta.url), { type: 'module' });
+  const worker = new Worker(new URL('./apkg-worker.js', import.meta.url), { type: 'module' });
   return new Promise((resolve, reject) => {
     worker.addEventListener('message', ({ data }) => {
       if (data.error) reject(Object.assign(new Error(data.error), { code: data.code }));

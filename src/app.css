@@ -601,7 +601,7 @@ select, input[inputmode] {
 #library-packages { display: grid; gap: 8px; margin: 10px 0; }
 #library-current-package { margin: 0 0 6px; color: #4a535f; font-size: .9rem; overflow-wrap: anywhere; }
 #library-resume { margin-top: 6px; color: #305a99; font-weight: 650; }
-#progress-file-tools, #sync-tools:has(> button:not([hidden])), #diagnostic-tools { margin-top: .5rem; }
+#apkg-export-tools, #progress-file-tools, #sync-tools:has(> button:not([hidden])), #diagnostic-tools { margin-top: .5rem; }
 #viewport-report, #progress-sync-panel { width: 100%; }
 #progress-sync-panel p { margin: .4rem 0; }
 #package-sync { margin-top: .6rem; padding-top: .5rem; border-top: 1px solid var(--line); }

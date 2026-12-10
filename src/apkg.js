@@ -16,7 +16,7 @@ function rows(db, sql) {
   return db.exec({ sql, rowMode: 'object', returnValue: 'resultRows' });
 }
 
-function openCollection(sqlite, bytes) {
+export function openCollection(sqlite, bytes, writable = false) {
   const { capi, wasm } = sqlite;
   const db = new sqlite.oo1.DB(':memory:');
   try {
@@ -32,7 +32,7 @@ function openCollection(sqlite, bytes) {
     if (!memory) throw new Error('APKGを開くためのメモリが不足しています。');
     wasm.heap8u().set(bytes, memory);
     db.checkRc(capi.sqlite3_deserialize(db.pointer, 'main', memory, bytes.length, bytes.length,
-      capi.SQLITE_DESERIALIZE_FREEONCLOSE | capi.SQLITE_DESERIALIZE_READONLY));
+      capi.SQLITE_DESERIALIZE_FREEONCLOSE | (writable ? capi.SQLITE_DESERIALIZE_RESIZEABLE : capi.SQLITE_DESERIALIZE_READONLY)));
     return db;
   } catch (error) {
     db.close();
@@ -92,7 +92,7 @@ function mediaIndex(bytes, names) {
   return files;
 }
 
-function standaloneSqlite(bytes) {
+export function standaloneSqlite(bytes) {
   if (decoder.decode(bytes.subarray(0, 16)) !== 'SQLite format 3\0') {
     throw new Error('APKGに有効なカードデータがありません。');
   }

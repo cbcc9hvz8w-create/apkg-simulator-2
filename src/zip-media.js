@@ -1,4 +1,4 @@
-import { BlobReader, ZipReader, Uint8ArrayWriter } from '@zip.js/zip.js';
+import { BlobReader, BlobWriter, ZipReader, Uint8ArrayWriter } from '@zip.js/zip.js';
 
 export async function openZip(file) {
   const reader = new ZipReader(file instanceof Blob ? new BlobReader(file) : file, { useWebWorkers: false });
@@ -12,6 +12,7 @@ export async function openZip(file) {
     return {
       names: new Set(entries.keys()),
       read: name => entries.get(name)?.getData(new Uint8ArrayWriter(), { checkSignature: true }),
+      readBlob: name => entries.get(name)?.getData(new BlobWriter(), { checkSignature: true }),
       close: () => reader.close(),
     };
   } catch (error) {

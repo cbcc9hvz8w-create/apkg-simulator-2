@@ -1,0 +1,141 @@
+"""Edit, export, and reopen an APKG using Anki 25.09."""
+from contextlib import closing
+from functools import partial
+from hashlib import sha256
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+import re
+from tempfile import TemporaryDirectory
+from threading import Thread
+import sys
+
+from anki import buildinfo
+from anki.collection import Collection
+from anki.import_export_pb2 import (
+    ExportAnkiPackageOptions, ExportLimit, ImportAnkiPackageOptions, ImportAnkiPackageRequest,
+)
+from playwright.sync_api import expect, sync_playwright
+from browser_helpers import click_study_tool, start_from_library
+
+ROOT = Path(__file__).resolve().parents[1]
+engine = sys.argv[1]
+launch = {'executable_path': '/usr/bin/chromium', 'args': ['--no-sandbox']} if engine == 'chromium' else {}
+
+
+class QuietServer(SimpleHTTPRequestHandler):
+    def log_message(self, *_args):
+        pass
+
+
+def load(collection, source):
+    collection.import_anki_package(ImportAnkiPackageRequest(
+        package_path=str(source),
+        options=ImportAnkiPackageOptions(with_scheduling=True, with_deck_configs=True),
+    ))
+
+
+def snapshot(collection):
+    return (
+        {guid: (note_id, model, fields, tags) for guid, note_id, model, fields, tags
+         in collection.db.all('SELECT guid,id,mid,flds,tags FROM notes')},
+        collection.db.all('SELECT id,nid,ord,type,queue,due,ivl,factor,reps,lapses,left FROM cards ORDER BY id'),
+        collection.db.all('SELECT * FROM revlog ORDER BY id'),
+        {path.name: sha256(path.read_bytes()).hexdigest() for path in Path(collection.media.dir()).iterdir()},
+    )
+
+
+assert buildinfo.version == '25.09', buildinfo.version
+with TemporaryDirectory() as temp, ThreadingHTTPServer(
+    ('127.0.0.1', 0), partial(QuietServer, directory=ROOT / 'dist'),
+) as server, sync_playwright() as playwright:
+    directory = Path(temp)
+    legacy = ROOT / 'test/fixtures/legacy.apkg'
+    modern = directory / 'modern.apkg'
+    replacement = directory / 'replacement.png'
+    # A valid, deliberately changed one-pixel PNG.
+    replacement.write_bytes(bytes.fromhex(
+        '89504e470d0a1a0a0000000d4948445200000001000000010802000000907753de'
+        '0000000c49444154789c63606060000000040001f61738550000000049454e44ae426082'
+    ))
+    with closing(Collection(str(directory / 'seed.anki2'))) as seed:
+        load(seed, legacy)
+        seed.export_anki_package(
+            out_path=str(modern),
+            options=ExportAnkiPackageOptions(with_scheduling=True, with_deck_configs=True, with_media=True, legacy=False),
+            limit=ExportLimit(deck_id=seed.decks.id('APKG round trip', create=False)),
+        )
+    Thread(target=server.serve_forever, daemon=True).start()
+    browser = getattr(playwright, engine).launch(**launch)
+    url = sys.argv[2] if len(sys.argv) > 2 else f'http://127.0.0.1:{server.server_port}/'
+    for source in (legacy, modern):
+        original = sha256(source.read_bytes()).digest()
+        page = browser.new_page(viewport={'width': 1280, 'height': 960}, has_touch=True, accept_downloads=True,
+                                ignore_https_errors=engine == 'chromium')
+        page.set_default_timeout(10000)
+        page.goto(url)
+        page.locator('#file').set_input_files(source)
+        start_from_library(page)
+        page.locator('#study-edit').click()
+        expect(page.locator('#card-fields textarea').first).to_have_value(re.compile('Round trip question'))
+        changed_front = '書き出し確認 <img src="roundtrip.png">'
+        page.locator('#card-fields textarea').first.fill(changed_front)
+        page.get_by_role('button', name='カードを保存', exact=True).click()
+        expect(page.locator('#card-browser')).to_be_hidden()
+        expect(page.frame_locator('#card').locator('body')).to_contain_text('書き出し確認')
+        page.locator('#cards-button').click()
+        page.locator('#select-study-cards').click()
+        page.locator('#card-results input[type="checkbox"]').first.check()
+        page.locator('#add-card-tags').click()
+        page.locator('#card-tags-input').fill('書き出し確認')
+        page.locator('#apply-card-tags').click()
+        expect(page.locator('#card-results')).to_contain_text('書き出し確認')
+        page.locator('#card-browser').get_by_role('button', name='閉じる', exact=True).click()
+        click_study_tool(page, '演習設定')
+        page.locator('#open-media-manager').click()
+        with page.expect_file_chooser() as chooser:
+            page.get_by_role('button', name='roundtrip.pngを置換', exact=True).click()
+        chooser.value.set_files(replacement)
+        expect(page.locator('#media-change-status')).to_have_text('「roundtrip.png」を置換しました。')
+        page.locator('#back-from-media-manager').click()
+        page.locator('#close-options').click()
+        page.locator('#back-to-library').click()
+        page.locator('#library').get_by_role('button', name=re.compile('のデッキオプション$')).click()
+        page.locator('#rename-deck').click()
+        page.locator('#rename-deck-name').fill('書き出したデッキ')
+        page.get_by_role('button', name='名前を保存', exact=True).click()
+        expect(page.locator('#rename-deck-dialog')).to_be_hidden()
+        page.locator('#close-options').click()
+        page.locator('#library-settings').click()
+        page.locator('#apkg-export-tools summary').click()
+        page.locator('#prepare-apkg-export').click()
+        expect(page.locator('#apkg-export-status')).to_have_text('APKGを保存できます。', timeout=20000)
+        with page.expect_download() as event:
+            page.locator('#download-apkg-export').click()
+        output = directory / f'{source.stem}-exported.apkg'
+        assert event.value.suggested_filename == f'{source.stem} - 書き出し.apkg'
+        event.value.save_as(output)
+        assert sha256(source.read_bytes()).digest() == original
+        with closing(Collection(str(directory / f'{source.stem}-before.anki2'))) as before, closing(
+            Collection(str(directory / f'{source.stem}-after.anki2'))
+        ) as after:
+            load(before, source)
+            load(after, output)
+            notes, cards, log, media = snapshot(before)
+            exported_notes, exported_cards, exported_log, exported_media = snapshot(after)
+            assert notes.keys() == exported_notes.keys()
+            for guid, (note_id, model, fields, tags) in notes.items():
+                expected_fields = (changed_front + '\x1f' + fields.split('\x1f')[1]
+                                   if fields.startswith('Round trip question') else fields)
+                expected_tags = set(tags.split()) | ({'書き出し確認'} if expected_fields != fields else set())
+                assert exported_notes[guid][:3] == (note_id, model, expected_fields)
+                assert set(exported_notes[guid][3].split()) == expected_tags
+            assert cards == exported_cards and log == exported_log
+            assert media.keys() == exported_media.keys()
+            assert media['roundtrip.wav'] == exported_media['roundtrip.wav']
+            assert exported_media['roundtrip.png'] == sha256(replacement.read_bytes()).hexdigest()
+            for name in ('new', 'lapse', 'rev'):
+                before_id = before.decks.id('APKG round trip', create=False)
+                after_id = after.decks.id('書き出したデッキ', create=False)
+                assert before.decks.config_dict_for_deck_id(before_id)[name] == after.decks.config_dict_for_deck_id(after_id)[name]
+        page.close()
+        print(f'{engine}: {source.stem} APKG downloaded and verified in Anki {buildinfo.version}.')

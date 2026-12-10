@@ -1,6 +1,7 @@
 import { studyOptionKeys } from '../sync/study-options.mjs';
 import { apiBase, canonicalAppUrl, isFormerSyncApp } from './sync-location.js';
 import { importApkg } from './import-apkg.js';
+import { exportApkg } from './export-apkg.js';
 import { packageMedia } from './zip-media.js';
 import { ArchiveReader } from './archive-reader.js';
 import { cardMediaFaces, followCardLinks, openCardLink, showCard } from './render.js';
@@ -459,7 +460,7 @@ async function importFile(chosen, expectedId, download) {
   status.textContent = 'カードを端末に保存しています。';
   let archive;
   if (download) archive = { id, size: chosen.size, account: download.account };
-  else if (collection.mediaIndex.size || cloudSyncEnabled) {
+  else {
     archive = await saveArchive(id, chosen, (saved, total) => {
       status.textContent = `端末に保存しています（${Math.floor(saved / total * 100)}％）`;
     });
@@ -1083,6 +1084,36 @@ const progressFileTools = document.querySelector('#progress-file-tools');
 const progressFileStatus = document.querySelector('#progress-file-status');
 const progressFileInput = document.querySelector('#progress-file-load');
 const progressFileDownload = document.querySelector('#progress-file-download');
+const apkgExportTools = document.querySelector('#apkg-export-tools');
+const apkgExportStatus = document.querySelector('#apkg-export-status');
+const apkgExportDownload = document.querySelector('#download-apkg-export');
+const apkgExportPrepare = document.querySelector('#prepare-apkg-export');
+
+function resetApkgExportDownload() {
+  const previousUrl = apkgExportDownload.getAttribute('href');
+  if (previousUrl) URL.revokeObjectURL(previousUrl);
+  apkgExportDownload.removeAttribute('href');
+  apkgExportDownload.hidden = true;
+}
+
+apkgExportPrepare.addEventListener('click', () => run(async () => {
+  if (!state || studying) return;
+  resetApkgExportDownload();
+  apkgExportPrepare.disabled = true;
+  apkgExportStatus.textContent = 'APKGを書き出しています。';
+  try {
+    const blob = await exportApkg(state, percent => {
+      apkgExportStatus.textContent = `APKGを書き出しています（${percent}％）。`;
+    });
+    if (!toolsDialog.open) return;
+    apkgExportDownload.href = URL.createObjectURL(blob);
+    apkgExportDownload.download = state.filename.replace(/\.apkg$/i, '') + ' - 書き出し.apkg';
+    apkgExportDownload.hidden = false;
+    apkgExportStatus.textContent = 'APKGを保存できます。';
+  } finally {
+    apkgExportPrepare.disabled = false;
+  }
+}, apkgExportStatus));
 
 function resetProgressFileDownload() {
   const previousUrl = progressFileDownload.getAttribute('href');
@@ -1118,10 +1149,14 @@ progressFileInput.addEventListener('change', () => {
 });
 
 toolsDialog.addEventListener('close', resetProgressFileDownload);
+toolsDialog.addEventListener('close', resetApkgExportDownload);
 
 function openTools(title) {
   if (busy || dialogOpen()) return;
   progressFileTools.hidden = !state || studying;
+  apkgExportTools.hidden = !state || studying;
+  apkgExportTools.open = false;
+  apkgExportStatus.textContent = '';
   suspendCardButton.hidden = !studying || !current;
   progressFileTools.open = false;
   progressFileStatus.textContent = '';
