@@ -9,8 +9,8 @@
   <meta name="apple-mobile-web-app-title" content="APKG 新版">
   <meta name="theme-color" content="#f4f5f7">
   <title>APKG Simulator 新版</title>
-  <script type="module" crossorigin src="./assets/index-UiWXPRjc.js"></script>
-  <link rel="stylesheet" crossorigin href="./assets/index-DwV9d1uL.css">
+  <script type="module" crossorigin src="./assets/index-B4bHQky3.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-DelglRUC.css">
 </head>
 <body>
   <header id="library-toolbar">
@@ -252,6 +252,12 @@
           <h3 id="daily-limits-heading">1日の上限</h3>
           <label><span>新規カード/日<small>0は無制限</small></span><span><input id="limit-new" inputmode="numeric" aria-label="新規カードの上限"> 枚</span></label>
           <label><span>復習カード/日<small>0は無制限</small></span><span><input id="limit-review" inputmode="numeric" aria-label="復習カードの上限"> 枚</span></label>
+          <fieldset id="daily-limits-today">
+            <legend>今日だけ</legend>
+            <p id="daily-limits-today-help">空欄なら通常の上限を使います。午前4時に通常の上限へ戻ります。</p>
+            <label><span>新規カード</span><span><input id="limit-new-today" inputmode="numeric" aria-label="今日だけの新規カードの上限" aria-describedby="daily-limits-today-help"> 枚</span></label>
+            <label><span>復習カード</span><span><input id="limit-review-today" inputmode="numeric" aria-label="今日だけの復習カードの上限" aria-describedby="daily-limits-today-help"> 枚</span></label>
+          </fieldset>
         </section>
         <section class="options-card" aria-labelledby="extra-interval-heading">
           <h3 id="extra-interval-heading">その他の間隔</h3>
