@@ -9,8 +9,8 @@
   <meta name="apple-mobile-web-app-title" content="APKG 新版">
   <meta name="theme-color" content="#f4f5f7">
   <title>APKG Simulator 新版</title>
-  <script type="module" crossorigin src="./assets/index-LNzd9WMS.js"></script>
-  <link rel="stylesheet" crossorigin href="./assets/index-hoZOJbMW.css">
+  <script type="module" crossorigin src="./assets/index-BuSUMQhb.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-DdAgKIAr.css">
 </head>
 <body>
   <header id="library-toolbar">
@@ -461,10 +461,14 @@
         <div><dt>全カード</dt><dd id="history-card-count"></dd></div>
         <div><dt>新規</dt><dd id="history-new"></dd></div>
         <div><dt>習得中・再習得中</dt><dd id="history-learning"></dd></div>
+        <div><dt>期限を迎えた復習</dt><dd id="history-due"></dd></div>
+        <div><dt>若いカード</dt><dd id="history-young"></dd></div>
+        <div><dt>成熟（21日以上）</dt><dd id="history-mature"></dd></div>
         <div><dt>一時停止</dt><dd id="history-suspended"></dd></div>
         <div><dt>期間内の正答率</dt><dd id="history-accuracy"></dd></div>
         <div><dt>全期間の採点回数</dt><dd id="history-total"></dd></div>
         <div><dt>期間内の平均回答時間</dt><dd id="history-average-time"></dd></div>
+        <div><dt>期間内の合計回答時間</dt><dd id="history-total-time"></dd></div>
       </dl>
       <section class="history-section" aria-labelledby="history-ratings-title">
         <h3 id="history-ratings-title">回答ボタン</h3>
@@ -482,6 +486,15 @@
         <h3 id="history-records-title">全期間の回答履歴</h3>
         <ol id="history-list"></ol>
         <button id="more-history" type="button" hidden>さらに表示</button>
+        <div id="history-clear-actions" hidden>
+          <button id="prepare-clear-history" type="button" aria-expanded="false" aria-controls="confirm-clear-history">回答履歴を削除</button>
+          <div id="confirm-clear-history" role="group" aria-label="回答履歴の削除を確認" hidden>
+            <p id="clear-history-target"></p>
+            <button id="cancel-clear-history" type="button">キャンセル</button>
+            <button id="clear-history" type="button">削除する</button>
+          </div>
+          <p id="clear-history-status" role="status"></p>
+        </div>
       </section>
     </div>
   </dialog>
