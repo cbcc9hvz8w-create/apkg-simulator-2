@@ -984,10 +984,11 @@ listenForGamepad({
 });
 document.addEventListener('visibilitychange', () => { if (state && !current && !document.hidden) update(); });
 
-const scheduleProgressSync = setupProgressSync(toolsDialog, async (key, background) => {
+async function syncCurrentProgress(key, background, receivedId) {
   if (busy) return undefined;
   if (!state) return 'no-deck';
   const id = state.id;
+  if (receivedId && receivedId !== id) return 'download-pending';
   return synchronizeProgress(id, state.collection.cards, key, async (revision, checkpoint, snapshot) => {
     if (busy || state?.id !== id || (background && (studying || dialogOpen() || document.hidden))) return false;
     busy = true;
@@ -1001,8 +1002,11 @@ const scheduleProgressSync = setupProgressSync(toolsDialog, async (key, backgrou
       busy = false;
       drainImport();
     }
-  });
-}, () => Boolean(state && !busy && !dialogOpen()), {
+  }, { downloadOnly: Boolean(receivedId) });
+}
+
+const scheduleProgressSync = setupProgressSync(toolsDialog, syncCurrentProgress,
+    () => Boolean(state && !busy && !dialogOpen()), {
   packageInUse: () => state,
   async importPackage(download, id) {
     if (busy) throw new Error('処理が完了してからもう一度お試しください。');
@@ -1014,6 +1018,7 @@ const scheduleProgressSync = setupProgressSync(toolsDialog, async (key, backgrou
       drainImport();
     }
   },
+  restoreProgress: (id, key) => syncCurrentProgress(key, false, id),
 });
 
 

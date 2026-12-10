@@ -39,7 +39,7 @@ async function call(path, options) {
   }
 }
 
-export async function synchronizeProgress(id, cards, key, applyDownload) {
+export async function synchronizeProgress(id, cards, key, applyDownload, { downloadOnly = false } = {}) {
   if (!isSyncKey(key)) return 'key-required';
   const account = await syncKeyId(key);
   const local = await readSyncSnapshot(id);
@@ -64,6 +64,7 @@ export async function synchronizeProgress(id, cards, key, applyDownload) {
   if (plan === 'conflict') return 'conflict';
 
   if (plan === 'upload') {
+    if (downloadOnly) return 'unchanged';
     const saved = await call(route, {
       method: 'PUT', headers: { ...accountHeader, 'Content-Type': 'application/json' },
       body: JSON.stringify({ revision: remote.revision, snapshot: local.snapshot }),

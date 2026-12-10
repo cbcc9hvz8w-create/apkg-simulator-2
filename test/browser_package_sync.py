@@ -65,6 +65,14 @@ with TemporaryDirectory() as temporary, Popen(command, stdout=PIPE, text=True,
         expect(sender.locator('#library-current')).to_be_visible(timeout=120_000)
         panel = open_panel(sender)
         key = set_key(panel)
+        sender.locator('#study-tools-dialog').get_by_role('button', name='閉じる', exact=True).click()
+        start_from_library(sender)
+        sender.get_by_role('button', name='答えを表示').click()
+        sender.locator('[data-grade="again"]').click()
+        expect(sender.locator('#reveal')).to_be_visible()
+        sender.get_by_role('button', name='← 一覧', exact=True).click()
+        panel = open_panel(sender)
+        expect(panel.locator('#progress-sync-status')).to_have_text('この端末の学習記録を同期しました。')
         section = panel.locator('#package-sync')
         section.locator('summary').click()
         send = section.get_by_role('button', name='このAPKGを送る')
@@ -98,7 +106,7 @@ with TemporaryDirectory() as temporary, Popen(command, stdout=PIPE, text=True,
         files.locator('summary').click()
         files.get_by_role('button', name='受け取れるAPKGを表示').click()
         files.get_by_role('button', name='受け取る', exact=True).click()
-        expect(files.locator('#package-sync-status')).to_have_text('APKGを受け取り、デッキ一覧に追加しました。', timeout=180_000)
+        expect(files.locator('#package-sync-status')).to_have_text('APKGを受け取り、別の端末の学習記録も反映しました。', timeout=180_000)
         with urlopen(url + 'test/file-parts', timeout=2) as response:
             assert json.load(response)['GET'] == list(range(count)), 'A saved part was received again'
         receiver.locator('#study-tools-dialog').get_by_role('button', name='閉じる', exact=True).click()
@@ -113,8 +121,18 @@ with TemporaryDirectory() as temporary, Popen(command, stdout=PIPE, text=True,
         })''') == digest
         start_from_library(receiver)
         card = receiver.frame_locator('#card').locator('body')
+        receiver.locator('#study-tools').click()
+        receiver.get_by_role('button', name='学習履歴', exact=True).click()
+        expect(receiver.locator('#history-total')).to_have_text('1回')
+        receiver.locator('#history-dialog').get_by_role('button', name='閉じる', exact=True).click()
+        for _ in range(2):
+            if card.get_by_role('img', name='Synthetic test image').count():
+                break
+            receiver.get_by_role('button', name='答えを表示').click()
+            receiver.locator('[data-grade="good"]').click()
+            expect(card).to_have_attribute('data-apkg-face', 'question')
         expect(card.get_by_role('img', name='Synthetic test image')).to_have_js_property('naturalWidth', 1)
-        print(f'{engine}: {fixture.stat().st_size} bytes across {count} parts; upload and download resumed; SHA-256 and media matched.')
+        print(f'{engine}: {fixture.stat().st_size} bytes across {count} parts; resumed transfer with verified media and automatically restored progress.')
         browser.close()
     finally:
         server.terminate()

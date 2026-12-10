@@ -93,7 +93,7 @@ async function receivePackage(metadata, key, report) {
   return { file, account, total };
 }
 
-export function setupPackageSync(panel, { key, packageInUse, importPackage, transferState, canStart }) {
+export function setupPackageSync(panel, { key, packageInUse, importPackage, restoreProgress, transferState, canStart }) {
   const send = panel.querySelector('#package-sync-send');
   const refresh = panel.querySelector('#package-sync-list');
   const receive = panel.querySelector('#package-sync-receive');
@@ -149,7 +149,22 @@ export function setupPackageSync(panel, { key, packageInUse, importPackage, tran
       if (error.code === 'package_mismatch') await clearDownloadParts(download.account, entry.id, download.total);
       throw error;
     }
-    status.textContent = 'APKGを受け取り、デッキ一覧に追加しました。';
+    status.textContent = 'APKGを受け取り、学習記録を確認しています。';
+    const saved = 'APKGを受け取り、デッキ一覧に追加しました。';
+    try {
+      const result = await restoreProgress(entry.id, key());
+      if (result === 'downloaded') {
+        status.textContent = 'APKGを受け取り、別の端末の学習記録も反映しました。';
+      } else if (result === 'conflict' || result === 'account-changed') {
+        status.textContent = saved + ' この端末の学習記録は保持しました。';
+      } else if (result === 'unchanged') {
+        status.textContent = saved;
+      } else {
+        status.textContent = saved + ' 学習記録は上のボタンから同期できます。';
+      }
+    } catch {
+      status.textContent = saved + ' 学習記録は上のボタンから同期できます。';
+    }
   }));
   return () => {
     entries.clear();
