@@ -7,7 +7,7 @@
   <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="APKG 新版">
-  <meta name="theme-color" content="#f9f8f4">
+  <meta name="theme-color" content="#f4f5f7">
   <title>APKG Simulator 新版</title>
   <script type="module" src="/src/app.js"></script>
 </head>
@@ -28,10 +28,11 @@
       <h2 id="library-title">デッキ</h2>
       <p id="library-summary" hidden></p>
       <p id="library-empty">「.apkgを読み込む」から、Ankiで書き出したデッキを読み込めます。</p>
-      <ul id="library-packages" hidden></ul>
       <div id="library-current" hidden>
         <div class="library-heading">
-          <h3 id="library-package-title"></h3>
+          <label id="library-package-picker" hidden>読込済みのAPKG
+            <select id="library-packages"></select>
+          </label>
           <button id="library-resume" type="button" hidden>続きから演習</button>
         </div>
         <p data-deck-status role="status"></p>
@@ -120,6 +121,13 @@
       <button id="settings" type="button">演習設定</button>
       <button id="gamepad-button" type="button" hidden>ゲームパッド</button>
       <button id="study-update" type="button" hidden>更新確認</button>
+      <button id="viewport-report-button" type="button">表示診断</button>
+      <details id="viewport-report" hidden>
+        <summary>画面サイズの記録</summary>
+        <textarea id="viewport-report-text" rows="6" readonly aria-label="画面サイズの記録"></textarea>
+        <button id="viewport-report-copy" type="button">コピー</button>
+        <p id="viewport-report-status" role="status"></p>
+      </details>
     </div>
   </dialog>
   <dialog id="pause-dialog" class="study-dialog" aria-labelledby="pause-title">

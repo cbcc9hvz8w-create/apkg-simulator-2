@@ -1,0 +1,62 @@
+export function setupViewportReport(dialog) {
+  const panel = dialog.querySelector('#viewport-report');
+  const output = dialog.querySelector('#viewport-report-text');
+  const status = dialog.querySelector('#viewport-report-status');
+  const records = [];
+  const timestamp = new Intl.DateTimeFormat('ja-JP', { dateStyle: 'short', timeStyle: 'medium', timeZone: 'Asia/Tokyo' });
+  let scheduled;
+  let lastMeasure;
+
+  function sample(source) {
+    cancelAnimationFrame(scheduled);
+    scheduled = requestAnimationFrame(() => {
+      const root = document.documentElement;
+      const visual = window.visualViewport;
+      const round = value => Number.isFinite(value) ? Math.round(value) : null;
+      const measurement = {
+        view: document.body.dataset.view,
+        display: matchMedia('(display-mode: standalone)').matches || navigator.standalone ? 'ホーム画面' : 'ブラウザ',
+        screen: [screen.width, screen.height],
+        window: [innerWidth, innerHeight],
+        viewport: [root.clientWidth, root.clientHeight],
+        visual: visual ? [round(visual.width), round(visual.height), round(visual.offsetLeft), round(visual.offsetTop), visual.scale] : null,
+        body: [round(document.body.getBoundingClientRect().width), document.body.scrollWidth],
+      };
+      const key = JSON.stringify(measurement);
+      if (lastMeasure === key) return;
+      lastMeasure = key;
+      records.push({ jst: timestamp.format(new Date()), source, ...measurement });
+      if (records.length > 16) records.shift();
+      if (panel.open) output.value = records.map(record => JSON.stringify(record)).join('\n');
+    });
+  }
+
+  for (const event of ['resize', 'orientationchange', 'pageshow']) window.addEventListener(event, () => sample(event));
+  window.visualViewport?.addEventListener('resize', () => sample('visual resize'));
+  window.visualViewport?.addEventListener('scroll', () => sample('visual scroll'));
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) sample('visible');
+  });
+  dialog.querySelector('#viewport-report-button').addEventListener('click', () => {
+    panel.hidden = false;
+    panel.open = true;
+    output.value = records.map(record => JSON.stringify(record)).join('\n');
+    status.textContent = '';
+    sample('report');
+  });
+  dialog.querySelector('#viewport-report-copy').addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(output.value);
+      status.textContent = '画面サイズの記録をコピーしました。';
+    } catch {
+      output.focus();
+      output.select();
+      status.textContent = '記録を選択しました。コピーしてください。';
+    }
+  });
+  sample('start');
+  return source => {
+    document.documentElement.dataset.surface = document.body.dataset.view;
+    sample(source);
+  };
+}

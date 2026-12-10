@@ -22,6 +22,7 @@ import { setupGamepadSettings } from './gamepad-settings.js';
 import { formatRemaining, sprintBlocksStudy, sprintRemaining, startSprint, toggleSprint } from './sprint.js';
 import { setupAppUpdate } from './app-update.js';
 import { setupStudyCardInput } from './study-card-input.js';
+import { setupViewportReport } from './viewport-report.js';
 import { setupCardTextScale } from './card-text-scale.js';
 import './app.css';
 
@@ -108,6 +109,7 @@ let toastTimer;
 let sprintTimer;
 let availablePackages = [];
 let studying = history.state?.apkgStudy === true;
+const reportViewport = setupViewportReport(document.querySelector('#study-tools-dialog'));
 let savedScroll;
 
 function updateView(next) {
@@ -117,6 +119,7 @@ function updateView(next) {
   library.hidden = next;
   studyPanel.hidden = !next;
   controls.hidden = !next;
+  reportViewport('view');
 }
 
 function updateSprint() {
@@ -453,28 +456,18 @@ const libraryRows = setupDeckLibrary(library, selected => run(async () => {
   if (selected) openOptions();
 });
 const libraryPackages = document.querySelector('#library-packages');
+const libraryPackagePicker = document.querySelector('#library-package-picker');
 
 function renderLibrary() {
   status.textContent = '';
   document.querySelector('#library-empty').hidden = Boolean(state);
   document.querySelector('#library-current').hidden = !state;
   if (!state) return;
-  libraryPackages.hidden = availablePackages.length < 2;
-  libraryPackages.replaceChildren(...availablePackages.map(({ id, name }) => {
-    const row = document.createElement('li');
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.textContent = name;
-    button.dataset.packageId = id;
-    button.disabled = id === state.id;
-    row.append(button);
-    return row;
-  }));
-  const packageTitle = document.querySelector('#library-package-title');
-  packageTitle.textContent = state.filename;
-  packageTitle.hidden = availablePackages.length < 2;
+  libraryPackagePicker.hidden = availablePackages.length < 2;
+  libraryPackages.replaceChildren(...availablePackages.map(({ id, name }) => new Option(name, id)));
+  libraryPackages.value = state.id;
   resumeStudy.hidden = !Object.keys(state.progress).length && !state.settings.scope && !state.settings.studyPosition && !state.settings.filteredStudy;
-  packageTitle.parentElement.hidden = packageTitle.hidden && resumeStudy.hidden;
+  libraryPackagePicker.parentElement.hidden = libraryPackagePicker.hidden && resumeStudy.hidden;
   const entry = deckListState();
   const collection = { ...entry.collection, cards: entry.cards };
   const now = Date.now();
@@ -486,12 +479,12 @@ function renderLibrary() {
   } });
   const summary = document.querySelector('#library-summary');
   summary.hidden = false;
-  summary.textContent = `${totals.decks.toLocaleString('ja-JP')}デッキ · 全${totals.cards.toLocaleString('ja-JP')}枚`;
+  summary.textContent = `表示中 ${totals.decks.toLocaleString('ja-JP')}デッキ · ${totals.cards.toLocaleString('ja-JP')}枚`;
 }
 
-libraryPackages.addEventListener('click', event => {
-  const id = event.target.closest('button[data-package-id]')?.dataset.packageId;
-  if (id) run(() => openPackage(id));
+libraryPackages.addEventListener('change', () => {
+  const id = libraryPackages.value;
+  if (id && id !== state?.id) run(() => openPackage(id));
 });
 resumeStudy.addEventListener('click', () => { if (state && !busy) resumeFromLibrary(true); });
 document.querySelector('#clear-filtered-study').addEventListener('click', () => run(async () => {
