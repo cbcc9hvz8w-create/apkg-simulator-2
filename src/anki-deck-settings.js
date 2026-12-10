@@ -7,7 +7,8 @@ const newDisplayOrders = ['template', 'gather-order', 'template-random', 'random
 const reviewMixes = ['mix', 'review-first', 'new-first'];
 const interdayMixes = ['mix', 'after', 'before'];
 const reviewOrders = {
-  0: 'due', 1: 'due-then-deck', 2: 'deck-then-due', 3: 'short-interval', 4: 'long-interval', 8: 'random',
+  0: 'due', 1: 'due-then-deck', 2: 'deck-then-due', 3: 'short-interval', 4: 'long-interval',
+  5: 'ease-low', 6: 'ease-high', 7: 'recall-low', 8: 'random', 9: 'added', 10: 'reverse-added', 11: 'recall-high',
 };
 
 function valuesById(rows, parse) {
@@ -28,6 +29,10 @@ function float32(fields, field) {
   const value = fields.get(field)?.at(-1);
   if (!(value instanceof Uint8Array) || value.byteLength !== 4) return undefined;
   return new DataView(value.buffer, value.byteOffset, value.byteLength).getFloat32(0, true);
+}
+
+function initialEaseFactor(value) {
+  return Number.isFinite(value) && value >= 1300 && value <= 65535 ? Math.round(value) : 2500;
 }
 
 function validSteps(values) {
@@ -66,6 +71,7 @@ export function modernDeckSettings(decks, presets) {
       name: row.name, learn: steps(fields, 1), relearn: steps(fields, 2),
       newLimit: numeric(fields, 9) ?? 0, reviewLimit: numeric(fields, 10) ?? 0,
       good: numeric(fields, 18), easy: numeric(fields, 19),
+      initialEase: initialEaseFactor(Math.round(float32(fields, 11) * 1000)),
       answerTimer: {
         showTimer: Boolean(numeric(fields, 25)),
         stopTimerOnAnswer: Boolean(numeric(fields, 38)),
@@ -89,6 +95,7 @@ export function legacyDeckSettings(decks, presets) {
   })), valuesById(presets, row => ({
     name: row.name, learn: validSteps(row.new?.delays), relearn: validSteps(row.lapse?.delays),
     newLimit: row.new?.perDay, reviewLimit: row.rev?.perDay, good: row.new?.ints?.[0], easy: row.new?.ints?.[1],
+    initialEase: initialEaseFactor(row.new?.initialFactor),
     answerTimer: {
       showTimer: Number.isInteger(row.timer) ? row.timer !== 0 : undefined,
       stopTimerOnAnswer: row.stopTimerOnAnswer,

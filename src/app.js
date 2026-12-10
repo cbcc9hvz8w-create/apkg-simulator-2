@@ -459,7 +459,8 @@ async function gradeCard(grade) {
     const now = Date.now();
     const learning = Boolean(cardKind(current, state.progress));
     const plan = gradePlan(options, current, previous, grade, now);
-    const marked = recordGrade({ progress: state.progress, id: current.id, grade, now, learning, ...plan });
+    const initialEase = state.collection.originalDeckSettings?.get(current.deckId)?.initialEase;
+    const marked = recordGrade({ progress: state.progress, id: current.id, grade, now, learning, card: current, initialEase, ...plan });
     const interdayMix = studyOptions.forDeck(state.settings.scope).interdayMix ?? 'deck';
     const daily = recordDailyAnswer(state.daily, current, previous, now, {
       sharedReviewLimit: state.settings.newCardsIgnoreReviewLimit === false,

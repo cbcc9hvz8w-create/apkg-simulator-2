@@ -230,6 +230,17 @@ test('shared hosts keep accounts separate and reject a stale sync write', async 
     assert.equal((await orderingClient(undefined, false)).status, 426);
     assert.equal((await orderingClient({ revision: 20, snapshot: timed }, false)).status, 426);
     assert.deepEqual(await (await orderingClient(undefined, true)).json(), { revision: 20, snapshot: newOrdering });
+    const advancedReview = {
+      ...newOrdering,
+      deckOptions: { ...newOrdering.deckOptions, reviewOrder: 'recall-low' },
+      progress: { ...newOrdering.progress, 42: { ...newOrdering.progress[42], easeFactor: 2300 } },
+    };
+    const reviewClient = (body, version) => request(firstKey, body, origin, true, true, 2, 4, true, version, true, true, true, true);
+    assert.equal((await reviewClient({ revision: 20, snapshot: advancedReview }, 3)).status, 426);
+    assert.equal((await reviewClient({ revision: 20, snapshot: advancedReview }, 4)).status, 200);
+    assert.equal((await reviewClient(undefined, 3)).status, 426);
+    assert.equal((await reviewClient({ revision: 21, snapshot: newOrdering }, 3)).status, 426);
+    assert.deepEqual(await (await reviewClient(undefined, 4)).json(), { revision: 21, snapshot: advancedReview });
   } finally {
     sqlite.close();
   }

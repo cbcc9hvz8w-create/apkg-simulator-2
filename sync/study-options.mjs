@@ -2,6 +2,8 @@ export const maxLearningSteps = 32;
 const presetId = value => typeof value === 'string' &&
   /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(value);
 
+const advancedReviewOrders = ['ease-low', 'ease-high', 'recall-low', 'recall-high', 'added', 'reverse-added'];
+
 const optionChecks = {
   intervals: value => fields(value, ['again', 'hard', 'good', 'easy'], interval),
   learningSteps: steps,
@@ -18,7 +20,8 @@ const optionChecks = {
   interdayMix: value => ['deck', 'mix', 'before', 'after'].includes(value),
   newGather: value => ['simulator', 'deck', 'deck-random-notes', 'lowest', 'highest', 'random-notes', 'random-cards'].includes(value),
   newSort: value => ['gather-order', 'template', 'template-random', 'random-note-template', 'random-card'].includes(value),
-  reviewOrder: value => ['deck', 'due', 'due-then-deck', 'deck-then-due', 'short-interval', 'long-interval', 'random'].includes(value),
+  reviewOrder: value => ['deck', 'due', 'due-then-deck', 'deck-then-due', 'short-interval', 'long-interval', 'random',
+    ...advancedReviewOrders].includes(value),
   burySiblings: value => fields(value, ['new', 'review', 'interday'], checked => typeof checked === 'boolean'),
   optionLabel: value => typeof value === 'string' && value.length <= 80,
   studyPresetId: presetId,
@@ -73,7 +76,9 @@ export function hasDailyLimitOverrides(options) {
 }
 
 export function reviewOrderVersion(options) {
-  const orders = [options?.reviewOrder, ...Object.values(options?.deckStudy ?? {}).map(deck => deck.reviewOrder)];
+  const orders = [options?.reviewOrder, ...Object.values(options?.deckStudy ?? {}).map(deck => deck.reviewOrder),
+    ...Object.values(options?.studyPresets ?? {}).map(preset => preset.reviewOrder)];
+  if (orders.some(order => advancedReviewOrders.includes(order))) return 4;
   if (orders.some(order => order === 'due-then-deck' || order === 'deck-then-due')) return 3;
   if (orders.includes('random')) return 2;
   return orders.some(order => order !== undefined) ? 1 : 0;

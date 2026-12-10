@@ -5,6 +5,8 @@ const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 const IMPORTED_LEARN_AHEAD = 20 * MINUTE;
 const durations = { minute: MINUTE, hour: HOUR, day: DAY };
+const defaultEaseFactor = 2500;
+const reviewEaseChanges = { again: -200, hard: -150, good: 0, easy: 150 };
 const intervalUnits = { m: 'minute', h: 'hour', d: 'day' };
 export const dailyBuckets = ['new', 'review'];
 export const siblingQueues = ['new', 'review', 'interday'];
@@ -115,7 +117,13 @@ export function restoreHidden(record, selected) {
   return ids.length ? { day: record.day, ids } : undefined;
 }
 
-export function recordGrade({ progress, id, grade, now, interval, learning = false, relearning = false, learningStep }) {
+function cardEase(card, attempt, initialEase = defaultEaseFactor) {
+  if (attempt?.easeFactor !== undefined) return attempt.easeFactor;
+  if (card.original.type === 0) return attempt && !isRetry(card, attempt) ? initialEase : 0;
+  return card.original.easeFactor ?? initialEase;
+}
+
+export function recordGrade({ progress, id, grade, now, interval, learning = false, relearning = false, learningStep, card, initialEase }) {
   const delay = interval.amount * durations[interval.unit];
   const due = interval.unit === 'day'
     ? advanceCalendarDay(studyDayStart(now), interval.amount)
@@ -124,6 +132,13 @@ export function recordGrade({ progress, id, grade, now, interval, learning = fal
   const attempt = { grade, answered: now, due, earlyRetry };
   if (learningStep !== undefined) attempt.learningStep = learningStep;
   if (relearning && (learningStep !== undefined || grade === 'again' || earlyRetry)) attempt.relearning = true;
+  if (card) {
+    const prior = progress[id];
+    const previousEase = cardEase(card, prior, initialEase) || initialEase || defaultEaseFactor;
+    const inReview = prior ? !isRetry(card, prior) : card.original.type === 2;
+    if (inReview) attempt.easeFactor = Math.min(65535, Math.max(1300, previousEase + reviewEaseChanges[grade]));
+    else if (relearning || !isRetry(card, attempt)) attempt.easeFactor = previousEase;
+  }
   return {
     progress: { ...progress, [id]: attempt },
     undo: { id, previous: progress[id] },
@@ -293,7 +308,9 @@ function tieKey(review) {
 
 function orderDueReviews(cards, collection, progress, importedAt, now, hidden, order) {
   if (!order || order === 'deck') return cards;
-  const sortByInterval = order === 'short-interval' || order === 'long-interval';
+  const sortByRecall = order === 'recall-low' || order === 'recall-high';
+  const sortByInterval = sortByRecall || order === 'short-interval' || order === 'long-interval';
+  const day = sortByRecall ? studyDayStart(now) : 0;
   const reviews = [];
   const learning = [];
   for (const [index, card] of cards.entries()) {
@@ -311,17 +328,31 @@ function orderDueReviews(cards, collection, progress, importedAt, now, hidden, o
         : due - attempt.answered;
     }
     const modifiedAt = attempt ? Math.floor(attempt.answered / 1000) : card.original.modifiedAt;
-    (isRetry(card, attempt) ? learning : reviews).push({ index, card, due, interval, modifiedAt: modifiedAt ?? 0 });
+    const overdueDays = sortByRecall ? Math.round((day - studyDayStart(due)) / DAY) : 0;
+    // Anki's SM-2 order compares relative overdue time. SQLite sorts NULL
+    // first when the interval is zero, which can occur on a learning card.
+    const recall = interval > 0 ? -(1 + (overdueDays + 0.001) / (interval / DAY)) : -Infinity;
+    (isRetry(card, attempt) ? learning : reviews).push({
+      index, card, due, interval, ease: cardEase(card, attempt), recall, modifiedAt: modifiedAt ?? 0,
+    });
   }
   const ordered = cards.slice();
   const byDue = (a, b) => a.due - b.due;
   const byDeck = deckReviewComparator(collection.decks);
+  const byNote = (a, b) => (a.card.noteId ?? a.card.id) - (b.card.noteId ?? b.card.id);
+  const byTemplate = (a, b) => (a.card.ordinal ?? 0) - (b.card.ordinal ?? 0);
   const byOrder = {
     due: byDue,
     'due-then-deck': (a, b) => byDue(a, b) || byDeck(a, b),
     'deck-then-due': (a, b) => byDeck(a, b) || byDue(a, b),
     'short-interval': (a, b) => a.interval - b.interval,
     'long-interval': (a, b) => b.interval - a.interval,
+    'ease-low': (a, b) => a.ease - b.ease,
+    'ease-high': (a, b) => b.ease - a.ease,
+    'recall-low': (a, b) => a.recall - b.recall,
+    'recall-high': (a, b) => b.recall - a.recall,
+    added: (a, b) => byNote(a, b) || byTemplate(a, b),
+    'reverse-added': (a, b) => byNote(b, a) || byTemplate(a, b),
   }[order];
   const compare = (a, b) => {
     const primary = byOrder?.(a, b);

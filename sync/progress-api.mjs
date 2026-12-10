@@ -24,7 +24,7 @@ export async function syncProgress(request, database, permittedOrigin) {
   const withNewCardOrder = withOptions && url.searchParams.get('newCardOrder') === '1';
   const withAnswerTimer = withOptions && url.searchParams.get('answerTimer') === '1';
   const orderVersion = withOptions ? url.searchParams.get('reviewOrder') : null;
-  const supportedReviewOrder = ['1', '2', '3'].includes(orderVersion) ? Number(orderVersion) : 0;
+  const supportedReviewOrder = ['1', '2', '3', '4'].includes(orderVersion) ? Number(orderVersion) : 0;
   const limitVersion = withOptions ? url.searchParams.get('dayLimits') : null;
   const withDeckLimitOverrides = limitVersion === '4';
   const withSharedReviewLimit = withDeckLimitOverrides || limitVersion === '3';
@@ -34,6 +34,8 @@ export async function syncProgress(request, database, permittedOrigin) {
   const requiresUpdate = snapshot => (!withCards && snapshot.cardChanges) ||
     (!withLearning && usesStepFormat(snapshot)) || (!withRelearning && usesStepFormat(snapshot, true)) ||
     (reviewOrderVersion(snapshot.deckOptions) > supportedReviewOrder) ||
+    (supportedReviewOrder < 4 && (Object.values(snapshot.progress).some(attempt => attempt.easeFactor !== undefined) ||
+      snapshot.reviews.some(entry => entry.easeFactor !== undefined))) ||
     (!withInterday && (hasInterdayMix(snapshot.deckOptions) || snapshot.daily?.interday?.length)) ||
     (!withPresets && snapshot.deckOptions?.studyPresets !== undefined) ||
     (!withNewCardOrder && hasNewCardOrdering(snapshot.deckOptions)) ||
@@ -73,7 +75,7 @@ export async function syncProgress(request, database, permittedOrigin) {
   if (requiresUpdate(snapshot)) return json({ code: 'client_update_required' }, 426);
   if (!withOptions) delete snapshot.deckOptions;
   if (revision > 0 && (!withCards || !withOptions || !withRelearning || !withDeckLimitOverrides ||
-      !withSuspensions || !withInterday || !withPresets || !withAnswerTimer || !withNewCardOrder || supportedReviewOrder < 3)) {
+      !withSuspensions || !withInterday || !withPresets || !withAnswerTimer || !withNewCardOrder || supportedReviewOrder < 4)) {
     const previous = await load();
     if (previous?.revision !== revision) return json({ code: 'stale_revision' }, 409);
     const stored = JSON.parse(previous.snapshot);

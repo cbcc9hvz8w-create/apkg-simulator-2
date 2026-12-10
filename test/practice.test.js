@@ -27,6 +27,18 @@ test('explicit review order uses current intervals and keeps due intraday cards 
   assert.deepEqual(cards.map(card => card.id), [4, 1, 2, 3]);
 });
 
+test('review ease changes once on a lapse and carries through relearning', () => {
+  const card = { id: 4, deckId: 2, original: { type: 2, queue: 2, due: 1, interval: 12, easeFactor: 1500 } };
+  const answer = (progress, grade, options) => recordGrade({ progress, id: card.id, card, grade, now, ...options });
+  const lapse = answer({}, 'again', { relearning: true, interval: { amount: 30, unit: 'minute' } });
+  assert.equal(lapse.progress[4].easeFactor, 1300);
+  const recovered = answer(lapse.progress, 'easy', { relearning: true, interval: { amount: 5, unit: 'day' } });
+  assert.equal(recovered.progress[4].easeFactor, 1300);
+  const later = answer(recovered.progress, 'easy', { interval: { amount: 7, unit: 'day' } });
+  assert.equal(later.progress[4].easeFactor, 1450);
+  assert.equal(undoGrade(later.progress, later.undo)[4].easeFactor, 1300);
+});
+
 test('interday learning uses the review budget before review display order is applied', () => {
   const review = { id: 4, deckId: 2, original: { type: 2, queue: 2, due: -2, interval: 10 } };
   const learning = { id: 5, deckId: 2, original: { type: 1, queue: 3, due: -1 } };

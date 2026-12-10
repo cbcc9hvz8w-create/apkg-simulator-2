@@ -8,6 +8,7 @@ const record = value => value && typeof value === 'object' && !Array.isArray(val
 const ids = value => Array.isArray(value) && value.every(cardId);
 const answer = value => record(value) && grades.has(value.grade) && time(value.answered) && time(value.due) &&
   (value.earlyRetry === undefined || typeof value.earlyRetry === 'boolean') &&
+  (value.easeFactor === undefined || Number.isInteger(value.easeFactor) && value.easeFactor >= 1300 && value.easeFactor <= 65535) &&
   (value.relearning === undefined || typeof value.relearning === 'boolean') &&
   (value.learningStep === undefined || Number.isInteger(value.learningStep) && value.learningStep >= 0 &&
     value.learningStep < maxLearningSteps && value.grade !== 'easy');

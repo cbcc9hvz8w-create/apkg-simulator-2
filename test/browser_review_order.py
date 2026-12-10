@@ -51,6 +51,12 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(QuietServer, directory=ROOT /
         ('random', ['同順位 B', '短い間隔', '同順位 A', '長い間隔', '同順位 C']),
         ('due-then-deck', ['同順位 B', '同順位 C', '同順位 A', '長い間隔', '短い間隔']),
         ('deck-then-due', ['同順位 B', '同順位 C', '短い間隔', '同順位 A', '長い間隔']),
+        ('ease-low', ['同順位 C', '同順位 A', '長い間隔', '同順位 B', '短い間隔']),
+        ('ease-high', ['短い間隔', '同順位 B', '長い間隔', '同順位 A', '同順位 C']),
+        ('recall-low', [*ties, '短い間隔', '長い間隔']),
+        ('recall-high', ['長い間隔', '短い間隔', *ties]),
+        ('added', ['長い間隔', '短い間隔', '同順位 C', '同順位 B', '同順位 A']),
+        ('reverse-added', ['同順位 A', '同順位 B', '同順位 C', '短い間隔', '長い間隔']),
     ]
     for fixture in ('modern', 'legacy'):
         for choice, expected in cases:
