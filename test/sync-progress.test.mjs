@@ -281,17 +281,24 @@ test('older clients cannot download or overwrite FSRS settings and saved memory'
       ...base, deckOptions: { fsrsEnabled: true, fsrsRetention: 0.92 },
       progress: { 42: { grade: 'good', answered: 1, due: 86400000, fsrsMemory: { stability: 3.5, difficulty: 5 } } },
     };
-    const request = (capable, input) => syncProgress(new Request(path + (capable ? '&fsrs=1' : ''), {
+    const request = (version, input) => syncProgress(new Request(path + (version ? '&fsrs=' + version : ''), {
       method: input ? 'PUT' : 'GET', headers, body: input ? JSON.stringify(input) : undefined,
     }), database);
-    assert.equal((await request(false, { revision: 0, snapshot })).status, 426);
-    assert.equal((await request(true, { revision: 0, snapshot })).status, 200);
-    assert.equal((await request(false)).status, 426);
-    assert.equal((await request(false, { revision: 1, snapshot: base })).status, 426);
-    assert.deepEqual(await (await request(true)).json(), { revision: 1, snapshot });
-    const invalid = structuredClone(snapshot);
-    invalid.progress[42].fsrsMemory.difficulty = 0;
-    assert.equal((await request(true, { revision: 1, snapshot: invalid })).status, 422);
+    assert.equal((await request(0, { revision: 0, snapshot })).status, 426);
+    assert.equal((await request(1, { revision: 0, snapshot })).status, 200);
+    assert.equal((await request(0)).status, 426);
+    assert.equal((await request(0, { revision: 1, snapshot: base })).status, 426);
+    assert.deepEqual(await (await request(1)).json(), { revision: 1, snapshot });
+    const withReps = structuredClone(snapshot);
+    withReps.progress[42].fsrsReps = 2;
+    assert.equal((await request(1, { revision: 1, snapshot: withReps })).status, 426);
+    assert.equal((await request(2, { revision: 1, snapshot: withReps })).status, 200);
+    assert.equal((await request(1)).status, 426);
+    assert.equal((await request(1, { revision: 2, snapshot })).status, 426);
+    assert.deepEqual(await (await request(2)).json(), { revision: 2, snapshot: withReps });
+    const invalid = structuredClone(withReps);
+    invalid.progress[42].fsrsReps = -1;
+    assert.equal((await request(2, { revision: 2, snapshot: invalid })).status, 422);
   } finally {
     sqlite.close();
   }

@@ -135,14 +135,18 @@ function cardEase(card, attempt, initialEase = defaultEaseFactor) {
   return card.original.easeFactor ?? initialEase;
 }
 
-export function recordGrade({ progress, id, grade, now, interval, learning = false, relearning = false, learningStep, card, initialEase, fsrsMemory }) {
+export function recordGrade({ progress, id, grade, now, interval, learning = false, relearning = false, learningStep, card, initialEase, fsrsMemory, fsrsReps, dueOffsetSeconds }) {
   const delay = Math.round(interval.amount * durations[interval.unit]);
   const due = interval.unit === 'day'
     ? advanceCalendarDay(studyDayStart(now), interval.amount)
-    : now + delay;
+    : dueOffsetSeconds === undefined ? now + delay : Math.floor(now / 1000) * 1000 + dueOffsetSeconds * 1000;
   const retry = fsrsMemory ? learningStep !== undefined : learningStep !== undefined || grade === 'again' || (grade === 'hard' && learning);
   const earlyRetry = delay < DAY && retry;
-  const attempt = { grade, answered: now, due, earlyRetry, ...(fsrsMemory && { fsrsMemory }) };
+  const previousReps = progress[id]?.fsrsReps;
+  const retainedReps = fsrsReps ?? (previousReps === undefined ? undefined : Math.min(previousReps + 1, 0xffffffff));
+  const attempt = { grade, answered: now, due, earlyRetry,
+    ...(fsrsMemory && { fsrsMemory }), ...(retainedReps !== undefined && { fsrsReps: retainedReps }),
+  };
   if (learningStep !== undefined) attempt.learningStep = learningStep;
   if (relearning && (learningStep !== undefined || grade === 'again' || earlyRetry)) attempt.relearning = true;
   if (card) {

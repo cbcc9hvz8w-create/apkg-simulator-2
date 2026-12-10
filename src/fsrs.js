@@ -1,4 +1,5 @@
 import { FSRSAlgorithm, Rating } from 'ts-fsrs';
+import { ankiIntervalRandom, spreadLearningSeconds, spreadReviewDays } from './anki-interval-spread.js';
 
 const ratings = { again: Rating.Again, hard: Rating.Hard, good: Rating.Good, easy: Rating.Easy };
 const secondsPerDay = 86400;
@@ -85,13 +86,18 @@ export function planFsrsGrade({ settings, originalPreset, card, attempt, grade, 
     return { memory, rawDays: memory.stability * model.interval_modifier };
   };
   const { memory: fsrsMemory, rawDays } = outcome(ratings[grade]);
-  const within = (days, minimum = 1) => clamp(Math.round(days), Math.min(minimum, maximum), maximum);
+  // Counts saved by earlier versions start from the imported repetitions and the known local answer.
+  const fsrsReps = attempt?.fsrsReps ?? Math.min((card.original.reps ?? 0) + Number(Boolean(attempt)), 0xffffffff);
+  const random = ankiIntervalRandom(card.id, fsrsReps);
+  const schedule = { fsrsMemory, fsrsReps: Math.min(fsrsReps + 1, 0xffffffff) };
+  const within = (days, minimum = 1) => spreadReviewDays(days, Math.min(minimum, maximum), maximum, random.fraction);
 
   function reviewInterval() {
     if (phase !== 'review') {
-      return grade === 'easy' ? within(rawDays, within(outcome(Rating.Good).rawDays) + 1) : within(rawDays);
+      return grade === 'easy' ? within(Math.round(rawDays), within(outcome(Rating.Good).rawDays) + 1) : within(Math.round(rawDays));
     }
-    if (grade === 'again') return within(rawDays);
+    // Anki fuzzes an interval from a review failure when leaving relearning.
+    if (grade === 'again') return Math.max(1, Math.round(rawDays));
     const minimum = raw => Math.round(raw) > previousDays ? previousDays + 1 : 1;
     const hardRaw = grade === 'hard' ? rawDays : outcome(Rating.Hard).rawDays;
     const hard = within(hardRaw, minimum(hardRaw));
@@ -117,8 +123,11 @@ export function planFsrsGrade({ settings, originalPreset, card, attempt, grade, 
       const interval = seconds >= rollover
         ? { amount: 1 + Math.floor((seconds - rollover) / secondsPerDay), unit: 'day' }
         : { amount: seconds / 60, unit: 'minute' };
-      return { interval, fsrsMemory, learningStep: step, relearning };
+      return {
+        ...schedule, interval, learningStep: step, relearning,
+        ...(interval.unit === 'minute' && { dueOffsetSeconds: spreadLearningSeconds(seconds, random) }),
+      };
     }
   }
-  return { interval: { amount: reviewInterval(), unit: 'day' }, fsrsMemory, relearning: false };
+  return { ...schedule, interval: { amount: reviewInterval(), unit: 'day' }, relearning: false };
 }

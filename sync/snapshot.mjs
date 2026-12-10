@@ -13,6 +13,7 @@ const answer = value => record(value) && grades.has(value.grade) && time(value.a
   (value.earlyRetry === undefined || typeof value.earlyRetry === 'boolean') &&
   (value.lapses === undefined || Number.isInteger(value.lapses) && value.lapses >= 0 && value.lapses <= 0xffffffff) &&
   (value.fsrsMemory === undefined || validMemory(value.fsrsMemory)) &&
+  (value.fsrsReps === undefined || Number.isInteger(value.fsrsReps) && value.fsrsReps >= 0 && value.fsrsReps <= 0xffffffff) &&
   (value.easeFactor === undefined || Number.isInteger(value.easeFactor) && value.easeFactor >= 1300 && value.easeFactor <= 65535) &&
   (value.relearning === undefined || typeof value.relearning === 'boolean') &&
   (value.learningStep === undefined || Number.isInteger(value.learningStep) && value.learningStep >= 0 &&
@@ -22,6 +23,11 @@ export function usesFsrs(snapshot) {
   return hasFsrsOptions(snapshot.deckOptions) ||
     Object.values(snapshot.progress).some(attempt => attempt.fsrsMemory !== undefined) ||
     snapshot.reviews.some(entry => entry.fsrsMemory !== undefined);
+}
+
+export function usesFsrsReps(snapshot) {
+  return Object.values(snapshot.progress).some(attempt => attempt.fsrsReps !== undefined) ||
+    snapshot.reviews.some(entry => entry.fsrsReps !== undefined);
 }
 
 export function usesStepFormat(snapshot, relearning = false) {

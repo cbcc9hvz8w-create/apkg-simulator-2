@@ -1,5 +1,6 @@
 """Exercise FSRS settings, grading, undo and synchronization in separate browsers."""
 from datetime import datetime
+import json
 from pathlib import Path
 import subprocess
 import sys
@@ -9,6 +10,8 @@ from playwright.sync_api import expect, sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURE = ROOT / 'test/fixtures/fsrs-reference-modern.apkg'
+REFERENCE = json.loads((FIXTURE.parent / 'anki-fsrs-reference.json').read_text())
+EASY_LABEL = str(REFERENCE['fsrs']['新規']['saved']['easy']['days']) + '日後'
 engine = sys.argv[1]
 launch = {'executable_path': '/usr/bin/chromium', 'args': ['--no-sandbox']} if engine == 'chromium' else {}
 preview = subprocess.Popen(['node', str(ROOT / 'sync/local-preview.mjs')],
@@ -55,14 +58,14 @@ def grade_new_easy(page, then_undo=False):
     page.get_by_role('button', name='検索結果を演習', exact=True).click()
     expect(page.frame_locator('#card').locator('body')).to_have_text('新規')
     page.locator('#reveal').click()
-    expect(page.locator('[data-grade="easy"] small')).to_have_text('6日後')
+    expect(page.locator('[data-grade="easy"] small')).to_have_text(EASY_LABEL)
     page.locator('[data-grade="easy"]').click()
     expect(page.locator('#status')).to_have_text('検索結果にいま出題できるカードはありません。')
     if then_undo:
         page.get_by_role('button', name='1つ戻す').click()
         expect(page.frame_locator('#card').locator('body')).to_have_text('新規')
         page.locator('#reveal').click()
-        expect(page.locator('[data-grade="easy"] small')).to_have_text('6日後')
+        expect(page.locator('[data-grade="easy"] small')).to_have_text(EASY_LABEL)
         page.locator('[data-grade="easy"]').click()
         expect(page.locator('#status')).to_have_text('検索結果にいま出題できるカードはありません。')
     page.get_by_role('button', name='← 一覧', exact=True).click()
@@ -97,6 +100,7 @@ try:
         grade_new_easy(source, then_undo=True)
         grades = attempts(source)
         assert len(grades) == 1 and 8 < grades[0]['fsrsMemory']['stability'] < 9, grades
+        assert grades[0]['fsrsReps'] == REFERENCE['fsrs']['新規']['saved']['easy']['reps'], grades
         panel = open_sync(source)
         panel.get_by_role('button', name='新しい同期IDを作る', exact=True).click()
         expect(source.locator('#progress-sync-status')).to_have_text('同期IDを保存しました。')

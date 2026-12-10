@@ -66,7 +66,7 @@ test('preserves FSRS settings and card memory exported by Anki 25.09 in both APK
   }
 });
 
-test('matches Anki 25.09 FSRS for four states and all grades before interval fuzz', async () => {
+test('matches Anki 25.09 FSRS for all grades, including the stored interval spread', async () => {
   const collection = await read('fsrs-reference-modern');
   const { fsrs } = JSON.parse(readFileSync(new URL('fixtures/anki-fsrs-reference.json', import.meta.url)));
   const now = studyDayStart(Date.now()) + 8 * 3600_000;
@@ -91,9 +91,25 @@ test('matches Anki 25.09 FSRS for four states and all grades before interval fuz
       assert.ok(Math.abs(plan.fsrsMemory.difficulty - value.memoryState.difficulty) < 1e-4, label);
       const { progress } = recordGrade({ progress: {}, id: card.id, card, grade, now, ...plan });
       const attempt = progress[card.id];
-      assert.ok(Number.isSafeInteger(attempt.due), label);
+      const native = fsrs[card.fields.Front].saved[grade];
+      assert.equal(attempt.fsrsReps, native.reps, label);
+      if (native.seconds !== undefined) assert.equal(attempt.due, now + native.seconds * 1000, label);
+      else {
+        const due = new Date(studyDayStart(now));
+        due.setDate(due.getDate() + native.days);
+        assert.equal(attempt.due, due.getTime(), label);
+      }
       assert.equal(cardSchedule(card, collection, attempt, now, now, false).learning, !state.review, label);
       assert.deepEqual(attempt.fsrsMemory, plan.fsrsMemory, label);
+    }
+    if (card.fields.Front === '新規') {
+      const settings = { fsrsEnabled: true };
+      const first = gradePlan(settings, card, undefined, 'again', now, preset);
+      const { progress } = recordGrade({ progress: {}, id: card.id, card, grade: 'again', now, ...first });
+      const next = gradePlan(settings, card, progress[card.id], 'hard', now, preset);
+      const saved = fsrs[card.fields.Front].nextHard;
+      assert.equal(next.fsrsReps, saved.reps);
+      assert.equal(next.dueOffsetSeconds, saved.seconds);
     }
   }
 });

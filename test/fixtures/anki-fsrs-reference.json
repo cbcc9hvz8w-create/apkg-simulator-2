@@ -5,7 +5,7 @@
         "<⁨3⁩m",
         "<⁨17⁩m",
         "⁨30⁩m",
-        "⁨6⁩d"
+        "⁨8⁩d"
       ],
       "states": {
         "current": {
@@ -54,7 +54,7 @@
         "easy": {
           "normal": {
             "review": {
-              "scheduledDays": 6,
+              "scheduledDays": 8,
               "easeFactor": 2.5,
               "memoryState": {
                 "stability": 8.2956,
@@ -63,6 +63,28 @@
             }
           }
         }
+      },
+      "saved": {
+        "again": {
+          "seconds": 221,
+          "reps": 1
+        },
+        "hard": {
+          "seconds": 1218,
+          "reps": 1
+        },
+        "good": {
+          "seconds": 2077,
+          "reps": 1
+        },
+        "easy": {
+          "days": 8,
+          "reps": 1
+        }
+      },
+      "nextHard": {
+        "seconds": 1231,
+        "reps": 2
       }
     },
     "習得中": {
@@ -70,7 +92,7 @@
         "<⁨3⁩m",
         "<⁨17⁩m",
         "⁨30⁩m",
-        "⁨14⁩d"
+        "⁨15⁩d"
       ],
       "states": {
         "current": {
@@ -78,7 +100,7 @@
             "learning": {
               "remainingSteps": 2,
               "scheduledSecs": 180,
-              "elapsedSecs": 4294960276,
+              "elapsedSecs": 206,
               "memoryState": {
                 "stability": 12.3,
                 "difficulty": 5.4
@@ -125,7 +147,7 @@
         "easy": {
           "normal": {
             "review": {
-              "scheduledDays": 14,
+              "scheduledDays": 15,
               "easeFactor": 2.5,
               "memoryState": {
                 "stability": 18.848696,
@@ -134,14 +156,32 @@
             }
           }
         }
+      },
+      "saved": {
+        "again": {
+          "seconds": 210,
+          "reps": 5
+        },
+        "hard": {
+          "seconds": 1160,
+          "reps": 5
+        },
+        "good": {
+          "seconds": 2006,
+          "reps": 5
+        },
+        "easy": {
+          "days": 15,
+          "reps": 5
+        }
       }
     },
     "復習": {
       "labels": [
         "⁨30⁩m",
-        "⁨20⁩d",
-        "⁨27⁩d",
-        "⁨1.4⁩mo"
+        "⁨17⁩d",
+        "⁨23⁩d",
+        "⁨1.2⁩mo"
       ],
       "states": {
         "current": {
@@ -183,7 +223,7 @@
         "hard": {
           "normal": {
             "review": {
-              "scheduledDays": 20,
+              "scheduledDays": 17,
               "easeFactor": 2.35,
               "memoryState": {
                 "stability": 26.734144,
@@ -195,7 +235,7 @@
         "good": {
           "normal": {
             "review": {
-              "scheduledDays": 27,
+              "scheduledDays": 23,
               "easeFactor": 2.5,
               "memoryState": {
                 "stability": 36.300903,
@@ -207,7 +247,7 @@
         "easy": {
           "normal": {
             "review": {
-              "scheduledDays": 42,
+              "scheduledDays": 38,
               "easeFactor": 2.65,
               "memoryState": {
                 "stability": 57.25129,
@@ -216,14 +256,32 @@
             }
           }
         }
+      },
+      "saved": {
+        "again": {
+          "seconds": 1816,
+          "reps": 5
+        },
+        "hard": {
+          "days": 17,
+          "reps": 5
+        },
+        "good": {
+          "days": 23,
+          "reps": 5
+        },
+        "easy": {
+          "days": 38,
+          "reps": 5
+        }
       }
     },
     "再習得中": {
       "labels": [
         "⁨30⁩m",
         "⁨45⁩m",
-        "⁨9⁩d",
-        "⁨14⁩d"
+        "⁨11⁩d",
+        "⁨16⁩d"
       ],
       "states": {
         "current": {
@@ -241,7 +299,7 @@
               "learning": {
                 "remainingSteps": 1,
                 "scheduledSecs": 1800,
-                "elapsedSecs": 4294961896,
+                "elapsedSecs": 1816,
                 "memoryState": {
                   "stability": 12.3,
                   "difficulty": 5.4
@@ -286,7 +344,7 @@
               "learning": {
                 "remainingSteps": 1,
                 "scheduledSecs": 2700,
-                "elapsedSecs": 4294961896,
+                "elapsedSecs": 1816,
                 "memoryState": {
                   "stability": 6.369007,
                   "difficulty": 6.931534
@@ -298,7 +356,7 @@
         "good": {
           "normal": {
             "review": {
-              "scheduledDays": 9,
+              "scheduledDays": 11,
               "elapsedDays": 2,
               "easeFactor": 2.3,
               "memoryState": {
@@ -311,7 +369,7 @@
         "easy": {
           "normal": {
             "review": {
-              "scheduledDays": 14,
+              "scheduledDays": 16,
               "easeFactor": 2.3,
               "memoryState": {
                 "stability": 18.848696,
@@ -319,6 +377,24 @@
               }
             }
           }
+        }
+      },
+      "saved": {
+        "again": {
+          "seconds": 2085,
+          "reps": 5
+        },
+        "hard": {
+          "seconds": 2985,
+          "reps": 5
+        },
+        "good": {
+          "days": 11,
+          "reps": 5
+        },
+        "easy": {
+          "days": 16,
+          "reps": 5
         }
       }
     }
@@ -329,7 +405,7 @@
         "<⁨3⁩m",
         "<⁨17⁩m",
         "⁨30⁩m",
-        "⁨4⁩d"
+        "⁨5⁩d"
       ],
       "states": {
         "current": {
@@ -366,10 +442,28 @@
         "easy": {
           "normal": {
             "review": {
-              "scheduledDays": 4,
+              "scheduledDays": 5,
               "easeFactor": 2.5
             }
           }
+        }
+      },
+      "saved": {
+        "again": {
+          "seconds": 221,
+          "reps": 1
+        },
+        "hard": {
+          "seconds": 1218,
+          "reps": 1
+        },
+        "good": {
+          "seconds": 2077,
+          "reps": 1
+        },
+        "easy": {
+          "days": 5,
+          "reps": 1
         }
       }
     },
@@ -378,7 +472,7 @@
         "<⁨3⁩m",
         "<⁨17⁩m",
         "⁨30⁩m",
-        "⁨4⁩d"
+        "⁨5⁩d"
       ],
       "states": {
         "current": {
@@ -386,7 +480,7 @@
             "learning": {
               "remainingSteps": 2,
               "scheduledSecs": 180,
-              "elapsedSecs": 4294960276,
+              "elapsedSecs": 206,
               "memoryState": {
                 "stability": 12.3,
                 "difficulty": 5.4
@@ -421,19 +515,37 @@
         "easy": {
           "normal": {
             "review": {
-              "scheduledDays": 4,
+              "scheduledDays": 5,
               "easeFactor": 2.5
             }
           }
+        }
+      },
+      "saved": {
+        "again": {
+          "seconds": 210,
+          "reps": 5
+        },
+        "hard": {
+          "seconds": 1160,
+          "reps": 5
+        },
+        "good": {
+          "seconds": 2006,
+          "reps": 5
+        },
+        "easy": {
+          "days": 5,
+          "reps": 5
         }
       }
     },
     "復習": {
       "labels": [
         "⁨30⁩m",
-        "⁨14⁩d",
-        "⁨30⁩d",
-        "⁨1.3⁩mo"
+        "⁨13⁩d",
+        "⁨27⁩d",
+        "⁨1.2⁩mo"
       ],
       "states": {
         "current": {
@@ -467,7 +579,7 @@
         "hard": {
           "normal": {
             "review": {
-              "scheduledDays": 14,
+              "scheduledDays": 13,
               "easeFactor": 2.35
             }
           }
@@ -475,7 +587,7 @@
         "good": {
           "normal": {
             "review": {
-              "scheduledDays": 30,
+              "scheduledDays": 27,
               "easeFactor": 2.5
             }
           }
@@ -483,10 +595,28 @@
         "easy": {
           "normal": {
             "review": {
-              "scheduledDays": 39,
+              "scheduledDays": 35,
               "easeFactor": 2.65
             }
           }
+        }
+      },
+      "saved": {
+        "again": {
+          "seconds": 1816,
+          "reps": 5
+        },
+        "hard": {
+          "days": 13,
+          "reps": 5
+        },
+        "good": {
+          "days": 27,
+          "reps": 5
+        },
+        "easy": {
+          "days": 35,
+          "reps": 5
         }
       }
     },
@@ -513,7 +643,7 @@
               "learning": {
                 "remainingSteps": 1,
                 "scheduledSecs": 1800,
-                "elapsedSecs": 4294961896,
+                "elapsedSecs": 1816,
                 "memoryState": {
                   "stability": 12.3,
                   "difficulty": 5.4
@@ -546,7 +676,7 @@
               "learning": {
                 "remainingSteps": 1,
                 "scheduledSecs": 2700,
-                "elapsedSecs": 4294961896
+                "elapsedSecs": 1816
               }
             }
           }
@@ -571,6 +701,24 @@
               "easeFactor": 2.3
             }
           }
+        }
+      },
+      "saved": {
+        "again": {
+          "seconds": 2085,
+          "reps": 5
+        },
+        "hard": {
+          "seconds": 2985,
+          "reps": 5
+        },
+        "good": {
+          "days": 2,
+          "reps": 5
+        },
+        "easy": {
+          "days": 3,
+          "reps": 5
         }
       }
     }
