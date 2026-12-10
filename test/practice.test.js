@@ -145,16 +145,17 @@ test('a filtered queue uses daily limits and answers from its whole deck', () =>
 });
 
 
-test('imported learning is available up to twenty minutes early once other cards run out', () => {
+test('a distant imported intraday card can fill an empty queue without pulling in tomorrow’s cards', () => {
   const near = { id: 11, original: { type: 1, queue: 1, due: (now + 20 * minute) / 1000 } };
   const far = { id: 12, original: { type: 3, queue: 1, due: (now + 25 * minute) / 1000 } };
   const dayLearning = { id: 13, original: { type: 1, queue: 3, due: 1 } };
   assert.equal(studyQueue([near, far, newCard(1)], deck, {}, now).card.id, 1);
   assert.equal(studyQueue([far, near], deck, {}, now).card.id, near.id);
-  const waiting = studyQueue([far, dayLearning], deck, {}, now);
-  assert.equal(waiting.card, undefined);
-  assert.equal(waiting.nextDue, now + 5 * minute);
-  assert.equal(studyQueue([far], deck, {}, now + 5 * minute).card.id, far.id);
+  assert.equal(studyQueue([far, dayLearning], deck, {}, now).card.id, far.id);
+  assert.equal(studyQueue([dayLearning], deck, {}, now).card, undefined);
+  const interval = parseInterval('30', 'minute');
+  const { progress } = recordGrade({ progress: {}, id: 1, grade: 'again', now, interval });
+  assert.equal(studyQueue([far, dayLearning, newCard(1)], deck, progress, now).card.id, 1);
 });
 
 test('short Hard stays in learning and leaves daily review slots available', () => {

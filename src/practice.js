@@ -281,6 +281,8 @@ export function studyQueue(cards, collection, progress, now, importedAt, queueOp
   let dueRetryAt = Infinity;
   let earlyCard;
   let retryAt = Infinity;
+  let laterRetryCard;
+  let laterRetryAt = Infinity;
   let nextDue = Infinity;
 
   for (const card of cards) {
@@ -322,6 +324,9 @@ export function studyQueue(cards, collection, progress, now, importedAt, queueOp
       if (availableAt <= now && due < retryAt) {
         retryAt = due;
         earlyCard = card;
+      } else if (intraday && availableAt > now && due < laterRetryAt) {
+        laterRetryAt = due;
+        laterRetryCard = card;
       }
     }
   }
@@ -337,7 +342,12 @@ export function studyQueue(cards, collection, progress, now, importedAt, queueOp
     const reviewPosition = (seenReview + 1) / (seenReview + available.review + dueInterdayCount + 1);
     next = newPosition < reviewPosition ? dueNew : dueReview;
   }
-  return { card: dueRetryCard ?? next ?? earlyCard, newCount, retryCount, correctCount, nextDue, capReached, hiddenCount, available };
+  // When the deck is otherwise exhausted, allow even an imported short
+  // learning card whose Anki learn-ahead window has not opened yet.
+  return {
+    card: dueRetryCard ?? next ?? earlyCard ?? laterRetryCard,
+    newCount, retryCount, correctCount, nextDue, capReached, hiddenCount, available,
+  };
 }
 
 export function cardKind(card, progress) {
