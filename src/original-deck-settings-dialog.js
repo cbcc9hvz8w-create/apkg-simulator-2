@@ -20,6 +20,7 @@ export function setupOriginalDeckSettings(dialog) {
       dialog.querySelector('#interval-again').value = formatLearningSteps(compatible.learningSteps);
       dialog.querySelector('#unit-again').value = 'minute';
     }
+    for (const grade of ['again', 'good']) dialog.querySelector(`#interval-${grade}`).dispatchEvent(new Event('input'));
     if (compatible.relearnInterval) {
       const input = dialog.querySelector('#interval-relearn');
       input.value = compatible.relearningSteps ? formatLearningSteps(compatible.relearningSteps) : compatible.relearnInterval.amount;

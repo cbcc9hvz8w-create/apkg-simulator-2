@@ -159,7 +159,7 @@ select, input[inputmode] {
   width: min(calc(100% - 38px), 1120px);
   height: 92dvh;
   max-height: 92dvh;
-  padding: 28px;
+  padding: 28px 28px 0;
   border: 0;
   border-radius: 28px;
   overflow: hidden;
@@ -170,37 +170,44 @@ select, input[inputmode] {
 }
 #options::backdrop { background: rgba(49, 44, 37, .54); backdrop-filter: blur(5px); }
 #options[open] { display: grid; grid-template-rows: auto minmax(0, 1fr); gap: 12px; }
-#options-form { display: grid; grid-auto-rows: max-content; align-content: start; gap: 12px; min-width: 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+#options-form { display: grid; grid-auto-rows: max-content; align-content: start; gap: 12px; min-width: 0; min-height: 0; padding-bottom: 28px; overflow-y: auto; overscroll-behavior: contain; }
 .options-close-form { flex: 0 0 auto; margin: 0; }
 .options-heading { align-items: flex-start; gap: .6rem; }
 .options-heading > div { min-width: 0; }
-#options-deck { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; margin: 0; font-size: 26px; line-height: 37px; }
+#options-deck { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; margin: 0; font-size: 26px; line-height: 31px; }
 #options-meta { color: #686b63; margin: 8px 0 0; font-size: 16px; line-height: 23px; }
 #close-options { touch-action: manipulation; width: 46px; height: 46px; padding: 0; border: 0; border-radius: 50%; font-size: 26px; font-weight: 400; background: #ede9df; }
+#close-options:focus-visible { outline: 3px solid #f0a392; outline-offset: 3px; }
 .options-card { min-width: 0; padding: 14px; border: 1px solid #dedbd1; border-radius: 10px; }
-.options-card h3 { margin: 0 0 14px; padding-bottom: 6px; border-bottom: 1px solid #dedbd1; font-size: 16px; line-height: 21px; }
+.options-card h3 { margin: 0 0 14px; padding-bottom: 8px; border-bottom: 1px solid #dedbd1; font-size: 16px; line-height: 21px; font-weight: 400; }
 #options-quick { padding: 12px; min-height: 184px; border-radius: 8px; }
 #options-quick h3 { padding: 0; border: 0; }
 #intervals-basic, #intervals-extra { display: grid; gap: 12px; }
 #relearn-control { margin-block: 12px 4px; }
 #relearn-help { color: #686b63; }
 #intervals-basic { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.interval-control { display: grid; grid-template-columns: max-content minmax(0, 1fr) min(102px, 38%); gap: 8px; align-items: center; }
+.interval-control { display: grid; grid-template-columns: max-content minmax(0, 1fr) min(108px, 40%); gap: 8px; align-items: center; }
 #options input, #options select { width: 100%; min-width: 0; min-height: 44px; padding: 8px 12px; border: 1px solid #dedbd1; border-radius: 12px; font: inherit; color: inherit; background: white; }
-#options select { overflow: hidden; text-overflow: ellipsis; }
-#interval-format-help { margin: 8px 0 0; color: #686b63; font-size: .875rem; }
+#options select { height: 44px; padding: 0 18px; line-height: normal; overflow: hidden; text-overflow: ellipsis; }
 .quick-actions { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 .quick-actions p { margin: 0; color: #686b63; font-size: 14px; }
-#options button:not(#close-options) { border-radius: 15px; border-color: #dedbd1; font-weight: 700; white-space: normal; }
+#options button:not(#close-options) { border-radius: 15px; border-color: #dedbd1; padding-inline: 17px; font-weight: 400; white-space: normal; }
 #options button.option-primary { background: #dd593d; color: white; border-color: #dd593d; }
 .options-preset-actions { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 8px; }
 .options-preset-actions button { min-height: 50px; }
 .options-stacked { display: grid; gap: 6px; margin: 8px 0; font-weight: 700; }
+#options .options-stacked { font-weight: 400; }
 .options-name input { max-width: 320px; }
-.options-columns { display: grid; gap: 18px; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; margin-top: 4px; }
-#sibling-settings p { margin: .3rem 0; color: #686b63; font-size: .875rem; }
-#sibling-settings label { display: flex; gap: 8px; align-items: center; min-height: 44px; padding-block: 8px; }
-#options #sibling-settings input { appearance: auto; flex: 0 0 auto; width: 20px; min-height: 20px; padding: 0; accent-color: #a93621; }
+#options-subdecks summary { padding: 12px; border-radius: 15px; background: #ebe8de; cursor: pointer; }
+#options-subdecks ul { list-style: none; padding: 0; margin: 8px 0 0; }
+#options-subdecks button { width: 100%; margin-top: 4px; text-align: left; overflow-wrap: anywhere; }
+.options-columns { display: grid; gap: 12px 18px; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; margin-top: 2px; }
+.options-column { display: grid; gap: 12px; min-width: 0; }
+.options-field { display: grid; grid-template-columns: minmax(0, 1fr) min(224px, 45%); align-items: center; gap: 8px; min-height: 58px; padding-block: 6px; }
+.options-field + .options-field, .options-field + #intervals-new { border-top: 1px solid #dedbd1; }
+.options-field small { display: block; color: #686b63; }
+#sibling-settings label { display: flex; flex-direction: row-reverse; justify-content: space-between; gap: 12px; align-items: center; min-height: 58px; padding-block: 8px; }
+#sibling-settings label + label { border-top: 1px solid #dedbd1; }
 #daily-limits label { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 9px 0; font-weight: 650; }
 #daily-limits label + label { border-top: 1px solid #dedbd1; }
 #daily-limits small { display: block; color: #686b63; font-weight: 400; }
@@ -208,8 +215,23 @@ select, input[inputmode] {
 #daily-limits-today { min-width: 0; margin: 14px 0 0; padding: 0; border: 0; }
 #daily-limits-today legend { padding: 0; font-weight: 700; }
 #daily-limits-today-help { margin: 6px 0 0; color: #686b63; font-size: .875rem; }
-#daily-limits :is(#apply-parent-limits-label, #new-ignore-review-limit-label) { justify-content: flex-start; align-items: flex-start; margin-top: 8px; }
-#options :is(#apply-parent-limits, #new-ignore-review-limit) { appearance: auto; flex: 0 0 auto; width: 20px; min-height: 20px; padding: 0; accent-color: #a93621; }
+#daily-limits :is(#apply-parent-limits-label, #new-ignore-review-limit-label) { flex-direction: row-reverse; margin-top: 8px; }
+#daily-limits :is(#apply-parent-limits-label, #new-ignore-review-limit-label) span { white-space: normal; }
+#options :is(#sibling-settings, #daily-limits) input[type="checkbox"] {
+  appearance: none;
+  flex: 0 0 auto;
+  width: 52px;
+  min-height: 32px;
+  height: 32px;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  border-radius: 100px;
+  background: radial-gradient(circle at 16px, #fff 11px, transparent 12px), #e5e1d7;
+}
+#options :is(#sibling-settings, #daily-limits) input[type="checkbox"]:checked {
+  background: radial-gradient(circle at 36px, #fff 11px, transparent 12px), #607a65;
+}
 #daily-limits input { width: clamp(65px, 14vw, 142px); text-align: right; font-variant-numeric: tabular-nums; }
 #options-status { margin: 8px 0 0; font-size: 14px; color: #607a65; }
 #options-status:empty, #rename-deck-status:empty { display: none; }
@@ -220,7 +242,8 @@ select, input[inputmode] {
 #anki-preset dd { margin: 0; }
 @media (max-width: 680px) {
   #intervals-basic, .options-columns { grid-template-columns: minmax(0, 1fr); }
-  #options-quick { min-height: 286px; }
+  #options-quick { min-height: 294px; }
+  #intervals-basic .interval-control { grid-template-columns: 56px minmax(0, 1fr) min(108px, 40%); }
   .quick-actions { align-items: flex-start; flex-direction: column; }
   .options-preset-actions { grid-template-columns: minmax(0, 1fr) auto; }
   #options-preset-choice { grid-column: 1 / -1; }

@@ -37,15 +37,19 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(QuietServer, directory=ROOT /
         assert abs(box['x'] * 2 + box['width'] - width) <= 1, box
         quick = dialog.locator('#options-quick').bounding_box()
         assert math.isclose(quick['x'] - box['x'], 28, abs_tol=1), quick
-        assert math.isclose(quick['y'] - box['y'], 108, abs_tol=2), quick
+        assert math.isclose(quick['y'] - box['y'], 102, abs_tol=2), quick
+        assert math.isclose(quick['height'], 184 if width == 1280 else 294, abs_tol=2), quick
         save_interval = dialog.get_by_role('button', name='間隔を保存', exact=True).bounding_box()
         assert save_interval['y'] + save_interval['height'] < quick['y'] + quick['height']
         again = dialog.locator('#interval-again')
         good = dialog.locator('#interval-good')
         if width == 1280:
             assert again.bounding_box()['y'] == good.bounding_box()['y']
+            assert dialog.locator('#daily-limits').bounding_box()['y'] == dialog.locator('#sibling-settings').bounding_box()['y']
         else:
             assert again.bounding_box()['y'] < good.bounding_box()['y']
+            assert dialog.locator('#daily-limits').bounding_box()['y'] < dialog.locator('#sibling-settings').bounding_box()['y']
+        assert dialog.locator('#new-review-mix').evaluate("el => el.closest('section').querySelector('h3').textContent") == '表示順序'
 
         title = dialog.locator('#options-deck')
         title.evaluate("element => element.textContent = '長いデッキ名の確認'.repeat(30)")
@@ -56,6 +60,11 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(QuietServer, directory=ROOT /
         menu.click()
 
         limit = dialog.get_by_role('textbox', name='新規カードの上限', exact=True)
+        relearn = dialog.locator('#interval-relearn')
+        relearn.fill('3m 30m')
+        dialog.get_by_role('button', name='設定を保存', exact=True).click()
+        expect(dialog).to_be_hidden()
+        menu.click()
         hard = dialog.locator('#interval-hard')
         limit.fill('invalid')
         hard.fill('invalid')
@@ -69,7 +78,14 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(QuietServer, directory=ROOT /
         expect(again).to_have_value('60')
         expect(good).to_have_value('8')
         expect(hard).to_have_value('45')
+        expect(relearn).to_have_value('3m 30m')
         expect(limit).to_have_value('9999')
+        learning = dialog.get_by_role('textbox', name='習得ステップ', exact=True)
+        graduation = dialog.get_by_role('textbox', name='卒業間隔', exact=True)
+        expect(learning).to_have_value('60m')
+        expect(graduation).to_have_value('8')
+        learning.fill('45m')
+        graduation.fill('6')
         limit.fill('22')
         dialog.get_by_role('textbox', name='プリセット名').fill('検証用オプション')
         dialog.get_by_role('button', name='設定を保存', exact=True).click()
@@ -78,6 +94,8 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(QuietServer, directory=ROOT /
         menu.click()
         expect(dialog.get_by_role('textbox', name='プリセット名')).to_have_value('検証用オプション')
         expect(limit).to_have_value('22')
+        expect(again).to_have_value('45')
+        expect(good).to_have_value('6')
         dialog.get_by_role('button', name='不正解30分・正解5日・上限9999枚を適用', exact=True).click()
         expect(dialog.get_by_role('status')).to_contain_text('上限9999枚を保存しました。')
         dialog.get_by_role('button', name='閉じる', exact=True).tap()
@@ -100,6 +118,14 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(QuietServer, directory=ROOT /
         menu.tap()
         expect(limit).to_have_value('9999')
         assert abs(scroll.evaluate('node => node.scrollTop')) <= 1
+        children = dialog.locator('#options-subdecks')
+        expect(children).to_be_visible()
+        children.locator('summary').click()
+        child = children.get_by_role('button').first
+        child_name = child.inner_text()
+        child.click()
+        expect(dialog.locator('#options-deck')).to_contain_text(child_name)
+        expect(dialog.get_by_role('button', name='閉じる', exact=True)).to_be_visible()
         print(f'{engine}: {width}px dialog matched reference bounds; sticky touch close, validation, save and preset passed.')
         page.close()
     browser.close()

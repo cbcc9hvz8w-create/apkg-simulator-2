@@ -701,6 +701,42 @@ const renameDialog = document.querySelector('#rename-deck-dialog');
 const renameButton = document.querySelector('#rename-deck');
 const renameInput = document.querySelector('#rename-deck-name');
 const renameStatus = document.querySelector('#rename-deck-status');
+const optionsSubdecks = document.querySelector('#options-subdecks');
+const optionsSubdeckList = optionsSubdecks.querySelector('ul');
+
+optionsSubdeckList.addEventListener('click', async event => {
+  const button = event.target.closest('button[data-deck-id]');
+  if (!button || busy) return;
+  let switched = false;
+  await run(async () => {
+    await selectScope(Number(button.dataset.deckId), true);
+    switched = true;
+  }, optionsStatus);
+  if (switched) {
+    options.close();
+    openOptions();
+  }
+});
+
+function showOptionsSubdecks(selected) {
+  const decks = state.collection.decks;
+  const parent = decks.get(selected);
+  const inScope = new Set(scopeCards.map(card => card.deckId));
+  const children = [...decks].filter(([id, name]) =>
+    inScope.has(id) && (parent ? name.startsWith(parent + '::') : name.includes('::')));
+  children.sort((a, b) => packageSort.compare(a[1], b[1]));
+  optionsSubdecks.hidden = !children.length;
+  optionsSubdecks.open = false;
+  optionsSubdeckList.replaceChildren(...children.map(([id, name]) => {
+    const row = document.createElement('li');
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.dataset.deckId = id;
+    button.textContent = parent ? name.slice(parent.length + 2) : name;
+    row.append(button);
+    return row;
+  }));
+}
 
 renameButton.addEventListener('click', () => {
   const name = state.collection.decks.get(state.settings.scope);
@@ -748,6 +784,7 @@ function openOptions() {
   document.querySelector('#options-meta').textContent = [`${scopeCards.length.toLocaleString('ja-JP')}枚`, sizeLabel, state.collection.format].filter(Boolean).join(' · ');
   showOriginalDeckSettings(state.collection.originalDeckSettings?.get(selected));
   inheritOptions.hidden = !studyOptions.hasOverride(selected);
+  showOptionsSubdecks(selected);
   studyOptionsForm.show({
     active: { ...active, dailyLimitsToday: studyOptions.todayForDeck(selected) },
     inherited: { ...studyOptions.inherited(selected), dailyLimitsToday: undefined },

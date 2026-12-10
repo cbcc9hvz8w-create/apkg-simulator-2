@@ -1,6 +1,7 @@
 import { dailyBuckets, defaultDailyLimit, formatLearningSteps, formatInterval, gradeInterval, grades, parseDailyLimit, parseInterval, parseLearningSteps, siblingQueues } from './practice.js';
 
 const quickGrades = ['again', 'good'];
+const unitSuffix = { minute: 'm', hour: 'h', day: 'd' };
 
 export function setupStudyOptionsForm(form) {
   const choice = form.querySelector('#options-preset-choice');
@@ -15,6 +16,10 @@ export function setupStudyOptionsForm(form) {
   const todayLimits = Object.fromEntries(dailyBuckets.map(bucket => [bucket, form.querySelector(`#limit-${bucket}-today`)]));
   const siblingControls = Object.fromEntries(siblingQueues.map(queue => [queue, form.querySelector(`#bury-${queue}`)]));
   const intervalControls = new Map();
+  const detailedIntervals = new Map([
+    ['again', { input: form.querySelector('#learning-steps-copy'), unit: 'minute' }],
+    ['good', { input: form.querySelector('#graduating-interval-copy'), unit: 'day' }],
+  ]);
   const relearn = form.querySelector('#interval-relearn');
   const relearnUnit = form.querySelector('#unit-relearn');
   let current;
@@ -31,21 +36,46 @@ export function setupStudyOptionsForm(form) {
     row.className = 'interval-control';
     const caption = document.createElement('label');
     caption.htmlFor = `interval-${grade}`;
-    caption.textContent = label;
+    caption.textContent = { hard: '難しいの間隔', easy: '簡単の間隔' }[grade] ?? label;
     const input = document.createElement('input');
     input.id = caption.htmlFor;
     input.setAttribute('aria-describedby', 'interval-format-help');
-    input.addEventListener('input', clearValidity);
+    input.addEventListener('input', event => {
+      clearValidity(event);
+      updateDetailedInterval(grade);
+    });
     const units = document.createElement('select');
     units.id = `unit-${grade}`;
     units.setAttribute('aria-label', `${label}の単位`);
     units.add(new Option('分', 'minute'));
     units.add(new Option('時間', 'hour'));
     units.add(new Option('日', 'day'));
-    units.addEventListener('change', () => input.setCustomValidity(''));
+    units.addEventListener('change', () => {
+      input.setCustomValidity('');
+      updateDetailedInterval(grade);
+    });
     intervalControls.set(grade, { input, units });
     row.append(caption, input, units);
-    form.querySelector(quickGrades.includes(grade) ? '#intervals-basic' : '#intervals-extra').append(row);
+    const rows = quickGrades.includes(grade) ? '#intervals-basic' : grade === 'easy' ? '#intervals-new' : '#intervals-extra';
+    form.querySelector(rows).append(row);
+  }
+
+  function updateDetailedInterval(grade) {
+    const detailed = detailedIntervals.get(grade);
+    if (!detailed) return;
+    const { input, units } = intervalControls.get(grade);
+    const value = input.value.trim();
+    detailed.input.value = /^\d+(?:\.\d+)?$/.test(value) && (grade === 'again' || units.value !== detailed.unit)
+      ? value + unitSuffix[units.value] : value;
+  }
+
+  for (const [grade, detailed] of detailedIntervals) {
+    detailed.input.addEventListener('input', () => {
+      const control = intervalControls.get(grade);
+      control.input.setCustomValidity('');
+      control.input.value = detailed.input.value;
+      control.units.value = detailed.unit;
+    });
   }
 
   function fillInterval(grade, { amount, unit }) {
@@ -53,6 +83,7 @@ export function setupStudyOptionsForm(form) {
     input.setCustomValidity('');
     input.value = String(amount);
     units.value = unit;
+    updateDetailedInterval(grade);
   }
 
   function fillLimit(bucket, limit) {
@@ -73,6 +104,7 @@ export function setupStudyOptionsForm(form) {
       const { input, units } = intervalControls.get('again');
       input.value = formatLearningSteps(settings.learningSteps);
       units.value = 'minute';
+      updateDetailedInterval('again');
     }
   }
 
@@ -187,8 +219,8 @@ export function setupStudyOptionsForm(form) {
         }
         if (Object.keys(limits).length) dailyLimitsToday = { day, limits };
       }
-      let relearnInterval = null;
-      let relearningSteps = previous.relearningSteps ? null : previous.relearningSteps;
+      let relearnInterval = action === 'intervals' ? previous.relearnInterval : null;
+      let relearningSteps = action === 'intervals' ? previous.relearningSteps : previous.relearningSteps ? null : undefined;
       if (!basicOnly && relearn.value.trim() !== '') {
         const entries = parseLearningSteps(relearn.value, relearnUnit.value);
         if (!entries) {
