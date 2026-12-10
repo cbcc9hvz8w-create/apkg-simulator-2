@@ -8,6 +8,7 @@ import {
   applyStudyReset, hiddenForToday, hideForToday, recordDailyAnswer, recordGrade,
   remainingNewCount, resetStudy, restoreHidden, studyQueue, undoGrade, usesRelearnInterval,
 } from './practice.js';
+import { displayDeckNames, renameDeck } from './deck-names.js';
 import { deckStudyOptions, saveDeckStudyOptions } from './deck-study-options.js';
 import { setupOriginalDeckSettings } from './original-deck-settings-dialog.js';
 import { setupStudyOptionsForm } from './study-options-form.js';
@@ -265,17 +266,21 @@ function setScope(useSavedPosition = false) {
   return Boolean(position);
 }
 
+function refreshScopeChoices() {
+  scope.replaceChildren(new Option('すべてのデッキ', ''));
+  const collator = new Intl.Collator('ja', { numeric: true });
+  const choices = [...state.collection.decks].sort((a, b) => collator.compare(a[1], b[1]));
+  for (const [id, name] of choices) scope.add(new Option(name, id));
+  scope.value = state.settings.scope ?? '';
+}
+
 async function startSession() {
   releaseMedia?.();
   if (media) await media.close();
   const reader = state.archive?.id ? new ArchiveReader(state.archive) : state.archive;
   media = packageMedia(reader, state.collection.mediaIndex, state.collection.media);
   title.textContent = state.filename;
-  scope.replaceChildren(new Option('すべてのデッキ', ''));
-  const collator = new Intl.Collator('ja', { numeric: true });
-  const choices = [...state.collection.decks].sort((a, b) => collator.compare(a[1], b[1]));
-  for (const [id, name] of choices) scope.add(new Option(name, id));
-  scope.value = state.settings.scope ?? '';
+  refreshScopeChoices();
   document.querySelector('#deck-tools').hidden = false;
   librarySettings.disabled = false;
   availablePackages = await listPackages(state);
@@ -517,7 +522,9 @@ function renderLibrary() {
   const entry = deckListState();
   const collection = { ...entry.collection, cards: entry.cards };
   const now = Date.now();
-  const totals = libraryRows({ ...entry, title: availablePackages.length > 1 ? title : undefined, today: id => {
+  const renamedRoot = availablePackages.length > 1 && [...state.collection.decks.keys()].some(id =>
+    state.settings.deckNames?.[id] && !state.originalDecks.get(id).includes('::'));
+  const totals = libraryRows({ ...entry, title: availablePackages.length > 1 && !renamedRoot ? title : undefined, today: id => {
     const options = studyOptions.forDeck(id);
     const candidates = orderedCards(collection, id, options);
     return studyQueue(candidates, collection, state.progress, now, state.importedAt, options.dailyLimits,
@@ -525,7 +532,7 @@ function renderLibrary() {
   } });
 
   packageHeading.textContent = title;
-  packageHeading.hidden = availablePackages.length < 2 || totals.decks === 1;
+  packageHeading.hidden = availablePackages.length < 2 || (totals.decks === 1 && !renamedRoot);
   const ordered = [...availablePackages].sort((a, b) => packageSort.compare(a.name, b.name));
   libraryPackages.replaceChildren(...ordered.map(item => item.id === state.id ? libraryCurrent : packageRow(item)));
   const summary = document.querySelector('#library-summary');
@@ -607,6 +614,43 @@ function currentScopeTitle() {
   return roots.size === 1 ? roots.values().next().value : 'すべてのデッキ（共通設定）';
 }
 
+const renameDialog = document.querySelector('#rename-deck-dialog');
+const renameButton = document.querySelector('#rename-deck');
+const renameInput = document.querySelector('#rename-deck-name');
+const renameStatus = document.querySelector('#rename-deck-status');
+
+renameButton.addEventListener('click', () => {
+  const name = state.collection.decks.get(state.settings.scope);
+  if (!name || busy) return;
+  renameInput.value = name.split('::').at(-1);
+  renameStatus.textContent = '';
+  renameDialog.showModal();
+  renameInput.select();
+});
+renameDialog.querySelector('#cancel-deck-rename').addEventListener('click', () => {
+  if (!busy) renameDialog.close();
+});
+renameDialog.addEventListener('cancel', event => { if (busy) event.preventDefault(); });
+renameDialog.querySelector('form').addEventListener('submit', event => {
+  event.preventDefault();
+  void run(async () => {
+    const { scope, studyPosition, deckNames } = state.settings;
+    const settings = { ...state.settings, deckNames: renameDeck(state.originalDecks, deckNames, scope, renameInput.value) };
+    if (studyPosition?.revision === state.revision) settings.studyPosition = { ...studyPosition, revision: state.revision + 1 };
+    await persist({ settings });
+    state = { ...state, collection: {
+      ...state.collection, decks: displayDeckNames(state.originalDecks, settings.deckNames),
+    } };
+    cards = readScope();
+    refreshScopeChoices();
+    const title = currentScopeTitle();
+    document.querySelector('#options-deck').textContent = title;
+    studyOptionsForm.updateTitle(title);
+    if (!studying) renderLibrary();
+    renameDialog.close();
+  }, renameStatus);
+});
+
 function openOptions() {
   if (busy || !state || dialogOpen()) return;
   optionsStatus.textContent = '';
@@ -614,6 +658,7 @@ function openOptions() {
   const active = studyOptions.forDeck(selected);
   const title = currentScopeTitle();
   document.querySelector('#options-deck').textContent = title;
+  renameButton.hidden = !state.collection.decks.has(selected);
   const size = state.byteSize ?? state.archive?.size;
   const sizeLabel = size >= 1024 ** 2 ? `${Math.round(size / 1024 ** 2)} MB` : size ? `${Math.round(size / 1024)} KB` : '';
   document.querySelector('#options-meta').textContent = [`${scopeCards.length.toLocaleString('ja-JP')}枚`, sizeLabel, state.collection.format].filter(Boolean).join(' · ');

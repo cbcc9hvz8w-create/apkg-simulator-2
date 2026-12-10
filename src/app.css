@@ -194,7 +194,8 @@ select, input[inputmode] {
 #daily-limits label span:last-child { white-space: nowrap; }
 #daily-limits input { width: clamp(65px, 14vw, 142px); text-align: right; font-variant-numeric: tabular-nums; }
 #options-status { margin: 8px 0 0; font-size: 14px; color: #607a65; }
-#options-status:empty { display: none; }
+#options-status:empty, #rename-deck-status:empty { display: none; }
+#rename-deck-name { width: 100%; min-height: 44px; border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; font: inherit; }
 #anki-preset { padding: .65rem .8rem; border: 1px solid var(--line); border-radius: .5rem; margin-top: 8px; }
 #anki-preset p, #anki-preset dd { overflow-wrap: anywhere; }
 #anki-preset dl { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: .2rem .7rem; }
@@ -549,3 +550,6 @@ select, input[inputmode] {
 .library-deck-today span { margin-left: 8px; color: #52759a; }
 .library-deck-today span:last-child { color: #a56a2a; }
 .library-deck > details { grid-column: 1 / -1; border-top: 1px solid #dedbd1; padding-inline: 10px; }
+
+.library-subdeck { display: grid; grid-template-columns: minmax(0, 1fr) 44px; }
+.library-subdeck > details { grid-column: 1 / -1; }

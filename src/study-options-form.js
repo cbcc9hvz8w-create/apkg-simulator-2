@@ -93,6 +93,11 @@ export function setupStudyOptionsForm(form) {
       fill(active);
       name.placeholder = title;
     },
+    updateTitle(title) {
+      deckTitle = title;
+      name.placeholder = title;
+      choice.options[0].textContent = label(current);
+    },
     updateSaved(active) {
       current = active;
       choice.options[0].textContent = label(active);

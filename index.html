@@ -248,7 +248,20 @@
       </div>
       <div class="browser-actions">
         <button id="options-statistics" type="button">統計</button>
+        <button id="rename-deck" type="button" hidden>デッキ名を変更</button>
         <button id="reset-study" type="button">全カードを新規に戻す</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="rename-deck-dialog" class="study-dialog" aria-labelledby="rename-deck-title">
+    <h2 id="rename-deck-title">デッキ名を変更</h2>
+    <form>
+      <label class="options-stacked" for="rename-deck-name">新しい名前</label>
+      <input id="rename-deck-name" type="text" maxlength="120" required autofocus>
+      <p id="rename-deck-status" role="status"></p>
+      <div class="study-dialog-actions">
+        <button id="cancel-deck-rename" type="button">キャンセル</button>
+        <button class="study-primary" type="submit">名前を保存</button>
       </div>
     </form>
   </dialog>

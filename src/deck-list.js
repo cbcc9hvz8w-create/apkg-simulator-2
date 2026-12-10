@@ -25,7 +25,8 @@ function setupDeckRows(panel, onSelect, onOptions) {
       if (node.id === selected) selection.setAttribute('aria-current', 'true');
     }
     item.append(selection);
-    if (today && node.id !== undefined) {
+    if (onOptions && node.id !== undefined) {
+      if (!today) item.className = 'library-subdeck';
       const menu = document.createElement('button');
       menu.type = 'button';
       menu.className = 'library-deck-menu';
@@ -33,6 +34,8 @@ function setupDeckRows(panel, onSelect, onOptions) {
       menu.setAttribute('aria-label', `${node.name}のデッキオプション`);
       menu.textContent = '•••';
       item.append(menu);
+    }
+    if (today && node.id !== undefined) {
       const availability = today(node.id);
       const note = document.createElement('div');
       note.className = 'library-deck-today';
@@ -47,7 +50,8 @@ function setupDeckRows(panel, onSelect, onOptions) {
       .sort((left, right) => collator.compare(left.name, right.name));
     if (includeChildren && children.length) {
       const disclosure = document.createElement('details');
-      disclosure.open = expansion.has(node.path);
+      const expansionKey = node.id ?? node.path;
+      disclosure.open = expansion.has(expansionKey);
       const summary = document.createElement('summary');
       summary.textContent = `サブデッキ（${format(children.length)}）`;
       summary.setAttribute('aria-label', `${node.name}のサブデッキ`);
@@ -55,8 +59,8 @@ function setupDeckRows(panel, onSelect, onOptions) {
       list.append(...children.map(child => row(child, selected, expansion, true)));
       disclosure.append(summary, list);
       disclosure.addEventListener('toggle', () => {
-        if (disclosure.open) expansion.add(node.path);
-        else expansion.delete(node.path);
+        if (disclosure.open) expansion.add(expansionKey);
+        else expansion.delete(expansionKey);
       });
       item.append(disclosure);
     }

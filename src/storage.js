@@ -1,3 +1,4 @@
+import { displayDeckNames } from './deck-names.js';
 import { hasProgress } from '../sync/snapshot.mjs';
 
 const DB_NAME = 'apkg-simulator-next-v1';
@@ -71,9 +72,12 @@ export async function loadSession() {
       result(lookup.objectStore('progress').get(activeId)),
     ]);
     if (imported) {
+      const settings = progress?.settings ?? {};
+      const originalDecks = imported.collection.decks;
+      const collection = { ...imported.collection, decks: displayDeckNames(originalDecks, settings.deckNames) };
       return {
-        id: activeId, ...imported, progress: progress?.answers ?? {},
-        settings: progress?.settings ?? {}, undo: progress?.undo, daily: progress?.daily,
+        id: activeId, ...imported, collection, originalDecks, progress: progress?.answers ?? {},
+        settings, undo: progress?.undo, daily: progress?.daily,
         edits: progress?.edits ?? {}, addedCards: progress?.addedCards ?? [],
         revision: progress?.revision ?? 0,
       };
