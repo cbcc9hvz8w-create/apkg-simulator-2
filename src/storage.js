@@ -1,22 +1,26 @@
 const DB_NAME = 'apkg-simulator-next-v1';
+export const ARCHIVE_CHUNK_SIZE = 4 * 1024 * 1024;
 
 function database() {
   return new Promise((resolve, reject) => {
-    const request = indexedDB.open(DB_NAME, 2);
+    const request = indexedDB.open(DB_NAME, 3);
     request.onupgradeneeded = event => {
       if (event.oldVersion < 1) {
         for (const name of ['packages', 'progress', 'settings']) request.result.createObjectStore(name);
       }
-      const catalog = request.result.createObjectStore('catalog');
-      if (event.oldVersion === 1) {
-        const cursor = request.transaction.objectStore('packages').openCursor();
-        cursor.onsuccess = () => {
-          const entry = cursor.result;
-          if (!entry) return;
-          catalog.put(entry.value.filename, entry.key);
-          entry.continue();
-        };
+      if (event.oldVersion < 2) {
+        const catalog = request.result.createObjectStore('catalog');
+        if (event.oldVersion === 1) {
+          const cursor = request.transaction.objectStore('packages').openCursor();
+          cursor.onsuccess = () => {
+            const entry = cursor.result;
+            if (!entry) return;
+            catalog.put(entry.value.filename, entry.key);
+            entry.continue();
+          };
+        }
       }
+      request.result.createObjectStore('archiveChunks');
     };
     request.onsuccess = () => {
       request.result.onversionchange = () => request.result.close();
@@ -39,17 +43,17 @@ async function write(names, change) {
     await new Promise((resolve, reject) => {
       const transaction = db.transaction(names, 'readwrite');
       transaction.oncomplete = resolve;
+      transaction.onerror = event => reject(event.target.error ?? new Error('変更を保存できませんでした。'));
       transaction.onabort = () => reject(transaction.error ?? new Error('変更を保存できませんでした。'));
-      change(transaction, reject);
+      try { change(transaction, reject); }
+      catch (error) {
+        transaction.abort();
+        reject(error);
+      }
     });
   } finally {
     db.close();
   }
-}
-
-export async function packageId(bytes) {
-  const digest = await crypto.subtle.digest('SHA-256', bytes);
-  return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
 }
 
 export async function loadSession() {
@@ -75,12 +79,43 @@ export async function loadSession() {
   }
 }
 
-export async function savePackage(id, filename, collection) {
+async function archiveRecord(id) {
+  const db = await database();
+  try {
+    return await result(db.transaction('packages').objectStore('packages').get(id));
+  } finally {
+    db.close();
+  }
+}
+
+export async function saveArchive(id, file, onProgress) {
+  const existing = (await archiveRecord(id))?.archive;
+  if (existing?.id === id && existing.size === file.size) return existing;
+
+  for (let offset = 0, index = 0; offset < file.size; offset += ARCHIVE_CHUNK_SIZE, index++) {
+    const piece = await file.slice(offset, offset + ARCHIVE_CHUNK_SIZE).arrayBuffer();
+    await write(['archiveChunks'], transaction =>
+      transaction.objectStore('archiveChunks').put(piece, [id, index]));
+    onProgress?.(Math.min(file.size, offset + piece.byteLength), file.size);
+  }
+  return { id, size: file.size };
+}
+
+export async function loadArchiveChunk(id, index) {
+  const db = await database();
+  try {
+    return await result(db.transaction('archiveChunks').objectStore('archiveChunks').get([id, index]));
+  } finally {
+    db.close();
+  }
+}
+
+export async function savePackage(id, filename, collection, archive) {
   await write(['packages', 'settings', 'catalog'], transaction => {
     const packages = transaction.objectStore('packages');
     const existing = packages.get(id);
     existing.onsuccess = () => packages.put({
-      filename, collection, importedAt: existing.result?.importedAt ?? Date.now(),
+      filename, collection, archive, importedAt: existing.result?.importedAt ?? Date.now(),
     }, id);
     transaction.objectStore('settings').put(id, 'active');
     transaction.objectStore('catalog').put(filename, id);

@@ -46,52 +46,77 @@ export function showCard(frame, card, media, answer) {
   const html = answer ? fill(card.template.answer, card, front, true) : front;
   const template = parseContent(html);
   const page = template.content;
-  let css = card.css;
-  for (const link of page.querySelectorAll('link[rel~="stylesheet"][href]')) {
-    const bytes = media.get(localName(link.getAttribute('href')));
-    if (bytes) css += '\n' + decoder.decode(unpackEntry(bytes));
-  }
+  const stylesheets = [...page.querySelectorAll('link[rel~="stylesheet"][href]')];
+  const images = [...page.querySelectorAll('img[src]')];
   for (const element of page.querySelectorAll('script, iframe, object, embed, meta, base, link, form')) element.remove();
   for (const anchor of page.querySelectorAll('a[href]')) anchor.removeAttribute('href');
-  for (const image of page.querySelectorAll('img[src]')) {
-    const name = localName(image.getAttribute('src'));
-    image.removeAttribute('srcset');
-    const bytes = media.get(name);
-    const type = mime[name.split('.').at(-1).toLowerCase()];
-    if (bytes && type) {
-      const url = URL.createObjectURL(new Blob([unpackEntry(bytes)], { type }));
-      image.src = url;
-      links.push(url);
-    } else if (!name.startsWith('data:image/')) {
-      image.removeAttribute('src');
-    }
-  }
-  let disposed = false;
   const occlusion = occlusionContainer(page);
-  const cleanup = () => {
+  const needsMedia = Boolean(occlusion || stylesheets.length || images.length);
+  let css = card.css;
+  let disposed = false;
+
+  function cleanup() {
     for (const url of links.splice(0)) URL.revokeObjectURL(url);
-  };
-  const reveal = () => {
+  }
+  function reveal() {
     if (disposed) return;
     delete frame.dataset.preparing;
     frame.hidden = false;
-  };
-  const show = () => {
-    if (disposed) {
-      cleanup();
-      return;
-    }
-    if (occlusion) frame.addEventListener('load', reveal, { once: true });
+  }
+  function show() {
+    if (disposed) return cleanup();
+    if (needsMedia) frame.addEventListener('load', reveal, { once: true });
     else reveal();
     frame.srcdoc = renderCardDocument({
       question: template.innerHTML, css: css.replaceAll('<', '\\3c '), ordinal: card.ordinal,
     });
-  };
-  if (occlusion) {
+  }
+  async function stylesheet(link) {
+    try {
+      const bytes = await media.read(localName(link.getAttribute('href')));
+      return bytes ? decoder.decode(unpackEntry(bytes)) : '';
+    } catch {
+      return '';
+    }
+  }
+  async function loadImage(image) {
+    const name = localName(image.getAttribute('src'));
+    const type = mime[name.split('.').at(-1).toLowerCase()];
+    image.removeAttribute('srcset');
+    if (name.startsWith('data:image/')) return;
+    image.removeAttribute('src');
+    if (!type) return;
+    try {
+      const bytes = await media.read(name);
+      if (!bytes || disposed) return;
+      const url = URL.createObjectURL(new Blob([unpackEntry(bytes)], { type }));
+      image.src = url;
+      links.push(url);
+    } catch {
+      image.alt = image.alt || '画像を読み込めませんでした。';
+    }
+  }
+
+  if (needsMedia) {
     frame.dataset.preparing = '';
     frame.hidden = true;
-    prepareOcclusion(page, occlusion, answer, links).then(show);
+    const prepare = async () => {
+      const [styles] = await Promise.all([
+        Promise.all(stylesheets.map(stylesheet)),
+        Promise.all(images.map(loadImage)),
+      ]);
+      if (disposed) return cleanup();
+      css += '\n' + styles.join('\n');
+      if (occlusion) await prepareOcclusion(page, occlusion, answer, links);
+      show();
+    };
+    prepare().catch(() => {
+      if (disposed) return cleanup();
+      template.innerHTML = '<p>カードの画像を準備できませんでした。</p>';
+      show();
+    });
   } else show();
+
   return () => {
     disposed = true;
     frame.removeEventListener('load', reveal);

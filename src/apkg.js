@@ -1,4 +1,4 @@
-import { unzipSync } from 'fflate';
+import { openZip } from './zip-media.js';
 import { decompress } from 'fzstd';
 import { fieldText, readFields } from './anki-protobuf.js';
 
@@ -68,10 +68,10 @@ function legacyModels(models) {
   }]));
 }
 
-function mediaFiles(entries) {
+function mediaIndex(bytes, names) {
   const files = new Map();
-  if (!entries.media) return files;
-  const manifest = unpackEntry(entries.media);
+  if (!bytes) return files;
+  const manifest = unpackEntry(bytes);
   const text = decoder.decode(manifest);
   const mappings = text.trimStart().startsWith('{')
     ? Object.entries(JSON.parse(text))
@@ -80,10 +80,10 @@ function mediaFiles(entries) {
       return [String(fields.get(255)?.[0] ?? index), fieldText(fields, 1)];
     });
   for (const [index, name] of mappings) {
-    if (!/^\d+$/.test(index) || !name || !Object.hasOwn(entries, index) || files.has(name)) {
+    if (!/^\d+$/.test(index) || !name || !names.has(index) || files.has(name)) {
       throw new Error('APKGに含まれるメディアの一覧を読み取れません。');
     }
-    files.set(name, entries[index]);
+    files.set(name, index);
   }
   return files;
 }
@@ -100,11 +100,21 @@ function standaloneSqlite(bytes) {
   return copy;
 }
 
-export function readApkg(sql, input) {
-  const entries = unzipSync(input);
-  const collection = COLLECTIONS.find(name => Object.hasOwn(entries, name));
-  if (!collection) throw new Error('このファイルにAnkiのカードが見つかりません。');
-  const db = openCollection(sql, standaloneSqlite(unpackEntry(entries[collection])));
+export async function readApkg(sql, file) {
+  const zip = await openZip(file);
+  try {
+    const collection = COLLECTIONS.find(name => zip.names.has(name));
+    if (!collection) throw new Error('このファイルにAnkiのカードが見つかりません。');
+    const [database, manifest] = await Promise.all([zip.read(collection), zip.read('media')]);
+    const media = mediaIndex(manifest, zip.names);
+    return { ...readCollection(sql, database), format: collection, mediaIndex: media };
+  } finally {
+    await zip.close();
+  }
+}
+
+function readCollection(sql, bytes) {
+  const db = openCollection(sql, standaloneSqlite(unpackEntry(bytes)));
   try {
     const [col] = rows(db, 'SELECT crt, models, decks FROM col');
     const modern = rows(db, "SELECT 1 FROM sqlite_master WHERE name = 'notetypes'").length > 0;
@@ -144,7 +154,7 @@ export function readApkg(sql, input) {
       };
     });
     if (!cards.length) throw new Error('カードが入っていないAPKGです。');
-    return { format: collection, createdAt: col.crt, decks, cards, media: mediaFiles(entries) };
+    return { createdAt: col.crt, decks, cards };
   } finally {
     db.close();
   }

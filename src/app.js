@@ -1,8 +1,8 @@
-import initSqlite from '@sqlite.org/sqlite-wasm';
-import wasmUrl from '@sqlite.org/sqlite-wasm/sqlite3.wasm?url';
-import { readApkg } from './apkg.js';
+import { importApkg } from './import-apkg.js';
+import { packageMedia } from './zip-media.js';
+import { ArchiveReader } from './archive-reader.js';
 import { showCard } from './render.js';
-import { listPackages, loadSession, packageId, savePackage, saveProgress, selectPackage } from './storage.js';
+import { listPackages, loadSession, saveArchive, savePackage, saveProgress, selectPackage } from './storage.js';
 import {
   cardKind, formatInterval, gradeInterval, grades, orderedCards,
   applyStudyReset, parseDailyLimit, parseInterval, recordDailyAnswer, recordGrade, remainingNewCount,
@@ -47,7 +47,7 @@ function dialogOpen() {
   return options.open || imageViewer.open || sprintDialog.open || cardBrowser.open;
 }
 
-let sqlite;
+let media;
 let state;
 let cards = [];
 let current;
@@ -134,7 +134,7 @@ function update(preferredId) {
     }
     return;
   }
-  releaseMedia = showCard(frame, current, state.collection.media, answer);
+  releaseMedia = showCard(frame, current, media, answer);
   for (const interval of grading.querySelectorAll('small')) {
     interval.textContent = formatInterval(gradeInterval(state.settings, interval.parentElement.dataset.grade));
   }
@@ -157,6 +157,10 @@ function setScope() {
 }
 
 async function startSession() {
+  releaseMedia?.();
+  if (media) await media.close();
+  const reader = state.archive?.id ? new ArchiveReader(state.archive) : state.archive;
+  media = packageMedia(reader, state.collection.mediaIndex, state.collection.media);
   title.textContent = state.filename;
   scope.replaceChildren(new Option('すべてのデッキ', ''));
   const collator = new Intl.Collator('ja', { numeric: true });
@@ -190,10 +194,12 @@ file.addEventListener('change', () => run(async () => {
   if (!chosen) return;
   file.value = '';
   status.textContent = 'カードを読み込んでいます。';
-  sqlite ??= initSqlite({ locateFile: () => wasmUrl });
-  const bytes = new Uint8Array(await chosen.arrayBuffer());
-  const collection = readApkg(await sqlite, bytes);
-  await savePackage(await packageId(bytes), chosen.name, collection);
+  const { id, collection } = await importApkg(chosen);
+  status.textContent = 'カードを端末に保存しています。';
+  const archive = collection.mediaIndex.size ? await saveArchive(id, chosen, (saved, total) => {
+    status.textContent = `端末に保存しています（${Math.floor(saved / total * 100)}％）`;
+  }) : undefined;
+  await savePackage(id, chosen.name, collection, archive);
   state = await loadSession();
   await startSession();
 }));
