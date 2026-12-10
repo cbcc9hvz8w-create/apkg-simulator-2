@@ -1,3 +1,5 @@
+import { syncPackages } from './package-api.mjs';
+import { json } from './http.mjs';
 import { syncProgress } from './progress-api.mjs';
 
 const types = {
@@ -10,10 +12,12 @@ export function createSyncSite(assets) {
   return {
     async fetch(request, env) {
       const url = new URL(request.url);
+      if (url.pathname.startsWith('/api/sync/v1/files')) {
+        if (!env.APKG_FILES) return json({ code: 'file_sync_unavailable' }, 503);
+        return syncPackages(request, env.APKG_FILES);
+      }
       if (url.pathname.startsWith('/api/sync/')) {
-        if (!env.DB) return Response.json({ code: 'sync_unavailable' }, {
-          status: 503, headers: { 'Cache-Control': 'private, no-store' },
-        });
+        if (!env.DB) return json({ code: 'sync_unavailable' }, 503);
         return syncProgress(request, env.DB);
       }
 

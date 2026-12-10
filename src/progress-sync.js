@@ -1,3 +1,4 @@
+import { setupPackageSync } from './package-sync.js';
 import { createSyncKey, isSyncKey, syncKeyId } from '../sync/access-key.mjs';
 import { planProgressSync } from '../sync/plan.mjs';
 import { hasProgress, validateSnapshot } from '../sync/snapshot.mjs';
@@ -85,7 +86,7 @@ export async function synchronizeProgress(id, cards, key, applyDownload) {
   return 'unchanged';
 }
 
-export function setupProgressSync(dialog, runSync, canAutoSync) {
+export function setupProgressSync(dialog, runSync, canAutoSync, packageActions) {
   const button = dialog.querySelector('#progress-sync');
   const panel = dialog.querySelector('#progress-sync-panel');
   const status = dialog.querySelector('#progress-sync-status');
@@ -103,6 +104,7 @@ export function setupProgressSync(dialog, runSync, canAutoSync) {
     conflict: '両方の端末に別の変更があります。学習記録を上書きせず、同期を止めました。',
     'download-pending': '別の端末に新しい学習記録があります。デッキ一覧に戻ると取り込みます。',
     'account-changed': 'このデッキを同期したときと異なる同期IDです。',
+    'no-deck': '先にAPKGを読み込むか、下の「APKGと画像の同期」から受け取ってください。',
     'key-required': '同期IDを作るか、もう一方の端末で作った同期IDを保存してください。',
   };
   if (!document.querySelector('meta[name="apkg-cloud-sync"][content="enabled"]')) return () => {};
@@ -110,6 +112,7 @@ export function setupProgressSync(dialog, runSync, canAutoSync) {
   let key;
   let timer;
   let pending = false;
+  let transferBusy = false;
   let rerun = false;
   try {
     key = localStorage.getItem(storageKey);
@@ -129,6 +132,7 @@ export function setupProgressSync(dialog, runSync, canAutoSync) {
         localStorage.removeItem(autoStorageKey);
         automatic.checked = false;
         clearTimeout(timer);
+        resetFiles();
       }
       localStorage.setItem(storageKey, next);
       key = next;
@@ -140,6 +144,21 @@ export function setupProgressSync(dialog, runSync, canAutoSync) {
       status.textContent = 'この端末に同期IDを保存できませんでした。';
     }
   }
+
+  const resetFiles = setupPackageSync(panel, {
+    ...packageActions,
+    key: () => key,
+    canStart: () => !pending && field.value.trim() === key,
+    transferState(active) {
+      transferBusy = active;
+      create.disabled = active;
+      save.disabled = active;
+      if (!active && rerun) {
+        rerun = false;
+        schedule();
+      }
+    },
+  });
 
   create.addEventListener('click', () => {
     if (key && !window.confirm('同期IDを置き換えますか？ 元の同期IDを控えておいてください。')) return;
@@ -169,7 +188,7 @@ export function setupProgressSync(dialog, runSync, canAutoSync) {
     clearTimeout(timer);
     timer = setTimeout(() => {
       if (!automatic.checked || document.hidden || !navigator.onLine) return;
-      if (pending) {
+      if (pending || transferBusy) {
         rerun = true;
         return;
       }
@@ -194,7 +213,7 @@ export function setupProgressSync(dialog, runSync, canAutoSync) {
   });
 
   async function run(background) {
-    if (pending) {
+    if (pending || transferBusy) {
       rerun = true;
       return;
     }
@@ -226,6 +245,10 @@ export function setupProgressSync(dialog, runSync, canAutoSync) {
     }
     if (field.value.trim() !== key) {
       status.textContent = '入力した同期IDを保存してから同期してください。';
+      return;
+    }
+    if (transferBusy) {
+      status.textContent = 'APKGの転送が終わってから同期してください。';
       return;
     }
     if (!pending) run(false);

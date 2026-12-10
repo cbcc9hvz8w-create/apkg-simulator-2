@@ -4,6 +4,7 @@ import { Readable } from 'node:stream';
 import { DatabaseSync } from 'node:sqlite';
 import { pathToFileURL } from 'node:url';
 import { createSyncSite } from './site-worker.mjs';
+import { localBucket } from './local-bucket.mjs';
 import { loadSiteAssets } from './site-assets.mjs';
 
 const sqlite = new DatabaseSync(':memory:');
@@ -18,6 +19,10 @@ const site = process.argv[2]
   ? (await import(pathToFileURL(process.argv[2]).href)).default
   : createSyncSite(await loadSiteAssets());
 
+const bucket = localBucket();
+const fileTest = process.env.APKG_SYNC_FILE_TEST === '1';
+const parts = [];
+let interrupted = false;
 const testGate = process.env.APKG_SYNC_TEST_GATE === '1';
 let gateWrites = false;
 const waitingWrites = [];
@@ -33,6 +38,21 @@ const server = createServer(async (incoming, outgoing) => {
       outgoing.writeHead(200, { 'Content-Type': 'application/json' });
       return outgoing.end(JSON.stringify({ pending: waitingWrites.length, completed: completedWrites }));
     }
+    if (fileTest && url.pathname === '/test/file-parts') {
+      outgoing.writeHead(200, { 'Content-Type': 'application/json' });
+      return outgoing.end(JSON.stringify(parts));
+    }
+    const part = fileTest && incoming.method === 'PUT' && /\/parts\/(\d+)$/.exec(url.pathname);
+    if (part) {
+      const index = Number(part[1]);
+      if (index === 1 && !interrupted) {
+        interrupted = true;
+        incoming.resume();
+        outgoing.writeHead(502);
+        return outgoing.end();
+      }
+      parts.push(index);
+    }
     const gated = testGate && gateWrites && incoming.method === 'PUT' && url.pathname.startsWith('/api/sync/v1/progress/');
     if (gated) await new Promise(resolve => waitingWrites.push(resolve));
     const headers = new Headers(incoming.headers);
@@ -41,7 +61,7 @@ const server = createServer(async (incoming, outgoing) => {
       method: incoming.method, headers,
       ...(put ? { body: Readable.toWeb(incoming), duplex: 'half' } : {}),
     });
-    const response = await site.fetch(request, { DB: database });
+    const response = await site.fetch(request, { DB: database, APKG_FILES: bucket });
     if (gated && response.ok) completedWrites++;
     outgoing.writeHead(response.status, Object.fromEntries(response.headers));
     return outgoing.end(Buffer.from(await response.arrayBuffer()));

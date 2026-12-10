@@ -61,6 +61,8 @@ const studyAddButton = document.querySelector('#study-add');
 const studyEditButton = document.querySelector('#study-edit');
 const toolsDialog = document.querySelector('#study-tools-dialog');
 const librarySettings = document.querySelector('#library-settings');
+const cloudSyncEnabled = Boolean(document.querySelector('meta[name="apkg-cloud-sync"][content="enabled"]'));
+if (cloudSyncEnabled) librarySettings.disabled = false;
 const resumeStudy = document.querySelector('#library-resume');
 const filteredStudyBar = document.querySelector('#filtered-study-bar');
 const openHistory = setupHistoryDialog(historyDialog, loadReviewHistory);
@@ -302,11 +304,12 @@ async function run(action, errors = status) {
   }
 }
 
-async function importFile(chosen) {
+async function importFile(chosen, expectedId) {
   status.textContent = 'カードを読み込んでいます。';
   const { id, collection } = await importApkg(chosen);
+  if (expectedId && id !== expectedId) throw new Error('受け取ったAPKGが元のファイルと一致しません。');
   status.textContent = 'カードを端末に保存しています。';
-  const archive = collection.mediaIndex.size ? await saveArchive(id, chosen, (saved, total) => {
+  const archive = collection.mediaIndex.size || cloudSyncEnabled ? await saveArchive(id, chosen, (saved, total) => {
     status.textContent = `端末に保存しています（${Math.floor(saved / total * 100)}％）`;
   }) : undefined;
   await savePackage(id, chosen.name, collection, archive, chosen.size);
@@ -935,7 +938,8 @@ listenForGamepad({
 document.addEventListener('visibilitychange', () => { if (state && !current && !document.hidden) update(); });
 
 const scheduleProgressSync = setupProgressSync(toolsDialog, async (key, background) => {
-  if (busy || !state) return undefined;
+  if (busy) return undefined;
+  if (!state) return 'no-deck';
   const id = state.id;
   return synchronizeProgress(id, state.collection.cards, key, async (revision, checkpoint, snapshot) => {
     if (busy || state?.id !== id || (background && (studying || dialogOpen() || document.hidden))) return false;
@@ -951,7 +955,19 @@ const scheduleProgressSync = setupProgressSync(toolsDialog, async (key, backgrou
       drainImport();
     }
   });
-}, () => Boolean(state && !busy && !dialogOpen()));
+}, () => Boolean(state && !busy && !dialogOpen()), {
+  packageInUse: () => state,
+  async importPackage(file, id) {
+    if (busy) throw new Error('処理が完了してからもう一度お試しください。');
+    busy = true;
+    try {
+      await importFile(file, id);
+    } finally {
+      busy = false;
+      drainImport();
+    }
+  },
+});
 
 
 await run(async () => {

@@ -1,46 +1,17 @@
 import { validateSnapshot } from './snapshot.mjs';
-import { isSyncKey, syncKeyId } from './access-key.mjs';
+import { authorizeSync, json, readJson } from './http.mjs';
 
 const path = /^\/api\/sync\/v1\/progress\/([a-f0-9]{64})$/;
 const maxBytes = 1024 * 1024;
 
-function json(body, status = 200) {
-  return Response.json(body, {
-    status,
-    headers: { 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff' },
-  });
-}
-
-async function readSnapshot(request) {
-  const reader = request.body?.getReader();
-  if (!reader) return undefined;
-  const decode = new TextDecoder('utf-8', { fatal: true });
-  let source = '';
-  let size = 0;
-  while (true) {
-    const { value, done } = await reader.read();
-    if (done) break;
-    size += value.byteLength;
-    if (size > maxBytes) {
-      await reader.cancel();
-      return undefined;
-    }
-    source += decode.decode(value, { stream: true });
-  }
-  return JSON.parse(source + decode.decode());
-}
-
-// The bearer key is never stored. Its SHA-256 digest is the storage namespace.
 export async function syncProgress(request, database) {
   const url = new URL(request.url);
   const accountPath = url.pathname === '/api/sync/v1/account';
   const packageId = path.exec(url.pathname)?.[1];
   if (!packageId && !accountPath) return json({ code: 'not_found' }, 404);
-  const credential = request.headers.get('Authorization')?.match(/^Bearer (.+)$/)?.[1];
-  if (!isSyncKey(credential)) return json({ code: 'sync_key_required' }, 401);
-  const accountId = await syncKeyId(credential);
+  const { accountId, error } = await authorizeSync(request, { requireId: !accountPath });
+  if (error) return error;
   if (accountPath) return request.method === 'GET' ? json({ accountId }) : json({ code: 'method_not_allowed' }, 405);
-  if (request.headers.get('x-apkg-sync-account') !== accountId) return json({ code: 'account_changed' }, 409);
 
   if (request.method === 'GET') {
     const row = await database.prepare(
@@ -55,7 +26,7 @@ export async function syncProgress(request, database) {
   }
 
   let input;
-  try { input = await readSnapshot(request); }
+  try { input = await readJson(request, maxBytes); }
   catch { return json({ code: 'invalid_json' }, 400); }
   if (!input) return json({ code: 'invalid_size_or_body' }, 413);
   const { revision, snapshot } = input;

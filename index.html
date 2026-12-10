@@ -119,9 +119,11 @@
       <button id="settings" type="button">演習設定</button>
       <button id="gamepad-button" type="button" hidden>ゲームパッド</button>
       <button id="study-update" type="button" hidden>更新確認</button>
+    </div>
+    <div id="sync-tools">
       <button id="progress-sync" type="button" hidden>学習記録を同期</button>
       <div id="progress-sync-panel" hidden>
-        <p>別の端末にも同じAPKGを読み込んでください。採点、復習予定、履歴、フラグを同期します。</p>
+        <p>同じ同期IDを使って、学習記録とAPKGを別の端末へ移せます。</p>
         <p id="progress-sync-status" role="status"></p>
         <label>同期ID <input id="progress-sync-key" type="password" autocomplete="off" spellcheck="false" autocapitalize="none"></label>
         <div>
@@ -130,7 +132,21 @@
           <button id="progress-sync-copy-key" type="button">同期IDをコピー</button>
         </div>
         <label><input id="progress-sync-auto" type="checkbox">この端末で自動同期</label>
+        <details id="package-sync">
+          <summary>APKGと画像の同期</summary>
+          <p>ファイルを移したい端末では、同じ同期IDを保存してください。</p>
+          <button id="package-sync-send" type="button">このAPKGを送る</button>
+          <button id="package-sync-list" type="button">受け取れるAPKGを表示</button>
+          <div id="package-sync-receive-tools" hidden>
+            <label for="package-sync-file">受け取るAPKG</label>
+            <select id="package-sync-file"></select>
+            <button id="package-sync-receive" type="button">受け取る</button>
+          </div>
+          <p id="package-sync-status" role="status"></p>
+        </details>
       </div>
+    </div>
+    <div id="diagnostic-tools">
       <button id="viewport-report-button" type="button">表示診断</button>
       <details id="viewport-report" hidden>
         <summary>画面サイズの記録</summary>
