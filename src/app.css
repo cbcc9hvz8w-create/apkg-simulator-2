@@ -307,7 +307,7 @@ select, input[inputmode] {
 #card-search { min-height: 0; display: grid; grid-template-rows: auto minmax(0, 1fr); }
 #card-search-form {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 150px auto;
+  grid-template-columns: minmax(0, 1fr) 150px minmax(105px, 180px) auto;
   align-items: center;
   gap: 10px;
   padding: 12px max(18px, env(safe-area-inset-right)) 10px max(18px, env(safe-area-inset-left));
@@ -324,6 +324,7 @@ select, input[inputmode] {
   font: inherit;
 }
 #card-query { min-height: 44px; }
+.card-search-help { grid-column: 1 / -1; color: #5b635b; font-size: 12px; }
 #card-matches { color: #5b635b; margin: 0; font-size: 12px; white-space: nowrap; }
 .card-browser-grid {
   display: grid;
@@ -339,7 +340,8 @@ select, input[inputmode] {
 #browser-decks button[aria-pressed="true"],
 #card-results button[aria-pressed="true"] { background: #f6ebe6; color: #a93621; }
 .card-browser-list { overflow: auto; background: #fff; border-right: 1px solid var(--line); }
-.card-browser-list h3 {
+.card-result-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(54px, .28fr) minmax(78px, .38fr) minmax(42px, .2fr); align-items: center; gap: 8px; }
+.card-result-heading {
   position: sticky;
   top: 0;
   margin: 0;
@@ -349,8 +351,8 @@ select, input[inputmode] {
   background: #eeebe2;
   font-size: 12px;
 }
+.card-result-heading h3 { font: inherit; font-weight: 750; margin: 0; }
 #card-results button {
-  display: block;
   width: 100%;
   min-height: 68px;
   padding: 10px 18px;
@@ -377,7 +379,9 @@ select, input[inputmode] {
   .card-browser-header { grid-template-columns: minmax(74px, 1fr) auto minmax(74px, 1fr); }
   .card-browser-header button { min-height: 36px; }
   #card-search-form { grid-template-columns: minmax(0, 1fr) 124px; }
-  #card-matches { grid-column: 1 / -1; }
+  #card-matches { justify-self: end; }
+  .card-result-grid { grid-template-columns: minmax(0, 1fr) 76px; }
+  .card-result-heading strong:nth-child(n + 3), #card-results .card-result-detail { display: none; }
   .card-browser-grid { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
   #browser-decks { display: flex; align-items: center; gap: 6px; padding: 6px 8px; overflow-x: auto; border-right: 0; border-bottom: 1px solid var(--line); }
   #browser-decks > strong { flex: none; padding: 4px; }

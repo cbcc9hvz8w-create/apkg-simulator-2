@@ -1,15 +1,35 @@
 import { cardLabel, plainText } from './card-label.js';
 
-const BATCH_SIZE = 50;
+import { cardSearch, normalizeSearch, sortBrowserCards } from './card-search.js';
 
-function normalize(value) {
-  return value.normalize('NFKC').toLocaleLowerCase();
+const BATCH_SIZE = 50;
+const DUE_FORMAT = new Intl.DateTimeFormat('ja-JP', {
+  month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Tokyo',
+});
+const MINUTE = 60_000;
+const HOUR = 60 * MINUTE;
+const DAY = 24 * HOUR;
+
+function intervalLabel(interval) {
+  if (!interval) return '—';
+  if (interval >= DAY) return `${Number((interval / DAY).toFixed(1))}日`;
+  if (interval >= HOUR) return `${Number((interval / HOUR).toFixed(1))}時間`;
+  return `${Math.max(1, Math.round(interval / MINUTE))}分`;
 }
 
-export function setupCardBrowser(dialog, { getCards, getDecks, renderPreview, onSave, onAdd }) {
+function statusLabel(item) {
+  if (item.suspended) return '一時停止';
+  if (item.buried) return '非表示';
+  if (item.newCard) return '新規';
+  if (item.learning) return '習得中';
+  return item.isDue ? '期限' : '復習';
+}
+
+export function setupCardBrowser(dialog, { getCards, getSchedule, getDecks, renderPreview, onSave, onAdd }) {
   const title = dialog.querySelector('#browser-title');
   const search = dialog.querySelector('#card-search');
   const input = dialog.querySelector('#card-query');
+  const sort = dialog.querySelector('#card-sort');
   const matches = dialog.querySelector('#card-matches');
   const results = dialog.querySelector('#card-results');
   const more = dialog.querySelector('#more-cards');
@@ -70,18 +90,28 @@ export function setupCardBrowser(dialog, { getCards, getDecks, renderPreview, on
   }
 
   function showResults() {
-    const words = normalize(appliedQuery.trim()).split(/\s+/).filter(Boolean);
+    const matchesQuery = cardSearch(appliedQuery);
     const cards = getCards();
     const deckNames = new Map(getDecks().decks);
+    const readSchedule = getSchedule();
     const counts = new Map();
-    const items = cards.filter(card => {
+    const items = [];
+    for (const card of cards) {
       counts.set(card.deckId, (counts.get(card.deckId) ?? 0) + 1);
-      if (deckFilter !== undefined && card.deckId !== deckFilter) return false;
-      if (!words.length) return true;
-      const text = normalize([...searchable(card), ...(card.tags ?? [])].join(' '));
-      return words.every(word => text.includes(word));
-    });
-    const selection = items.find(card => card === previewed) ?? items[0];
+      if (deckFilter !== undefined && card.deckId !== deckFilter) continue;
+      const tags = card.tags ?? [];
+      const item = {
+        ...readSchedule(card),
+        card,
+        tags,
+        deck: deckNames.get(card.deckId) ?? '',
+        text: () => normalizeSearch([...searchable(card), ...tags].join(' ')),
+      };
+      if (matchesQuery(item)) items.push(item);
+    }
+    sortBrowserCards(items, sort.value);
+    const resultsPage = items.slice(0, tileLimit);
+    const selection = (resultsPage.find(item => item.card === previewed) ?? resultsPage[0])?.card;
     const heading = document.createElement('strong');
     heading.textContent = 'デッキ';
     const deckButtons = [[undefined, 'すべてのデッキ'], ...[...deckNames].filter(([id]) => counts.has(id))].map(([id, name]) => {
@@ -97,17 +127,29 @@ export function setupCardBrowser(dialog, { getCards, getDecks, renderPreview, on
       return button;
     });
     deckList.replaceChildren(heading, ...deckButtons);
-    const entries = items.slice(0, tileLimit).map(card => {
+    const entries = resultsPage.map(item => {
+      const { card, tags, deck } = item;
       const button = document.createElement('button');
       button.type = 'button';
       button.dataset.cardId = card.id;
+      button.className = 'card-result-grid';
       const heading = document.createElement('strong');
       heading.textContent = cardLabel(card, searchable(card));
       const caption = document.createElement('small');
-      caption.textContent = [deckNames.get(card.deckId), ...(card.tags ?? [])].filter(Boolean).join(' · ');
+      caption.textContent = [deck, ...tags].filter(Boolean).join(' · ');
       button.setAttribute('aria-label', heading.textContent);
       if (!narrow.matches) button.setAttribute('aria-pressed', String(card === selection));
-      button.append(heading, caption);
+      const text = document.createElement('span');
+      text.append(heading, caption);
+      const status = document.createElement('small');
+      status.textContent = statusLabel(item);
+      const due = document.createElement('small');
+      due.className = 'card-result-detail';
+      due.textContent = item.due > 0 ? DUE_FORMAT.format(item.due) : '—';
+      const interval = document.createElement('small');
+      interval.className = 'card-result-detail';
+      interval.textContent = intervalLabel(item.interval);
+      button.append(text, status, due, interval);
       return button;
     });
     matches.textContent = `${items.length.toLocaleString('ja-JP')}枚`;
@@ -171,6 +213,11 @@ export function setupCardBrowser(dialog, { getCards, getDecks, renderPreview, on
   dialog.querySelector('#card-search-form').addEventListener('submit', event => {
     event.preventDefault();
     appliedQuery = input.value;
+    tileLimit = BATCH_SIZE;
+    showResults();
+    results.parentElement.scrollTop = 0;
+  });
+  sort.addEventListener('change', () => {
     tileLimit = BATCH_SIZE;
     showResults();
     results.parentElement.scrollTop = 0;
@@ -249,6 +296,7 @@ export function setupCardBrowser(dialog, { getCards, getDecks, renderPreview, on
     deckFilter = undefined;
     clearPreview();
     input.value = '';
+    sort.value = 'original';
     returningToSearch = mode === 'search';
     if (returningToSearch) openSearch();
     else openEdit(card);

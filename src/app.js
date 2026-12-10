@@ -4,7 +4,7 @@ import { ArchiveReader } from './archive-reader.js';
 import { showCard } from './render.js';
 import { listPackages, loadReviewHistory, loadSession, saveArchive, savePackage, saveProgress, selectPackage } from './storage.js';
 import {
-  cardKind, dailyBuckets, defaultDailyLimit, formatInterval, gradeInterval, grades, orderedCards,
+  cardKind, cardSchedule, dailyBuckets, defaultDailyLimit, formatInterval, gradeInterval, grades, orderedCards,
   applyStudyReset, hiddenForToday, hideForToday, recordDailyAnswer, recordGrade,
   remainingNewCount, resetStudy, restoreHidden, studyQueue, undoGrade,
 } from './practice.js';
@@ -555,6 +555,16 @@ function openOptions() {
 
 const openCardBrowser = setupCardBrowser(cardBrowser, {
   getCards: () => cards,
+  getSchedule: () => {
+    const now = Date.now();
+    const { collection, importedAt, progress, settings } = state;
+    const hidden = new Set(hiddenForToday(settings.hiddenToday, now));
+    return card => {
+      const schedule = cardSchedule(card, collection, progress[card.id], importedAt, now, hidden.has(card.id));
+      const isDue = !schedule.newCard && !schedule.suspended && !schedule.buried && schedule.due <= now;
+      return { ...schedule, isDue, flag: settings.flags?.[card.id] ?? card.original.flag ?? 0 };
+    };
+  },
   renderPreview: (preview, card) => showCard(preview, card, media, false),
   getDecks: () => ({
     decks: [...state.collection.decks],

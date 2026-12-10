@@ -156,6 +156,23 @@ function isRetry(card, attempt) {
   return card.original.type === 1 || card.original.type === 3;
 }
 
+function scheduling(card, collection, attempt) {
+  const scheduled = importedSchedule(card);
+  const intraday = attempt ? earlyRetry(attempt) : isIntradayLearning(card, scheduled);
+  const due = attempt?.due ?? importedDue(card, collection, scheduled, intraday);
+  return { due, intraday };
+}
+
+export function cardSchedule(card, collection, attempt, importedAt, now, hidden) {
+  const newCard = !attempt && card.original.type === 0;
+  const learning = isRetry(card, attempt);
+  const suspended = card.original.queue === -1;
+  const buried = !suspended && (hidden || !canShow(card, importedAt, now));
+  const { due } = scheduling(card, collection, attempt);
+  const interval = attempt ? Math.max(0, attempt.due - attempt.answered) : Math.max(0, card.original.interval ?? 0) * DAY;
+  return { newCard, learning, suspended, buried, due, interval };
+}
+
 function dailyLimitCheck(cards, today, limits, perDeck, reserve = false) {
   if (!reserve && !today.new.length && !today.review.length) return () => false;
   const deckByCard = new Map(cards.map(card => [card.id, card.deckId]));
@@ -218,9 +235,7 @@ export function studyQueue(cards, collection, progress, now, importedAt, limits 
       nextDue = Math.min(nextDue, nextDay);
       continue;
     }
-    const scheduled = importedSchedule(card);
-    const intraday = attempt ? earlyRetry(attempt) : isIntradayLearning(card, scheduled);
-    const due = attempt?.due ?? importedDue(card, collection, scheduled, intraday);
+    const { due, intraday } = scheduling(card, collection, attempt);
     if (isNew(card, progress)) newCount++;
     if (isRetry(card, attempt)) retryCount++;
     const bucket = studyBucket(card, attempt);
