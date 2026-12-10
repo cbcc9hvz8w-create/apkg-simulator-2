@@ -114,6 +114,26 @@ test('matches Anki 25.09 FSRS for all grades, including the stored interval spre
   }
 });
 
+test('matches Anki 25.09 FSRS review orders for both package formats', async () => {
+  const reference = JSON.parse(readFileSync(new URL('fixtures/anki-fsrs-order.json', import.meta.url)));
+  const now = reference.now * 1000;
+  for (const style of ['modern', 'legacy']) {
+    const collection = await read(`fsrs-order-${style}`);
+    const cards = orderedCards(collection, undefined);
+    for (const [reviewOrder, expected] of Object.entries(reference.orders)) {
+      const progress = {};
+      const names = [];
+      for (let index = 0; index < expected.length; index++) {
+        const { card } = studyQueue(cards, collection, progress, now, now, { reviewOrder, fsrsEnabled: true });
+        assert.ok(card, `${style} ${reviewOrder}`);
+        names.push(card.fields.Front);
+        progress[card.id] = { grade: 'good', answered: now, due: now + 86400_000 };
+      }
+      assert.deepEqual(names, expected, `${style} ${reviewOrder}`);
+    }
+  }
+});
+
 test('collects then sorts new cards in the same order as Anki 25.09, including after grading', async () => {
   const collection = await read('new-order');
   const { day, cases } = JSON.parse(readFileSync(new URL('fixtures/anki-new-order.json', import.meta.url)));

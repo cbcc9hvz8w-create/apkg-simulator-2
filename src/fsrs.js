@@ -24,9 +24,32 @@ function modelParameters(weights = []) {
   return ankiDefaultWeights;
 }
 
+function desiredRetention(preset) {
+  return preset.deckRetention ?? preset.desiredRetention ?? 0.9;
+}
+
 function modelFor(preset) {
-  const weights = modelParameters(preset.weights);
-  return new FSRSAlgorithm({ w: [...weights], request_retention: preset.deckRetention ?? preset.desiredRetention ?? 0.9 });
+  return new FSRSAlgorithm({ w: [...modelParameters(preset.weights)], request_retention: desiredRetention(preset) });
+}
+
+function storedRecall(retention, decay) {
+  return { retention: Math.round(retention * 100) / 100, decay: Math.round(decay * 1000) / 1000 };
+}
+
+export function fsrsRelativeRecall({ memory, attempt, originalPreset, retentionOverride, elapsedSeconds, fallback }) {
+  if (!memory) return fallback;
+  const preset = originalPreset?.fsrs ?? {};
+  const recall = attempt?.fsrsMemory
+    ? attempt.fsrsRecall ?? storedRecall(retentionOverride ?? desiredRetention(preset), modelParameters(preset.weights)[20])
+    : { retention: memory.desiredRetention, decay: memory.decay ?? 0.5 };
+  const { retention, decay } = recall;
+  if (!(Number.isFinite(retention) && retention >= 0 && retention <= 1 && decay > 0)) return fallback;
+  const age = Math.max(0, elapsedSeconds) / secondsPerDay;
+  if (retention === 1) return -Infinity;
+  const stability = Math.max(0.0001, Math.round(memory.stability * 10000) / 10000);
+  const probability = Math.max(0.0001, (1 + factor(0.9, decay) * age / stability) ** -decay);
+  const relative = -factor(probability, decay) / factor(Math.max(0.0001, retention), decay);
+  return Number.isNaN(relative) ? -Infinity : relative;
 }
 
 function initialMemory(card, attempt, phase, model, historicalRetention) {
@@ -89,7 +112,10 @@ export function planFsrsGrade({ settings, originalPreset, card, attempt, grade, 
   // Counts saved by earlier versions start from the imported repetitions and the known local answer.
   const fsrsReps = attempt?.fsrsReps ?? Math.min((card.original.reps ?? 0) + Number(Boolean(attempt)), 0xffffffff);
   const random = ankiIntervalRandom(card.id, fsrsReps);
-  const schedule = { fsrsMemory, fsrsReps: Math.min(fsrsReps + 1, 0xffffffff) };
+  const schedule = {
+    fsrsMemory, fsrsReps: Math.min(fsrsReps + 1, 0xffffffff),
+    fsrsRecall: storedRecall(desiredRetention(modelConfig), model.parameters.w[20]),
+  };
   const within = (days, minimum = 1) => spreadReviewDays(days, Math.min(minimum, maximum), maximum, random.fraction);
 
   function reviewInterval() {

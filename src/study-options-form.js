@@ -119,6 +119,16 @@ export function setupStudyOptionsForm(form, { selectPreset, saveDailyLimit }) {
     relearnUnit.value = steps ? 'minute' : interval?.unit ?? 'minute';
   }
 
+  function updateReviewOrderLabels() {
+    const labels = fsrs.checked
+      ? ['難易度が高い順（FSRS）', '難易度が低い順（FSRS）', '目標保持率に比べて思い出しにくい順', '目標保持率に比べて思い出しやすい順']
+      : ['容易さが低い順（SM-2）', '容易さが高い順（SM-2）', '思い出しにくい順（SM-2）', '思い出しやすい順（SM-2）'];
+    ['ease-low', 'ease-high', 'recall-low', 'recall-high'].forEach((value, index) => {
+      reviewOrder.querySelector(`option[value="${value}"]`).textContent = labels[index];
+    });
+  }
+  fsrs.addEventListener('change', updateReviewOrderLabels);
+
   function fill(settings) {
     fillGrades(settings, intervalControls.keys());
     limits.fill(settings.dailyLimits, limitSources, settings.dailyLimitsToday, selectedDay);
@@ -134,6 +144,7 @@ export function setupStudyOptionsForm(form, { selectPreset, saveDailyLimit }) {
     newSort.value = settings.newSort ?? 'gather-order';
     name.value = settings.optionLabel ?? '';
     fsrs.checked = Boolean(settings.fsrsEnabled);
+    updateReviewOrderLabels();
     fsrsRetention.value = typeof settings.fsrsRetention === 'number'
       ? Number((settings.fsrsRetention * 100).toFixed(5)) : '';
     for (const [key, input] of Object.entries(timerControls)) {

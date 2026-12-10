@@ -1,4 +1,4 @@
-import { planFsrsGrade } from './fsrs.js';
+import { fsrsRelativeRecall, planFsrsGrade } from './fsrs.js';
 import { maxLearningSteps } from '../sync/study-options.mjs';
 
 const MINUTE = 60_000;
@@ -135,7 +135,7 @@ function cardEase(card, attempt, initialEase = defaultEaseFactor) {
   return card.original.easeFactor ?? initialEase;
 }
 
-export function recordGrade({ progress, id, grade, now, interval, learning = false, relearning = false, learningStep, card, initialEase, fsrsMemory, fsrsReps, dueOffsetSeconds }) {
+export function recordGrade({ progress, id, grade, now, interval, learning = false, relearning = false, learningStep, card, initialEase, fsrsMemory, fsrsReps, fsrsRecall, dueOffsetSeconds }) {
   const delay = Math.round(interval.amount * durations[interval.unit]);
   const due = interval.unit === 'day'
     ? advanceCalendarDay(studyDayStart(now), interval.amount)
@@ -145,7 +145,7 @@ export function recordGrade({ progress, id, grade, now, interval, learning = fal
   const previousReps = progress[id]?.fsrsReps;
   const retainedReps = fsrsReps ?? (previousReps === undefined ? undefined : Math.min(previousReps + 1, 0xffffffff));
   const attempt = { grade, answered: now, due, earlyRetry,
-    ...(fsrsMemory && { fsrsMemory }), ...(retainedReps !== undefined && { fsrsReps: retainedReps }),
+    ...(fsrsMemory && { fsrsMemory }), ...(fsrsRecall && { fsrsRecall }), ...(retainedReps !== undefined && { fsrsReps: retainedReps }),
   };
   if (learningStep !== undefined) attempt.learningStep = learningStep;
   if (relearning && (learningStep !== undefined || grade === 'again' || earlyRetry)) attempt.relearning = true;
@@ -335,9 +335,10 @@ export function scheduledReviewInterval(card, attempt) {
     ? Math.round((due - studyDayStart(answered)) / DAY) * DAY : due - answered);
 }
 
-function orderDueReviews(cards, collection, progress, importedAt, now, hidden, order) {
+function orderDueReviews(cards, collection, progress, importedAt, now, hidden, { reviewOrder: order, fsrsEnabled, fsrsRetention }) {
   if (!order || order === 'deck') return cards;
   const sortByRecall = order === 'recall-low' || order === 'recall-high';
+  const sortByDifficulty = fsrsEnabled && (order === 'ease-low' || order === 'ease-high');
   const sortByInterval = sortByRecall || order === 'short-interval' || order === 'long-interval';
   const day = sortByRecall ? studyDayStart(now) : 0;
   const reviews = [];
@@ -353,9 +354,20 @@ function orderDueReviews(cards, collection, progress, importedAt, now, hidden, o
     const overdueDays = sortByRecall ? Math.round((day - studyDayStart(due)) / DAY) : 0;
     // Anki's SM-2 order compares relative overdue time. SQLite sorts NULL
     // first when the interval is zero, which can occur on a learning card.
-    const recall = interval > 0 ? -(1 + (overdueDays + 0.001) / (interval / DAY)) : -Infinity;
+    let recall = interval > 0 ? -(1 + (overdueDays + 0.001) / (interval / DAY)) : -Infinity;
+    const memory = attempt ? attempt.fsrsMemory : card.original.memoryState;
+    if (sortByRecall && fsrsEnabled) {
+      const elapsedDays = Math.max(0, overdueDays + interval / DAY);
+      const lastReview = attempt?.answered ?? (memory?.lastReviewSeconds ?? 0) * 1000;
+      recall = fsrsRelativeRecall({
+        memory, attempt, originalPreset: collection.originalDeckSettings?.get(card.deckId), retentionOverride: fsrsRetention,
+        elapsedSeconds: lastReview ? Math.floor(now / 1000) - Math.floor(lastReview / 1000) : elapsedDays * DAY / 1000,
+        fallback: -(elapsedDays + 0.001) / Math.max(interval / DAY, 1),
+      });
+    }
     (isRetry(card, attempt) ? learning : reviews).push({
-      index, card, due, interval, ease: cardEase(card, attempt), recall, modifiedAt: modifiedAt ?? 0,
+      index, card, due, interval, ease: cardEase(card, attempt), recall,
+      difficulty: memory ? Math.round(memory.difficulty * 1000) / 1000 : -Infinity, modifiedAt: modifiedAt ?? 0,
     });
   }
   const ordered = cards.slice();
@@ -369,8 +381,8 @@ function orderDueReviews(cards, collection, progress, importedAt, now, hidden, o
     'deck-then-due': (a, b) => byDeck(a, b) || byDue(a, b),
     'short-interval': (a, b) => a.interval - b.interval,
     'long-interval': (a, b) => b.interval - a.interval,
-    'ease-low': (a, b) => a.ease - b.ease,
-    'ease-high': (a, b) => b.ease - a.ease,
+    'ease-low': sortByDifficulty ? (a, b) => b.difficulty - a.difficulty : (a, b) => a.ease - b.ease,
+    'ease-high': sortByDifficulty ? (a, b) => a.difficulty - b.difficulty : (a, b) => b.ease - a.ease,
     'recall-low': (a, b) => a.recall - b.recall,
     'recall-high': (a, b) => b.recall - a.recall,
     added: (a, b) => byNote(a, b) || byTemplate(a, b),
@@ -526,7 +538,7 @@ export function studyQueue(cards, collection, progress, now, importedAt, queueOp
     ? dailyLimitCheck(limitCards, today, queueOptions, perDeck, true) : undefined;
   const available = { new: 0, review: 0 };
   const hidden = new Set(hiddenForToday(hiddenToday, now));
-  cards = orderDueReviews(cards, collection, progress, importedAt, now, hidden, queueOptions.reviewOrder);
+  cards = orderDueReviews(cards, collection, progress, importedAt, now, hidden, queueOptions);
   let hiddenCount = 0;
   let newCount = 0;
   let retryCount = 0;

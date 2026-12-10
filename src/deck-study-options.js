@@ -48,6 +48,15 @@ export function deckStudyOptions(decks, settings) {
     return effective.get(id);
   }
 
+  function forReviewScope(scope, cards) {
+    const current = forDeck(scope);
+    if (scope !== undefined || current.reviewOrder && current.reviewOrder !== 'deck' || !cards.length) return current;
+    // The library's single row opens an all-deck session. Its root's review order still applies.
+    const rootFor = card => ancestors.get(card.deckId)?.[0] ?? card.deckId;
+    const root = rootFor(cards[0]);
+    return cards.every(card => rootFor(card) === root) ? forDeck(root) : current;
+  }
+
   function todayForDeck(id) {
     return id === undefined ? settings.dailyLimitsToday : overrides[id]?.dailyLimitsToday;
   }
@@ -117,6 +126,7 @@ export function deckStudyOptions(decks, settings) {
 
   return {
     forDeck,
+    forReviewScope,
     limitsInScope,
     appliesParentLimits,
     limitsForDeck,

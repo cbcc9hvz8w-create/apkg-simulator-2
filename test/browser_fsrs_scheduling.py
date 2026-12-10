@@ -101,6 +101,7 @@ try:
         grades = attempts(source)
         assert len(grades) == 1 and 8 < grades[0]['fsrsMemory']['stability'] < 9, grades
         assert grades[0]['fsrsReps'] == REFERENCE['fsrs']['新規']['saved']['easy']['reps'], grades
+        assert grades[0]['fsrsRecall'] == {'retention': 0.92, 'decay': 0.154}, grades
         panel = open_sync(source)
         panel.get_by_role('button', name='新しい同期IDを作る', exact=True).click()
         expect(source.locator('#progress-sync-status')).to_have_text('同期IDを保存しました。')

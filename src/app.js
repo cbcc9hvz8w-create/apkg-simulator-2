@@ -218,9 +218,11 @@ function update(preferredId) {
   const now = Date.now();
   const hiddenToday = state.settings.hiddenToday;
   const options = studyOptions.forDeck(state.settings.scope);
+  const review = studyOptions.forReviewScope(state.settings.scope, scopeCards);
   const queue = studyQueue(cards, state.collection, state.progress, now, state.importedAt,
     { ...studyOptions.limitsForDeck(state.settings.scope, studyDayStart(now)),
-      reviewMix: options.reviewMix, interdayMix: options.interdayMix, reviewOrder: options.reviewOrder,
+      reviewMix: options.reviewMix, interdayMix: options.interdayMix, reviewOrder: review.reviewOrder,
+      fsrsEnabled: review.fsrsEnabled, fsrsRetention: review.fsrsRetention,
       newGather: !state.settings.filteredStudy || state.settings.filteredPractice ? options.newGather : undefined,
       newSort: !state.settings.filteredStudy || state.settings.filteredPractice ? options.newSort : undefined,
       relatedDecks: relatedLimitDecks, newCardsIgnoreReviewLimit: state.settings.newCardsIgnoreReviewLimit },
@@ -709,6 +711,7 @@ function renderLibrary() {
     const relatedDecks = studyOptions.appliesParentLimits(id) ? allLimitDecks : undefined;
     return studyQueue(candidates, collection, state.progress, now, state.importedAt,
       { ...studyOptions.limitsForDeck(id, studyDayStart(now)), reviewOrder: options.reviewOrder, interdayMix: options.interdayMix,
+        fsrsEnabled: options.fsrsEnabled, fsrsRetention: options.fsrsRetention,
         newGather: options.newGather, newSort: options.newSort,
         relatedDecks, newCardsIgnoreReviewLimit: state.settings.newCardsIgnoreReviewLimit },
       state.daily, studyOptions.limitsInScope(id), state.settings.hiddenToday, true).available;
@@ -1308,10 +1311,12 @@ function practiceCardIds(selectedScope, filter, limit, now) {
   if (!limit) return candidates.map(card => card.id);
   const limits = options.limitsInScope(selectedScope);
   const relatedDecks = options.appliesParentLimits(selectedScope) ? new Map(collection.cards.map(card => [card.id, card.deckId])) : undefined;
+  const review = options.forReviewScope(selectedScope, all);
   const queueOptions = {
     ...options.limitsForDeck(selectedScope, studyDayStart(now)), relatedDecks,
     newCardsIgnoreReviewLimit: settings.newCardsIgnoreReviewLimit,
-    reviewMix: deck.reviewMix, interdayMix: deck.interdayMix, reviewOrder: deck.reviewOrder,
+    reviewMix: deck.reviewMix, interdayMix: deck.interdayMix, reviewOrder: review.reviewOrder,
+    fsrsEnabled: review.fsrsEnabled, fsrsRetention: review.fsrsRetention,
     newGather: deck.newGather, newSort: deck.newSort,
   };
   const picked = [];
@@ -1431,7 +1436,8 @@ form.addEventListener('submit', event => {
     const orderChanged = (previous.order ?? 'original') !== next.order;
     const mixChanged = (previous.reviewMix ?? 'deck') !== next.reviewMix;
     const interdayChanged = (previous.interdayMix ?? 'deck') !== (next.interdayMix ?? 'deck');
-    const reviewOrderChanged = (previous.reviewOrder ?? 'deck') !== (next.reviewOrder ?? 'deck');
+    const reviewOrderChanged = (previous.reviewOrder ?? 'deck') !== (next.reviewOrder ?? 'deck') ||
+      Boolean(previous.fsrsEnabled) !== Boolean(next.fsrsEnabled) || previous.fsrsRetention !== next.fsrsRetention;
     const newOrderChanged = (previous.newGather ?? 'simulator') !== (next.newGather ?? 'simulator')
       || (previous.newSort ?? 'gather-order') !== (next.newSort ?? 'gather-order');
     const capChanged = previous.applyParentLimits !== next.applyParentLimits ||

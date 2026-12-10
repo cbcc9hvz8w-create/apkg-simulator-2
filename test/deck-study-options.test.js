@@ -10,6 +10,19 @@ const grandchild = 4;
 const decks = new Map([[parent, '親'], [child, '親::子'], [grandchild, '親::子::孫'], [other, 'その他']]);
 const defaultIntervals = Object.fromEntries(Object.entries(grades).map(([key, value]) => [key, value.interval]));
 
+test('a single visible root supplies review order unless the whole collection has its own order', () => {
+  const settings = { deckStudy: { [parent]: { reviewOrder: 'recall-low', fsrsEnabled: true },
+    [child]: { reviewOrder: 'ease-low' } } };
+  const cards = [{ deckId: child }, { deckId: grandchild }];
+  const options = deckStudyOptions(decks, settings);
+  assert.equal(options.forReviewScope(undefined, cards).reviewOrder, 'recall-low');
+  assert.equal(options.forReviewScope(undefined, cards).fsrsEnabled, true);
+  assert.equal(options.forReviewScope(child, cards).reviewOrder, 'ease-low');
+  assert.equal(options.forReviewScope(undefined, [...cards, { deckId: other }]).reviewOrder, undefined);
+  const explicit = deckStudyOptions(decks, { ...settings, reviewOrder: 'due' });
+  assert.equal(explicit.forReviewScope(undefined, cards).reviewOrder, 'due');
+});
+
 test('saving one temporary limit preserves the other limit and replaces expired values', () => {
   const day = studyDayStart(new Date(2026, 11, 10, 13).getTime());
   const initial = { deckStudy: { [child]: { dailyLimits: { new: 8 },

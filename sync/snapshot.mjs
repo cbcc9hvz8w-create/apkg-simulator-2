@@ -9,10 +9,14 @@ const ids = value => Array.isArray(value) && value.every(cardId);
 const validMemory = value => record(value) && Object.keys(value).length === 2 &&
   Number.isFinite(value.stability) && value.stability >= 0.001 && value.stability <= 36500 &&
   Number.isFinite(value.difficulty) && value.difficulty >= 1 && value.difficulty <= 10;
+const validRecall = value => record(value) && Object.keys(value).length === 2 &&
+  Number.isFinite(value.retention) && value.retention >= 0 && value.retention <= 1 &&
+  Number.isFinite(value.decay) && value.decay > 0;
 const answer = value => record(value) && grades.has(value.grade) && time(value.answered) && time(value.due) &&
   (value.earlyRetry === undefined || typeof value.earlyRetry === 'boolean') &&
   (value.lapses === undefined || Number.isInteger(value.lapses) && value.lapses >= 0 && value.lapses <= 0xffffffff) &&
   (value.fsrsMemory === undefined || validMemory(value.fsrsMemory)) &&
+  (value.fsrsRecall === undefined || value.fsrsMemory !== undefined && validRecall(value.fsrsRecall)) &&
   (value.fsrsReps === undefined || Number.isInteger(value.fsrsReps) && value.fsrsReps >= 0 && value.fsrsReps <= 0xffffffff) &&
   (value.easeFactor === undefined || Number.isInteger(value.easeFactor) && value.easeFactor >= 1300 && value.easeFactor <= 65535) &&
   (value.relearning === undefined || typeof value.relearning === 'boolean') &&
