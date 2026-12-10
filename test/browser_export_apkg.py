@@ -90,6 +90,13 @@ with TemporaryDirectory() as temp, ThreadingHTTPServer(
         page.locator('#apply-card-tags').click()
         expect(page.locator('#card-results')).to_contain_text('書き出し確認')
         page.locator('#card-browser').get_by_role('button', name='閉じる', exact=True).click()
+        page.locator('#study-add').click()
+        front, back = '新規追加 <問題>', '新規追加の解答'
+        added_editor = page.locator('#card-edit')
+        added_editor.get_by_role('textbox', name='問題', exact=True).fill(front)
+        added_editor.get_by_role('textbox', name='解答', exact=True).fill(back)
+        added_editor.get_by_role('button', name='カードを保存', exact=True).click()
+        expect(page.locator('#card-browser')).to_be_hidden()
         click_study_tool(page, '演習設定')
         page.locator('#open-media-manager').click()
         with page.expect_file_chooser() as chooser:
@@ -122,14 +129,22 @@ with TemporaryDirectory() as temp, ThreadingHTTPServer(
             load(after, output)
             notes, cards, log, media = snapshot(before)
             exported_notes, exported_cards, exported_log, exported_media = snapshot(after)
-            assert notes.keys() == exported_notes.keys()
+            assert notes.keys() < exported_notes.keys()
+            added_guid, = exported_notes.keys() - notes.keys()
+            added_id, added_model, fields, tags = exported_notes[added_guid]
+            assert fields == '新規追加 &lt;問題&gt;\x1f' + back
+            assert not tags
+            assert after.models.get(added_model)['name'] == 'APKG Simulator 基本'
+            assert after.models.get(added_model)['tmpls'][0]['qfmt'] == '{{Front}}'
             for guid, (note_id, model, fields, tags) in notes.items():
                 expected_fields = (changed_front + '\x1f' + fields.split('\x1f')[1]
                                    if fields.startswith('Round trip question') else fields)
                 expected_tags = set(tags.split()) | ({'書き出し確認'} if expected_fields != fields else set())
                 assert exported_notes[guid][:3] == (note_id, model, expected_fields)
                 assert set(exported_notes[guid][3].split()) == expected_tags
-            assert cards == exported_cards and log == exported_log
+            added, = [card for card in exported_cards if card[1] == added_id]
+            assert added[2:5] == [0, 0, 0], added
+            assert cards == [card for card in exported_cards if card != added] and log == exported_log
             assert media.keys() == exported_media.keys()
             assert media['roundtrip.wav'] == exported_media['roundtrip.wav']
             assert exported_media['roundtrip.png'] == sha256(replacement.read_bytes()).hexdigest()
@@ -137,5 +152,10 @@ with TemporaryDirectory() as temp, ThreadingHTTPServer(
                 before_id = before.decks.id('APKG round trip', create=False)
                 after_id = after.decks.id('書き出したデッキ', create=False)
                 assert before.decks.config_dict_for_deck_id(before_id)[name] == after.decks.config_dict_for_deck_id(after_id)[name]
+            assert after.get_card(added[0]).did == after_id
+            rendered = after.get_card(added[0]).render_output()
+            assert '新規追加 &lt;問題&gt;' in rendered.question_text and back in rendered.answer_text
+            load(after, output)
+            assert snapshot(after) == (exported_notes, exported_cards, exported_log, exported_media)
         page.close()
         print(f'{engine}: {source.stem} APKG downloaded and verified in Anki {buildinfo.version}.')

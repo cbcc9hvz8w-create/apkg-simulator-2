@@ -26,7 +26,7 @@ self.addEventListener('message', async ({ data }) => {
 });
 
 async function exportFromArchive(data) {
-  const { id, archive, mediaIndex, replacedMedia, edits, tagEdits, deckNames } = data;
+  const { id, archive, mediaIndex, replacedMedia, edits, tagEdits, deckNames, addedCards } = data;
   try {
     const replacements = new Map();
     for (const name of replacedMedia) {
@@ -37,7 +37,7 @@ async function exportFromArchive(data) {
     }
     const sqlite = await initSqlite({ locateFile: () => wasmUrl });
     const source = archive.id ? new ArchiveReader(archive) : archive;
-    const blob = await writeApkg(sqlite, source, { edits, tagEdits, deckNames, replacements },
+    const blob = await writeApkg(sqlite, source, { packageId: id, edits, tagEdits, deckNames, addedCards, replacements },
       (done, total) => self.postMessage({ progress: Math.floor(done / total * 100) }));
     self.postMessage({ blob });
   } catch (error) {

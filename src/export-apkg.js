@@ -19,6 +19,10 @@ export function exportApkg(state, onProgress) {
       mediaIndex: state.collection.mediaIndex,
       edits: originalCardEdits(state.edits),
       tagEdits: originalCardEdits(state.settings.tagEdits),
+      addedCards: state.addedCards.map(card => ({
+        ...card, fields: state.edits?.[card.id] ?? card.fields,
+        tags: state.settings.tagEdits?.[card.id] ?? card.tags ?? [],
+      })),
       deckNames: state.settings.deckNames,
       replacedMedia: [...(state.mediaEdits?.entries ?? [])].filter(([, file]) => file.replaced).map(([name]) => name),
     });
