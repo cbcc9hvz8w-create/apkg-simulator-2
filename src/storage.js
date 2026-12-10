@@ -1,14 +1,28 @@
 import { makeBasicCard, readCardChanges } from '../sync/card-changes.mjs';
 import { displayDeckNames } from './deck-names.js';
 import { readStudyOptions, replaceStudyOptions } from '../sync/study-options.mjs';
+import { canonical } from '../sync/merge-progress.mjs';
 import { hasProgress } from '../sync/snapshot.mjs';
+
+const sharedPresetsKey = 'sharedStudyPresets';
+
+function withSharedPresets(settings, shared) {
+  if (!settings.studyPresets) return settings;
+  const studyPresets = Object.fromEntries(Object.entries(settings.studyPresets).map(([id, preset]) =>
+    [id, shared?.[id] ?? preset]));
+  return { ...settings, studyPresets };
+}
+
+function samePreset(left, right) {
+  return JSON.stringify(canonical(left)) === JSON.stringify(canonical(right));
+}
 
 const DB_NAME = 'apkg-simulator-next-v1';
 export const ARCHIVE_CHUNK_SIZE = 4 * 1024 * 1024;
 
 function database() {
   return new Promise((resolve, reject) => {
-    const request = indexedDB.open(DB_NAME, 4);
+    const request = indexedDB.open(DB_NAME, 5);
     request.onupgradeneeded = event => {
       if (event.oldVersion < 1) {
         for (const name of ['packages', 'progress', 'settings']) request.result.createObjectStore(name);
@@ -26,8 +40,23 @@ function database() {
         }
       }
       if (event.oldVersion < 3) request.result.createObjectStore('archiveChunks');
-      const reviews = request.result.createObjectStore('reviewHistory', { keyPath: ['packageId', 'reviewId'] });
-      reviews.createIndex('packageId', 'packageId');
+      if (event.oldVersion < 4) {
+        const reviews = request.result.createObjectStore('reviewHistory', { keyPath: ['packageId', 'reviewId'] });
+        reviews.createIndex('packageId', 'packageId');
+      }
+      if (event.oldVersion >= 1) {
+        const presets = {};
+        const records = request.transaction.objectStore('progress').openCursor();
+        records.onsuccess = () => {
+          const cursor = records.result;
+          if (!cursor) {
+            request.transaction.objectStore('settings').put(presets, sharedPresetsKey);
+            return;
+          }
+          Object.assign(presets, cursor.value?.settings?.studyPresets);
+          cursor.continue();
+        };
+      }
     };
     request.onsuccess = () => {
       request.result.onversionchange = () => request.result.close();
@@ -69,18 +98,19 @@ export async function loadSession() {
     const activeId = await result(db.transaction('settings').objectStore('settings').get('active'));
     if (!activeId) return undefined;
     const lookup = db.transaction(['packages', 'progress', 'settings']);
-    const [imported, progress, mediaEdits] = await Promise.all([
+    const [imported, progress, mediaEdits, sharedPresets = {}] = await Promise.all([
       result(lookup.objectStore('packages').get(activeId)),
       result(lookup.objectStore('progress').get(activeId)),
       result(lookup.objectStore('settings').get(['media-summary', activeId])),
+      result(lookup.objectStore('settings').get(sharedPresetsKey)),
     ]);
     if (imported) {
-      const settings = progress?.settings ?? {};
+      const settings = withSharedPresets(progress?.settings ?? {}, sharedPresets);
       const originalDecks = imported.collection.decks;
       const collection = { ...imported.collection, decks: displayDeckNames(originalDecks, settings.deckNames) };
       return {
         id: activeId, ...imported, collection, originalDecks, progress: progress?.answers ?? {},
-        settings, undo: progress?.undo, daily: progress?.daily,
+        settings, sharedPresets, undo: progress?.undo, daily: progress?.daily,
         edits: progress?.edits ?? {}, addedCards: progress?.addedCards ?? [],
         revision: progress?.revision ?? 0,
         mediaEdits: mediaEdits ?? { version: 0, entries: new Map() },
@@ -352,8 +382,9 @@ function changeHistory(store, id, change) {
   }
 }
 
-export function saveProgress({ id, filename, collection, revision, progress, settings, undo, daily, edits, addedCards }, historyChange) {
+export function saveProgress({ id, filename, collection, revision, progress, settings, undo, daily, edits, addedCards }, historyChange, sharedChanges = []) {
   const stores = ['progress', 'catalog'];
+  if (sharedChanges.length) stores.push('settings');
   if (historyChange) stores.push('reviewHistory');
   return write(stores, (transaction, reject) => {
     const store = transaction.objectStore('progress');
@@ -364,12 +395,35 @@ export function saveProgress({ id, filename, collection, revision, progress, set
         transaction.abort();
         return;
       }
-      store.put({
-        removedAtRevision: read.result?.removedAtRevision,
-        revision: revision + 1, answers: progress, settings, undo, daily, edits, addedCards,
-      }, id);
-      transaction.objectStore('catalog').put(packageSummary(filename, collection.cards, progress, settings, addedCards), id);
-      if (historyChange) changeHistory(transaction.objectStore('reviewHistory'), id, historyChange);
+      if (!sharedChanges.length) {
+        save();
+        return;
+      }
+      const metadata = transaction.objectStore('settings');
+      const known = metadata.get(sharedPresetsKey);
+      known.onsuccess = () => {
+        const shared = known.result ?? {};
+        for (const { presetId, before, after } of sharedChanges) {
+          const current = shared[presetId];
+          if (!samePreset(current, before) && !samePreset(current, after)) {
+            reject(new Error('このプリセットは別の画面で変更されました。ページを開き直してください。'));
+            transaction.abort();
+            return;
+          }
+          shared[presetId] = after;
+        }
+        metadata.put(shared, sharedPresetsKey);
+        save();
+      };
+
+      function save() {
+        store.put({
+          removedAtRevision: read.result?.removedAtRevision,
+          revision: revision + 1, answers: progress, settings, undo, daily, edits, addedCards,
+        }, id);
+        transaction.objectStore('catalog').put(packageSummary(filename, collection.cards, progress, settings, addedCards), id);
+        if (historyChange) changeHistory(transaction.objectStore('reviewHistory'), id, historyChange);
+      }
     };
   });
 }
@@ -387,10 +441,11 @@ export async function readSyncSnapshot(id, { withOptions = false, withCards = fa
   const db = await database();
   try {
     const lookup = db.transaction(['progress', 'reviewHistory', 'settings']);
-    const [progress, history, checkpoint] = await Promise.all([
+    const [progress, history, checkpoint, sharedPresets] = await Promise.all([
       result(lookup.objectStore('progress').get(id)),
       result(lookup.objectStore('reviewHistory').index('packageId').getAll(id)),
       result(lookup.objectStore('settings').get(['syncCheckpoint', id])),
+      result(lookup.objectStore('settings').get(sharedPresetsKey)),
     ]);
     if (sinceRevision !== undefined && progress?.removedAtRevision > sinceRevision) {
       throw new Error('このAPKGは別の画面で削除されました。');
@@ -401,7 +456,7 @@ export async function readSyncSnapshot(id, { withOptions = false, withCards = fa
     }
     const settings = progress?.settings ?? {};
     const snapshot = learningSnapshot(progress, history);
-    const deckOptions = withOptions ? readStudyOptions(settings) : undefined;
+    const deckOptions = withOptions ? readStudyOptions(withSharedPresets(settings, sharedPresets)) : undefined;
     if (deckOptions) snapshot.deckOptions = deckOptions;
     if (cardChanges) snapshot.cardChanges = cardChanges;
     return {
@@ -467,7 +522,24 @@ export function saveSyncSnapshot(id, expectedRevision, checkpoint, snapshot) {
             return;
           }
           metadata.put(checkpoint, key);
-          apply();
+          const shared = metadata.get(sharedPresetsKey);
+          shared.onsuccess = () => {
+            const presets = shared.result ?? {};
+            const incoming = snapshot.deckOptions?.studyPresets ?? {};
+            for (const [id, preset] of Object.entries(incoming)) {
+              // Apply edits only when this package's last synchronized definition is still current.
+              // Another package may already have a newer definition in this browser.
+              const lastSynced = prior?.base?.deckOptions?.studyPresets?.[id] ?? current?.settings?.studyPresets?.[id];
+              if (presets[id] && !samePreset(presets[id], preset) && !samePreset(presets[id], lastSynced)) {
+                reject(new Error('共有プリセットに別の変更があります。先に、このプリセットをすでに同期したAPKGで同期してください。'));
+                transaction.abort();
+                return;
+              }
+              presets[id] = preset;
+            }
+            if (Object.keys(incoming).length) metadata.put(presets, sharedPresetsKey);
+            apply();
+          };
           return;
         }
 

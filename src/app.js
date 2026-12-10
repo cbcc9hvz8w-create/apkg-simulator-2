@@ -19,6 +19,7 @@ import { setupMediaManager } from './media-manager.js';
 import { setupCardBrowser } from './card-browser.js';
 import { setupHistoryDialog } from './history-dialog.js';
 import { setupDeckLibrary, setupDeckList } from './deck-list.js';
+import { deckTree } from './deck-tree.js';
 import { basicCard, editedCards, editNote, editNoteTags } from './note-edits.js';
 import { listenForGamepad } from './gamepad.js';
 import { commandForButton } from './gamepad-bindings.js';
@@ -367,8 +368,17 @@ async function persist(changes, historyChange) {
   const syncChanged = historyChange || next.edits !== state.edits || next.addedCards !== state.addedCards ||
     ['flags', 'hiddenToday', 'resetIds', 'suspensions', 'tagEdits', ...studyOptionKeys]
     .some(key => next.settings[key] !== state.settings[key]);
-  await saveProgress(next, historyChange);
+  const presets = next.settings.studyPresets;
+  const sharedChanges = presets !== state.settings.studyPresets
+    ? Object.entries(presets ?? {}).flatMap(([presetId, after]) => {
+      if (state.settings.studyPresets?.[presetId] === after || state.sharedPresets[presetId] === after) return [];
+      return [{ presetId, before: state.sharedPresets[presetId], after }];
+    }) : [];
+  await saveProgress(next, historyChange, sharedChanges);
   state = { ...next, revision: next.revision + 1 };
+  if (sharedChanges.length) {
+    state.sharedPresets = { ...next.sharedPresets, ...Object.fromEntries(sharedChanges.map(({ presetId, after }) => [presetId, after])) };
+  }
   if (syncChanged) scheduleProgressSync();
 }
 
@@ -722,7 +732,11 @@ libraryPackages.addEventListener('click', async event => {
   let opened = false;
   await run(async () => {
     await openPackage(id);
-    if (!options && !sprint) {
+    if (options) {
+      const tree = deckTree(state.collection.decks, studySourceCards(), state.progress);
+      const roots = [...tree.children.values()].filter(deck => deck.total);
+      await selectScope(roots.length === 1 ? roots[0].id : undefined, true);
+    } else if (!sprint) {
       await selectScope(undefined);
       resumeFromLibrary();
     }
@@ -879,11 +893,11 @@ function refreshStudyOptionsForm() {
     active: { ...active, dailyLimitsToday: studyOptions.todayForDeck(selected) },
     inherited: { ...studyOptions.inherited(selected), dailyLimitsToday: undefined },
     title, scoped: selected !== undefined, day: studyDayStart(Date.now()),
-    presets: state.settings.studyPresets, selectedPreset: presetId,
+    presets: state.sharedPresets, selectedPreset: presetId,
     dailySources: studyOptions.limitSources(selected),
   });
   inheritOptions.hidden = !studyOptions.hasOverride(selected);
-  presetStatus.textContent = presetId ? '保存すると、このプリセットを使うデッキにも反映されます。' : '';
+  presetStatus.textContent = presetId ? '保存すると、別のAPKGも含め、このプリセットを使うデッキに反映されます。' : '';
 }
 
 async function applyStudyPreset(settings, message, keepCard = false) {
@@ -899,8 +913,10 @@ async function applyStudyPreset(settings, message, keepCard = false) {
 function switchStudyPreset(id) {
   return run(async () => {
     const scope = state.settings.scope;
-    const settings = selectDeckStudyPreset(state.settings, scope, id);
-    if (settings === state.settings) return;
+    const shared = id === undefined ? undefined : state.sharedPresets[id];
+    if (id !== undefined && !shared) return;
+    const base = shared ? { ...state.settings, studyPresets: { ...state.settings.studyPresets, [id]: shared } } : state.settings;
+    const settings = selectDeckStudyPreset(base, scope, id);
     await applyStudyPreset(settings, id ? 'プリセットを適用しました。' : '個別設定に戻しました。');
   }, optionsStatus);
 }
@@ -908,9 +924,9 @@ function switchStudyPreset(id) {
 form.querySelector('#duplicate-study-preset').addEventListener('click', () => run(async () => {
   const scope = state.settings.scope;
   const settings = duplicateDeckStudyPreset(
-    state.settings, scope, crypto.randomUUID(), studyOptions.forDeck(scope), currentScopeTitle(),
+    state.settings, scope, crypto.randomUUID(), studyOptions.forDeck(scope), currentScopeTitle(), state.sharedPresets,
   );
-  await applyStudyPreset(settings, 'プリセットを複製しました。保存すると、このプリセットを使うデッキにも反映されます。', true);
+  await applyStudyPreset(settings, 'プリセットを複製しました。保存すると、別のAPKGも含め、このプリセットを使うデッキに反映されます。', true);
 }, optionsStatus));
 
 async function openOptions() {

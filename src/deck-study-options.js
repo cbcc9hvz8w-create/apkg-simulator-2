@@ -209,8 +209,8 @@ function presetValues(settings, name) {
   };
 }
 
-export function duplicateDeckStudyPreset(settings, scope, id, current, title) {
-  const names = new Set(Object.values(settings.studyPresets ?? {}).map(preset => preset.optionLabel));
+export function duplicateDeckStudyPreset(settings, scope, id, current, title, shared = settings.studyPresets) {
+  const names = new Set(Object.values(shared ?? {}).map(preset => preset.optionLabel));
   const base = current.optionLabel || title;
   let index = 1;
   let name;
