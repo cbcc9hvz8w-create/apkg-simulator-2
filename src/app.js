@@ -544,6 +544,7 @@ function openOptions() {
 
 const openCardBrowser = setupCardBrowser(cardBrowser, {
   getCards: () => cards,
+  renderPreview: (preview, card) => showCard(preview, card, media, false),
   getDecks: () => ({
     decks: [...state.collection.decks],
     selectedId: state.settings.scope ?? current?.deckId ?? cards[0]?.deckId,

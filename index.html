@@ -243,18 +243,33 @@
     <button id="more-history" type="button" hidden>さらに表示</button>
   </dialog>
   <dialog id="card-browser" aria-labelledby="browser-title">
-    <div class="dialog-heading">
-      <h2 id="browser-title">カードを探す</h2>
-      <button id="close-browser" type="button" aria-label="閉じる">×</button>
-    </div>
+    <header class="card-browser-header">
+      <button id="close-browser" type="button">閉じる</button>
+      <h2 id="browser-title">ブラウザ</h2>
+      <button id="add-card" type="button" aria-label="カードを追加">＋ 追加</button>
+    </header>
     <div id="card-search">
-      <label for="card-query">検索</label>
-      <input id="card-query" type="search" autocomplete="off" placeholder="カードの内容・タグ">
-      <p id="card-matches" role="status"></p>
-      <div id="card-results"></div>
-      <div class="browser-actions">
-        <button id="more-cards" type="button" hidden>さらに表示</button>
-        <button id="add-card" type="button">カードを追加</button>
+      <form id="card-search-form">
+        <input id="card-query" type="search" aria-label="検索" autocomplete="off" enterkeyhint="search" placeholder="カードの内容・タグ">
+        <button type="submit">検索</button>
+        <p id="card-matches" role="status"></p>
+      </form>
+      <div class="card-browser-grid">
+        <aside id="browser-decks" aria-label="デッキ"></aside>
+        <section class="card-browser-list" aria-label="検索結果">
+          <h3>カード</h3>
+          <div id="card-results"></div>
+          <button id="more-cards" type="button" hidden>さらに表示</button>
+        </section>
+        <aside id="browser-preview" aria-label="カードのプレビュー">
+          <p id="browser-preview-empty">該当するカードがありません。</p>
+          <div id="browser-preview-controls" hidden>
+            <strong id="browser-preview-title"></strong>
+            <button id="browser-edit-card" type="button">編集</button>
+          </div>
+          <p id="browser-preview-deck" hidden></p>
+          <iframe id="browser-preview-frame" title="カードのプレビュー" sandbox="allow-same-origin" hidden></iframe>
+        </aside>
       </div>
     </div>
     <form id="card-edit" hidden>
@@ -262,7 +277,6 @@
       <div id="card-fields"></div>
       <p id="edit-status" role="status"></p>
       <div class="browser-actions">
-        <button id="back-browser" type="button">検索に戻る</button>
         <button type="submit">カードを保存</button>
       </div>
     </form>
