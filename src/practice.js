@@ -291,6 +291,7 @@ function tieKey(review) {
 
 function orderDueReviews(cards, collection, progress, importedAt, now, hidden, order) {
   if (!order || order === 'deck') return cards;
+  const sortByInterval = order === 'short-interval' || order === 'long-interval';
   const reviews = [];
   const learning = [];
   for (const [index, card] of cards.entries()) {
@@ -300,7 +301,7 @@ function orderDueReviews(cards, collection, progress, importedAt, now, hidden, o
     const { due, intraday } = scheduling(card, collection, attempt);
     if (intraday || due > now) continue;
     let interval = (card.original.interval ?? 0) * DAY;
-    if (attempt) {
+    if (attempt && sortByInterval) {
       // A day-based interval starts at the study day boundary, which can
       // include a daylight-saving adjustment.
       interval = due === studyDayStart(due)
@@ -311,10 +312,13 @@ function orderDueReviews(cards, collection, progress, importedAt, now, hidden, o
     (isRetry(card, attempt) ? learning : reviews).push({ index, card, due, interval, modifiedAt: modifiedAt ?? 0 });
   }
   const ordered = cards.slice();
-  const byOrder = order === 'due' ? (a, b) => a.due - b.due
-    : order === 'short-interval' ? (a, b) => a.interval - b.interval : (a, b) => b.interval - a.interval;
+  const byOrder = {
+    due: (a, b) => a.due - b.due,
+    'short-interval': (a, b) => a.interval - b.interval,
+    'long-interval': (a, b) => b.interval - a.interval,
+  }[order];
   const compare = (a, b) => {
-    const primary = byOrder(a, b);
+    const primary = byOrder?.(a, b);
     if (primary) return primary;
     const left = tieKey(a);
     const right = tieKey(b);

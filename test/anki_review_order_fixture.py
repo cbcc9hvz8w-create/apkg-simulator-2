@@ -14,6 +14,7 @@ target = Path(sys.argv[1]).resolve()
 with TemporaryDirectory() as work, closing(Collection(str(Path(work) / 'review.anki2'))) as collection:
     deck_id = collection.decks.add_normal_deck_with_name('復習順の検証').id
     preset = collection.decks.add_config('復習順の検証')
+    preset['newMix'] = 1
     row = collection.decks.get(deck_id)
     collection.decks.set_config_id_for_deck_dict(row, preset['id'])
     collection.decks.select(deck_id)
@@ -34,19 +35,28 @@ with TemporaryDirectory() as work, closing(Collection(str(Path(work) / 'review.a
             1_700_000_000_000 + index, 1_600_000_000 + index % 3, card.id,
         )
 
+    for title, position in [('後の新規', 2), ('先の新規', 1)]:
+        note = collection.new_note(collection.models.by_name('Basic'))
+        note['Front'], note['Back'] = title, '合成カード'
+        collection.add_note(note, deck_id)
+        card = note.cards()[0]
+        card.due = position
+        collection.update_card(card)
+
     ties = ['同順位 B', '同順位 A', '同順位 C']
     for order, expected in [
         (0, [*ties, '長い間隔', '短い間隔']),
         (3, ['短い間隔', *ties, '長い間隔']),
         (4, ['長い間隔', *ties, '短い間隔']),
+        (8, ['同順位 B', '短い間隔', '同順位 A', '長い間隔', '同順位 C']),
     ]:
         preset['reviewOrder'] = order
         collection.decks.update_config(preset)
         actual = [
             collection.get_card(item.card.id).note()['Front']
-            for item in collection.sched.get_queued_cards(fetch_limit=len(cards)).cards
+            for item in collection.sched.get_queued_cards(fetch_limit=7).cards
         ]
-        assert actual == expected, (order, actual)
+        assert actual == [*expected, '先の新規', '後の新規'], (order, actual)
         print(f'Anki 25.09 review order {order}: {actual}')
 
     for name, legacy in [('modern', False), ('legacy', True)]:

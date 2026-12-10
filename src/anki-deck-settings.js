@@ -3,7 +3,7 @@ import { maxLearningSteps } from '../sync/study-options.mjs';
 import { parseDailyLimit, parseInterval } from './practice.js';
 
 const reviewMixes = ['mix', 'review-first', 'new-first'];
-const reviewOrders = { 0: 'due', 3: 'short-interval', 4: 'long-interval' };
+const reviewOrders = { 0: 'due', 3: 'short-interval', 4: 'long-interval', 8: 'random' };
 
 function valuesById(rows, parse) {
   const result = new Map();

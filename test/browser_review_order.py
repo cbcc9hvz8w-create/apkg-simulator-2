@@ -48,6 +48,7 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(QuietServer, directory=ROOT /
         ('due', [*ties, '長い間隔', '短い間隔']),
         ('short-interval', ['短い間隔', *ties, '長い間隔']),
         ('long-interval', ['長い間隔', *ties, '短い間隔']),
+        ('random', ['同順位 B', '短い間隔', '同順位 A', '長い間隔', '同順位 C']),
     ]
     for fixture in ('modern', 'legacy'):
         for choice, expected in cases:
@@ -62,14 +63,14 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(QuietServer, directory=ROOT /
             expect(order).to_have_value('deck')
             page.locator('#anki-preset summary').click()
             page.get_by_role('button', name='対応する値を入力欄に反映').click()
-            expect(order).to_have_value('long-interval')
-            if choice != 'long-interval':
+            expect(order).to_have_value('random')
+            if choice != 'random':
                 order.select_option(choice)
             dialog.get_by_role('button', name='設定を保存', exact=True).click()
             expect(dialog).to_be_hidden()
 
             card = page.frame_locator('#card').locator('body')
-            for index, title in enumerate(expected):
+            for index, title in enumerate([*expected, '先の新規', '後の新規']):
                 expect(card).to_have_text(title)
                 if index == 1:
                     page.reload()
@@ -78,7 +79,7 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(QuietServer, directory=ROOT /
                     expect(order).to_have_value(choice)
                     dialog.get_by_role('button', name='閉じる').click()
                 page.locator('#reveal').click()
-                page.locator('[data-grade="good"]').click()
+                page.locator('[data-grade="easy"]').click()
                 if fixture == 'modern' and choice == 'due' and index == 0:
                     expect(card).to_have_text(expected[1])
                     page.locator('#back-to-library').click()
@@ -91,6 +92,6 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(QuietServer, directory=ROOT /
                     page.locator('#library-resume').click()
                     expect(card).to_have_text(expected[1])
             expect(page.locator('#status')).to_have_text('いま出題できるカードはありません。')
-            print(f'{engine}/{fixture}: {choice} matched Anki 25.09 across reloads, including equal sort keys.')
+            print(f'{engine}/{fixture}: {choice} matched Anki 25.09 across reloads and preserved new-card order.')
             page.close()
     browser.close()
