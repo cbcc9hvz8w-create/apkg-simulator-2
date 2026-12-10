@@ -304,15 +304,18 @@ async function run(action, errors = status) {
   }
 }
 
-async function importFile(chosen, expectedId) {
+async function importFile(chosen, expectedId, download) {
   status.textContent = 'カードを読み込んでいます。';
-  const { id, collection } = await importApkg(chosen);
-  if (expectedId && id !== expectedId) throw new Error('受け取ったAPKGが元のファイルと一致しません。');
+  const { id, collection } = await importApkg(chosen, expectedId);
   status.textContent = 'カードを端末に保存しています。';
-  const archive = collection.mediaIndex.size || cloudSyncEnabled ? await saveArchive(id, chosen, (saved, total) => {
-    status.textContent = `端末に保存しています（${Math.floor(saved / total * 100)}％）`;
-  }) : undefined;
-  await savePackage(id, chosen.name, collection, archive, chosen.size);
+  let archive;
+  if (download) archive = { id, size: chosen.size };
+  else if (collection.mediaIndex.size || cloudSyncEnabled) {
+    archive = await saveArchive(id, chosen, (saved, total) => {
+      status.textContent = `端末に保存しています（${Math.floor(saved / total * 100)}％）`;
+    });
+  }
+  await savePackage(id, chosen.name, collection, archive, chosen.size, download);
   state = await loadSession();
   await startSession();
 }
@@ -957,11 +960,11 @@ const scheduleProgressSync = setupProgressSync(toolsDialog, async (key, backgrou
   });
 }, () => Boolean(state && !busy && !dialogOpen()), {
   packageInUse: () => state,
-  async importPackage(file, id) {
+  async importPackage(download, id) {
     if (busy) throw new Error('処理が完了してからもう一度お試しください。');
     busy = true;
     try {
-      await importFile(file, id);
+      await importFile(download.file, id, download);
     } finally {
       busy = false;
       drainImport();

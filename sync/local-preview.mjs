@@ -21,8 +21,8 @@ const site = process.argv[2]
 
 const bucket = localBucket();
 const fileTest = process.env.APKG_SYNC_FILE_TEST === '1';
-const parts = [];
-let interrupted = false;
+const parts = { PUT: [], GET: [] };
+const interrupted = new Set();
 const testGate = process.env.APKG_SYNC_TEST_GATE === '1';
 let gateWrites = false;
 const waitingWrites = [];
@@ -42,16 +42,16 @@ const server = createServer(async (incoming, outgoing) => {
       outgoing.writeHead(200, { 'Content-Type': 'application/json' });
       return outgoing.end(JSON.stringify(parts));
     }
-    const part = fileTest && incoming.method === 'PUT' && /\/parts\/(\d+)$/.exec(url.pathname);
+    const part = fileTest && ['PUT', 'GET'].includes(incoming.method) && /\/parts\/(\d+)$/.exec(url.pathname);
     if (part) {
       const index = Number(part[1]);
-      if (index === 1 && !interrupted) {
-        interrupted = true;
+      if (index === 1 && !interrupted.has(incoming.method)) {
+        interrupted.add(incoming.method);
         incoming.resume();
         outgoing.writeHead(502);
         return outgoing.end();
       }
-      parts.push(index);
+      parts[incoming.method].push(index);
     }
     const gated = testGate && gateWrites && incoming.method === 'PUT' && url.pathname.startsWith('/api/sync/v1/progress/');
     if (gated) await new Promise(resolve => waitingWrites.push(resolve));

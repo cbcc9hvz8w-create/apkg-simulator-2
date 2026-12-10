@@ -1,4 +1,5 @@
 import { ArchiveReader } from './archive-reader.js';
+import { clearDownloadParts, loadDownloadPart, saveDownloadPart } from './storage.js';
 import { isSyncKey, syncKeyId } from '../sync/access-key.mjs';
 import { isPackageId, partCount, partSize, SYNC_PART_BYTES, validPackage } from '../sync/package-format.mjs';
 
@@ -7,12 +8,12 @@ const endpoint = '/api/sync/v1/files';
 async function fileSession(key) {
   if (!isSyncKey(key)) throw new Error('先に同期IDを保存してください。');
   const account = await syncKeyId(key);
-  return async (path, { headers, ...request } = {}) => {
+  async function request(path, { headers, ...options } = {}) {
     const abort = new AbortController();
     const timeout = setTimeout(() => abort.abort(), 45_000);
     try {
       const response = await fetch(endpoint + path, {
-        ...request, signal: abort.signal, cache: 'no-store',
+        ...options, signal: abort.signal, cache: 'no-store',
         headers: { Authorization: `Bearer ${key}`, 'X-APKG-Sync-Account': account, ...headers },
       });
       if (response.status === 503) throw new Error('このサイトではAPKG本体の同期を利用できません。');
@@ -24,7 +25,8 @@ async function fileSession(key) {
     } finally {
       clearTimeout(timeout);
     }
-  };
+  }
+  return { account, request };
 }
 
 async function sendPackage(file, key, report) {
@@ -32,7 +34,7 @@ async function sendPackage(file, key, report) {
   const { id, filename: name, archive } = file;
   const { size } = archive;
   if (!validPackage({ name, size })) throw new Error('512 MB以下のAPKGを送信できます。');
-  const request = await fileSession(key);
+  const { request } = await fileSession(key);
   const route = '/' + id;
   const status = await request(route, {
     method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name, size }),
@@ -58,7 +60,7 @@ async function sendPackage(file, key, report) {
 }
 
 async function listPackages(key) {
-  const request = await fileSession(key);
+  const { request } = await fileSession(key);
   const entries = [];
   let cursor;
   do {
@@ -71,18 +73,24 @@ async function listPackages(key) {
 }
 
 async function receivePackage(metadata, key, report) {
-  const request = await fileSession(key);
+  const { account, request } = await fileSession(key);
   const total = partCount(metadata.size);
-  const chunks = [];
+  const parts = [];
   for (let index = 0; index < total; index++) {
-    const chunk = await request(`/${metadata.id}/parts/${index}`);
-    if (!(chunk instanceof Blob) || chunk.size !== partSize(metadata.size, index)) {
-      throw new Error('受け取ったAPKGのサイズが一致しません。');
+    const length = partSize(metadata.size, index);
+    let chunk = await loadDownloadPart(account, metadata.id, index);
+    if (!(chunk instanceof Blob) || chunk.size !== length) {
+      chunk = await request(`/${metadata.id}/parts/${index}`);
+      if (!(chunk instanceof Blob) || chunk.size !== length) {
+        throw new Error('受け取ったAPKGのサイズが一致しません。');
+      }
+      await saveDownloadPart(account, metadata.id, index, chunk);
     }
-    chunks.push(chunk);
+    parts.push(chunk);
     report(index + 1, total);
   }
-  return new File(chunks, metadata.name, { type: 'application/zip' });
+  const file = new File(parts, metadata.name, { type: 'application/zip' });
+  return { file, account, parts };
 }
 
 export function setupPackageSync(panel, { key, packageInUse, importPackage, transferState, canStart }) {
@@ -133,9 +141,14 @@ export function setupPackageSync(panel, { key, packageInUse, importPackage, tran
   receive.addEventListener('click', () => run(async () => {
     const entry = entries.get(select.value);
     if (!entry) return;
-    const file = await receivePackage(entry, key(), report);
+    const download = await receivePackage(entry, key(), report);
     status.textContent = 'APKGを確認しています。';
-    await importPackage(file, entry.id);
+    try {
+      await importPackage(download, entry.id);
+    } catch (error) {
+      if (error.code === 'package_mismatch') await clearDownloadParts(download.account, entry.id, download.parts.length);
+      throw error;
+    }
     status.textContent = 'APKGを受け取り、デッキ一覧に追加しました。';
   }));
   return () => {

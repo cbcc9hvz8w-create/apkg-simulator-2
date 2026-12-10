@@ -103,13 +103,39 @@ export async function saveArchive(id, file, onProgress) {
   return { id, size: file.size };
 }
 
-export async function loadArchiveChunk(id, index) {
+async function loadArchiveEntry(key) {
   const db = await database();
   try {
-    return await result(db.transaction('archiveChunks').objectStore('archiveChunks').get([id, index]));
+    return await result(db.transaction('archiveChunks').objectStore('archiveChunks').get(key));
   } finally {
     db.close();
   }
+}
+
+export async function loadArchiveChunk(id, index) {
+  const chunk = await loadArchiveEntry([id, index]);
+  return chunk instanceof Blob ? chunk.arrayBuffer() : chunk;
+}
+
+function downloadPartKey(account, id, index) {
+  return ['syncDownload', account, id, index];
+}
+
+export function loadDownloadPart(account, id, index) {
+  return loadArchiveEntry(downloadPartKey(account, id, index));
+}
+
+export function saveDownloadPart(account, id, index, blob) {
+  return write(['archiveChunks'], transaction => {
+    transaction.objectStore('archiveChunks').put(blob, downloadPartKey(account, id, index));
+  });
+}
+
+export function clearDownloadParts(account, id, count) {
+  return write(['archiveChunks'], transaction => {
+    const store = transaction.objectStore('archiveChunks');
+    for (let index = 0; index < count; index++) store.delete(downloadPartKey(account, id, index));
+  });
 }
 
 function packageSummary(name, cards, progress, settings, addedCards = []) {
@@ -123,8 +149,17 @@ function packageSummary(name, cards, progress, settings, addedCards = []) {
   return { name, total: cards.length + addedCards.length, fresh };
 }
 
-export async function savePackage(id, filename, collection, archive, byteSize) {
-  await write(['packages', 'settings', 'catalog', 'progress'], transaction => {
+export async function savePackage(id, filename, collection, archive, byteSize, download) {
+  const stores = ['packages', 'settings', 'catalog', 'progress'];
+  if (download) stores.push('archiveChunks');
+  await write(stores, transaction => {
+    if (download) {
+      const chunks = transaction.objectStore('archiveChunks');
+      for (const [index, part] of download.parts.entries()) {
+        chunks.put(part, [id, index]);
+        chunks.delete(downloadPartKey(download.account, id, index));
+      }
+    }
     const packages = transaction.objectStore('packages');
     const existing = packages.get(id);
     existing.onsuccess = () => packages.put({

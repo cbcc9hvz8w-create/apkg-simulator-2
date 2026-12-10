@@ -4,6 +4,7 @@ import json
 import os
 from pathlib import Path
 from shutil import copyfile
+from math import ceil
 from subprocess import PIPE, Popen
 import sys
 from tempfile import TemporaryDirectory
@@ -41,9 +42,14 @@ with TemporaryDirectory() as temporary, Popen(command, stdout=PIPE, text=True,
     try:
         fixture = Path(temporary) / '同期検証.apkg'
         copyfile(ROOT / 'test/fixtures/legacy.apkg', fixture)
-        with ZipFile(fixture, 'a', compression=ZIP_STORED) as archive:
-            archive.writestr('sync-test-padding.bin', b'0' * (8 * 1024 * 1024))
-        digest = hashlib.sha256(fixture.read_bytes()).hexdigest()
+        size_mib = int(os.environ.get('APKG_SYNC_TEST_MIB', '8'))
+        with ZipFile(fixture, 'a', compression=ZIP_STORED) as archive, archive.open('sync-test-padding.bin', 'w') as padding:
+            block = b'0' * (1024 * 1024)
+            for _ in range(size_mib):
+                padding.write(block)
+        with fixture.open('rb') as stream:
+            digest = hashlib.file_digest(stream, 'sha256').hexdigest()
+        count = ceil(fixture.stat().st_size / (4 * 1024 * 1024))
         url = server.stdout.readline().strip()
         assert url.startswith('http://127.0.0.1:')
         browser = getattr(playwright, engine).launch(**launch)
@@ -56,18 +62,18 @@ with TemporaryDirectory() as temporary, Popen(command, stdout=PIPE, text=True,
 
         sender = page(1180)
         sender.locator('#file').set_input_files(fixture)
-        expect(sender.locator('#library-current')).to_be_visible()
+        expect(sender.locator('#library-current')).to_be_visible(timeout=120_000)
         panel = open_panel(sender)
         key = set_key(panel)
         section = panel.locator('#package-sync')
         section.locator('summary').click()
         send = section.get_by_role('button', name='このAPKGを送る')
         send.click()
-        expect(section.locator('#package-sync-status')).to_contain_text('もう一度お試しください。', timeout=10_000)
+        expect(section.locator('#package-sync-status')).to_contain_text('もう一度お試しください。', timeout=120_000)
         send.click()
-        expect(section.locator('#package-sync-status')).to_have_text('APKGを送りました。別の端末から受け取れます。', timeout=10_000)
+        expect(section.locator('#package-sync-status')).to_have_text('APKGを送りました。別の端末から受け取れます。', timeout=120_000)
         with urlopen(url + 'test/file-parts', timeout=2) as response:
-            assert json.load(response) == [0, 1, 2], 'The existing part was uploaded twice'
+            assert json.load(response)['PUT'] == list(range(count)), 'A saved part was sent again'
 
         other = page(390)
         other_panel = open_panel(other)
@@ -86,7 +92,15 @@ with TemporaryDirectory() as temporary, Popen(command, stdout=PIPE, text=True,
         files.get_by_role('button', name='受け取れるAPKGを表示').click()
         expect(files.get_by_role('combobox', name='受け取るAPKG')).to_contain_text('同期検証.apkg')
         files.get_by_role('button', name='受け取る', exact=True).click()
-        expect(files.locator('#package-sync-status')).to_have_text('APKGを受け取り、デッキ一覧に追加しました。', timeout=15_000)
+        expect(files.locator('#package-sync-status')).to_contain_text('もう一度お試しください。', timeout=90_000)
+        receiver.reload()
+        files = open_panel(receiver).locator('#package-sync')
+        files.locator('summary').click()
+        files.get_by_role('button', name='受け取れるAPKGを表示').click()
+        files.get_by_role('button', name='受け取る', exact=True).click()
+        expect(files.locator('#package-sync-status')).to_have_text('APKGを受け取り、デッキ一覧に追加しました。', timeout=180_000)
+        with urlopen(url + 'test/file-parts', timeout=2) as response:
+            assert json.load(response)['GET'] == list(range(count)), 'A saved part was received again'
         receiver.locator('#study-tools-dialog').get_by_role('button', name='閉じる', exact=True).click()
         assert receiver.evaluate('''() => new Promise((resolve, reject) => {
           const open = indexedDB.open('apkg-simulator-next-v1');
@@ -100,7 +114,7 @@ with TemporaryDirectory() as temporary, Popen(command, stdout=PIPE, text=True,
         start_from_library(receiver)
         card = receiver.frame_locator('#card').locator('body')
         expect(card.get_by_role('img', name='Synthetic test image')).to_have_js_property('naturalWidth', 1)
-        print(f'{engine}: multipart APKG upload resumed, different sync ID isolated, SHA-256 and restored media matched.')
+        print(f'{engine}: {fixture.stat().st_size} bytes across {count} parts; upload and download resumed; SHA-256 and media matched.')
         browser.close()
     finally:
         server.terminate()
