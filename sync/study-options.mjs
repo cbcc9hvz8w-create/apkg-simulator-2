@@ -7,6 +7,7 @@ const optionChecks = {
   relearnInterval: value => value === null || interval(value),
   dailyLimits,
   dailyLimitsToday,
+  applyParentLimits: value => typeof value === 'boolean',
   order: value => ['original', 'shuffle'].includes(value),
   orderSeed: value => Number.isInteger(value) && value >= 0 && value <= 0xffffffff,
   reviewMix: value => ['deck', 'mix', 'new-first', 'review-first'].includes(value),
@@ -59,7 +60,8 @@ export function validateStudyOptions(value, allowedDecks) {
   return options(common) && (deckStudy === undefined || record(deckStudy) &&
     Object.entries(deckStudy).every(([key, option]) => {
       const id = Number(key);
-      return Number.isSafeInteger(id) && id > 0 && String(id) === key && (!allowedDecks || allowedDecks.has(id)) && options(option);
+      return Number.isSafeInteger(id) && id > 0 && String(id) === key && (!allowedDecks || allowedDecks.has(id)) &&
+        options(option) && option.applyParentLimits === undefined;
     }));
 }
 

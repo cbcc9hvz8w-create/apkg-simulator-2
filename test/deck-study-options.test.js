@@ -103,3 +103,30 @@ test('temporary subdeck limits replace their normal value only for the current s
   assert.equal(studyQueue(cards, collection, progress, now, now, {}, daily, perDeck).card.id, 3);
   assert.equal(studyQueue(cards, collection, progress, rollover, now, {}, daily, perDeck).card.id, 2);
 });
+
+test('a child can count sibling answers against the parent without using the child’s own slots', () => {
+  const sibling = 5;
+  const family = new Map([...decks, [sibling, '親::別の子']]);
+  const now = new Date(2026, 11, 10, 12).getTime();
+  const collection = {
+    decks: family,
+    cards: [sibling, child, grandchild, other].map((deckId, index) =>
+      ({ id: index + 1, deckId, original: { type: 0, queue: 0, due: index + 1 } })),
+  };
+  const scope = orderedCards(collection, child);
+  const relatedDecks = new Map(collection.cards.map(card => [card.id, card.deckId]));
+  const daily = { day: studyDayStart(now), new: [1, 4], review: [] };
+  const evaluate = (parentLimit, applyParentLimits) => {
+    const options = deckStudyOptions(family, {
+      applyParentLimits,
+      deckStudy: { [parent]: { dailyLimits: { new: parentLimit } }, [child]: { dailyLimits: { new: 1 } } },
+    });
+    const limits = { ...options.limitsForDeck(child, daily.day), relatedDecks };
+    return studyQueue(scope, collection, {}, now, now, limits, daily, options.limitsInScope(child), undefined, true);
+  };
+  assert.equal(evaluate(1, false).card.id, 2);
+  assert.equal(evaluate(1, true).card, undefined);
+  assert.equal(evaluate(1, true).capReached, true);
+  assert.equal(evaluate(2, true).available.new, 1);
+  assert.equal(evaluate(2, true).card.id, 2);
+});

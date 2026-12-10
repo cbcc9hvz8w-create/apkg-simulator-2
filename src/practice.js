@@ -294,10 +294,13 @@ function dailyLimitCheck(cards, today, limits, perDeck, reserve = false) {
     let total = 0;
     const counts = new Map();
     for (const id of today[bucket]) {
-      if (!deckByCard.has(id)) continue;
-      const deckId = deckByCard.get(id);
-      total++;
-      introduced.add(id);
+      const inScope = deckByCard.has(id);
+      const deckId = inScope ? deckByCard.get(id) : limits.relatedDecks?.get(id);
+      if (deckId === undefined) continue;
+      if (inScope) {
+        total++;
+        introduced.add(id);
+      }
       for (const { deck } of perDeck?.get(deckId) ?? []) counts.set(deck, (counts.get(deck) ?? 0) + 1);
     }
     limitsReached[bucket] = { counts, total, rootLimit: limits[bucket] ?? defaultDailyLimit };

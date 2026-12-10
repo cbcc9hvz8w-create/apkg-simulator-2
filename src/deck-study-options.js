@@ -39,13 +39,29 @@ export function deckStudyOptions(decks, settings) {
     return dailyLimitsOnDay(forDeck(id).dailyLimits, todayForDeck(id), day);
   }
 
+  function appliesParentLimits(scope) {
+    return settings.applyParentLimits === true && Boolean(ancestors.get(scope)?.length);
+  }
+
   function limitsInScope(scope) {
+    const parentCaps = new Map();
+    if (appliesParentLimits(scope)) {
+      for (const deck of ancestors.get(scope)) {
+        parentCaps.set(deck, {
+          deck,
+          daily: { new: defaultDailyLimit, review: defaultDailyLimit, ...forDeck(deck).dailyLimits },
+          temporary: todayForDeck(deck),
+        });
+      }
+    }
+
     const result = new Map();
     for (const [id, parents] of ancestors) {
       const chain = [...parents, id];
       const start = scope === undefined ? 0 : chain.indexOf(scope) + 1;
-      if (scope !== undefined && !start) continue;
-      const limits = chain.slice(start).flatMap(deck => {
+      const limits = chain.flatMap((deck, index) => {
+        if (parentCaps.has(deck)) return [parentCaps.get(deck)];
+        if ((scope !== undefined && !start) || index < start) return [];
         const { dailyLimits: daily, dailyLimitsToday: temporary } = overrides[deck] ?? {};
         return daily || temporary ? [{ deck, daily, temporary }] : [];
       });
@@ -72,6 +88,7 @@ export function deckStudyOptions(decks, settings) {
   return {
     forDeck,
     limitsInScope,
+    appliesParentLimits,
     limitsForDeck,
     todayForDeck,
     ordersInScope,
@@ -114,5 +131,6 @@ export function saveDeckStudyOptions(settings, scope, next, inherited) {
   const deckStudy = { ...settings.deckStudy };
   if (Object.keys(own).length) deckStudy[scope] = own;
   else delete deckStudy[scope];
-  return { ...settings, deckStudy };
+  const common = Object.hasOwn(next, 'applyParentLimits') ? { applyParentLimits: next.applyParentLimits } : {};
+  return { ...settings, ...common, deckStudy };
 }

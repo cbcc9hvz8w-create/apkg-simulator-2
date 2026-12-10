@@ -109,6 +109,7 @@ let cards = [];
 let scopeCards = [];
 let studyOptions;
 let scopeLimits;
+let relatedLimitDecks;
 let current;
 let releaseMedia;
 let answer = false;
@@ -195,7 +196,8 @@ function update(preferredId) {
   const hiddenToday = state.settings.hiddenToday;
   const options = studyOptions.forDeck(state.settings.scope);
   const queue = studyQueue(cards, state.collection, state.progress, now, state.importedAt,
-    { ...studyOptions.limitsForDeck(state.settings.scope, studyDayStart(now)), reviewMix: options.reviewMix }, state.daily, scopeLimits, hiddenToday, false, scopeCards);
+    { ...studyOptions.limitsForDeck(state.settings.scope, studyDayStart(now)), reviewMix: options.reviewMix, relatedDecks: relatedLimitDecks },
+    state.daily, scopeLimits, hiddenToday, false, scopeCards);
   const preferred = preferredId === undefined || hiddenForToday(hiddenToday, now).includes(preferredId)
     ? undefined : cards.find(card => card.id === preferredId && card.original.queue !== -1);
   current = preferred ?? queue.card;
@@ -262,6 +264,7 @@ function readScope() {
   const selected = state.settings.scope;
   studyOptions = deckStudyOptions(collection.decks, state.settings);
   scopeLimits = studyOptions.limitsInScope(selected);
+  relatedLimitDecks = studyOptions.appliesParentLimits(selected) ? new Map(source.map(card => [card.id, card.deckId])) : undefined;
   scopeCards = orderedCards(collection, selected, studyOptions.forDeck(selected), studyOptions.ordersInScope(selected));
   const ids = state.settings.filteredStudy;
   if (!ids) return scopeCards;
@@ -585,12 +588,15 @@ function renderLibrary() {
   const entry = deckListState();
   const collection = { ...entry.collection, cards: entry.cards };
   const now = Date.now();
+  const allLimitDecks = state.settings.applyParentLimits ? new Map(entry.cards.map(card => [card.id, card.deckId])) : undefined;
   const renamedRoot = availablePackages.length > 1 && [...state.collection.decks.keys()].some(id =>
     state.settings.deckNames?.[id] && !state.originalDecks.get(id).includes('::'));
   const totals = libraryRows({ ...entry, title: availablePackages.length > 1 && !renamedRoot ? title : undefined, today: id => {
     const options = studyOptions.forDeck(id);
     const candidates = orderedCards(collection, id, options, studyOptions.ordersInScope(id));
-    return studyQueue(candidates, collection, state.progress, now, state.importedAt, studyOptions.limitsForDeck(id, studyDayStart(now)),
+    const relatedDecks = studyOptions.appliesParentLimits(id) ? allLimitDecks : undefined;
+    return studyQueue(candidates, collection, state.progress, now, state.importedAt,
+      { ...studyOptions.limitsForDeck(id, studyDayStart(now)), relatedDecks },
       state.daily, studyOptions.limitsInScope(id), state.settings.hiddenToday, true).available;
   } });
 
@@ -1041,7 +1047,8 @@ form.addEventListener('submit', event => {
     if (!next) return;
     const orderChanged = (previous.order ?? 'original') !== next.order;
     const mixChanged = (previous.reviewMix ?? 'deck') !== next.reviewMix;
-    const capChanged = JSON.stringify(previous.dailyLimitsToday) !== JSON.stringify(next.dailyLimitsToday) || dailyBuckets.some(bucket =>
+    const capChanged = previous.applyParentLimits !== next.applyParentLimits ||
+      JSON.stringify(previous.dailyLimitsToday) !== JSON.stringify(next.dailyLimitsToday) || dailyBuckets.some(bucket =>
       (previous.dailyLimits?.[bucket] ?? defaultDailyLimit) !== next.dailyLimits[bucket]);
     if (orderChanged && next.order === 'shuffle') {
       next.orderSeed = crypto.getRandomValues(new Uint32Array(1))[0];
