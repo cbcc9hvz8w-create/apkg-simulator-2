@@ -21,6 +21,8 @@ export function setupStudyOptionsForm(form, { selectPreset, saveDailyLimit }) {
   const applyParentLimits = form.querySelector('#apply-parent-limits');
   const newCardsIgnoreReviewLimit = form.querySelector('#new-ignore-review-limit');
   const siblingControls = Object.fromEntries(siblingQueues.map(queue => [queue, form.querySelector(`#bury-${queue}`)]));
+  const fsrs = form.querySelector('#options-fsrs');
+  const fsrsRetention = form.querySelector('#options-fsrs-retention');
   const timerControls = {
     showTimer: form.querySelector('#show-answer-timer'),
     stopTimerOnAnswer: form.querySelector('#stop-timer-on-answer'),
@@ -131,6 +133,9 @@ export function setupStudyOptionsForm(form, { selectPreset, saveDailyLimit }) {
     newGather.value = settings.newGather ?? 'simulator';
     newSort.value = settings.newSort ?? 'gather-order';
     name.value = settings.optionLabel ?? '';
+    fsrs.checked = Boolean(settings.fsrsEnabled);
+    fsrsRetention.value = typeof settings.fsrsRetention === 'number'
+      ? Number((settings.fsrsRetention * 100).toFixed(5)) : '';
     for (const [key, input] of Object.entries(timerControls)) {
       const value = settings[key] ?? answerTimerDefaults[key];
       if (input.type === 'checkbox') input.checked = value;
@@ -243,7 +248,10 @@ export function setupStudyOptionsForm(form, { selectPreset, saveDailyLimit }) {
           timing[key] = input.valueAsNumber;
         }
       }
+      if (!basicOnly && !fsrsRetention.reportValidity()) return undefined;
       return {
+        fsrsEnabled: action === 'exam' ? (previous.fsrsEnabled === undefined ? undefined : false) : basicOnly ? previous.fsrsEnabled : fsrs.checked || (previous.fsrsEnabled === undefined ? undefined : false),
+        fsrsRetention: basicOnly ? previous.fsrsRetention : fsrsRetention.value === '' ? undefined : fsrsRetention.valueAsNumber / 100,
         intervals, ...daily, ...timing, learningSteps, relearnInterval, relearningSteps, burySiblings,
         applyParentLimits: basicOnly ? previous.applyParentLimits : applyParentLimits.checked || undefined,
         newCardsIgnoreReviewLimit: basicOnly ? previous.newCardsIgnoreReviewLimit

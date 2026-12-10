@@ -66,7 +66,7 @@ export function setupOriginalDeckSettings(dialog) {
     name.textContent = preset.name;
     const timer = preset.answerTimer;
     const notes = [];
-    if (preset.fsrs) notes.push('APKGにはFSRSの有効・無効が含まれていません。下のボタンで反映できるのは、現在対応している共通の設定です。');
+    if (preset.fsrs) notes.push('APKGにはFSRSの有効・無効が含まれていません。使う場合は、デッキオプションの「FSRSで間隔を計算」をオンにしてください。');
     if (timer?.maximumAnswerSeconds === 0) notes.push('上限0秒は意味が異なるため、最長回答秒数は現在の値を使います。');
     if (timer?.secondsToShowQuestion > 0 && timer.questionAction !== 0) {
       notes.push('問題面のリマインダー設定では、解答の自動表示を無効にします。');

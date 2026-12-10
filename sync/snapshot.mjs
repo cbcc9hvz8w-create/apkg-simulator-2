@@ -1,18 +1,28 @@
 import { validateCardChanges } from './card-changes.mjs';
-import { maxLearningSteps, validateStudyOptions } from './study-options.mjs';
+import { hasFsrsOptions, maxLearningSteps, validateStudyOptions } from './study-options.mjs';
 
 const grades = new Set(['again', 'hard', 'good', 'easy']);
 const cardId = value => Number.isSafeInteger(value) && value !== 0;
 const time = value => Number.isSafeInteger(value) && value >= 0 && value <= 8_640_000_000_000_000;
 const record = value => value && typeof value === 'object' && !Array.isArray(value);
 const ids = value => Array.isArray(value) && value.every(cardId);
+const validMemory = value => record(value) && Object.keys(value).length === 2 &&
+  Number.isFinite(value.stability) && value.stability >= 0.001 && value.stability <= 36500 &&
+  Number.isFinite(value.difficulty) && value.difficulty >= 1 && value.difficulty <= 10;
 const answer = value => record(value) && grades.has(value.grade) && time(value.answered) && time(value.due) &&
   (value.earlyRetry === undefined || typeof value.earlyRetry === 'boolean') &&
   (value.lapses === undefined || Number.isInteger(value.lapses) && value.lapses >= 0 && value.lapses <= 0xffffffff) &&
+  (value.fsrsMemory === undefined || validMemory(value.fsrsMemory)) &&
   (value.easeFactor === undefined || Number.isInteger(value.easeFactor) && value.easeFactor >= 1300 && value.easeFactor <= 65535) &&
   (value.relearning === undefined || typeof value.relearning === 'boolean') &&
   (value.learningStep === undefined || Number.isInteger(value.learningStep) && value.learningStep >= 0 &&
     value.learningStep < maxLearningSteps && value.grade !== 'easy');
+
+export function usesFsrs(snapshot) {
+  return hasFsrsOptions(snapshot.deckOptions) ||
+    Object.values(snapshot.progress).some(attempt => attempt.fsrsMemory !== undefined) ||
+    snapshot.reviews.some(entry => entry.fsrsMemory !== undefined);
+}
 
 export function usesStepFormat(snapshot, relearning = false) {
   const key = relearning ? 'relearningSteps' : 'learningSteps';

@@ -5,7 +5,7 @@
         "<⁨3⁩m",
         "<⁨17⁩m",
         "⁨30⁩m",
-        "⁨4⁩d"
+        "⁨6⁩d"
       ],
       "states": {
         "current": {
@@ -54,7 +54,7 @@
         "easy": {
           "normal": {
             "review": {
-              "scheduledDays": 4,
+              "scheduledDays": 6,
               "easeFactor": 2.5,
               "memoryState": {
                 "stability": 8.2956,
@@ -70,7 +70,7 @@
         "<⁨3⁩m",
         "<⁨17⁩m",
         "⁨30⁩m",
-        "⁨16⁩d"
+        "⁨14⁩d"
       ],
       "states": {
         "current": {
@@ -78,7 +78,7 @@
             "learning": {
               "remainingSteps": 2,
               "scheduledSecs": 180,
-              "elapsedSecs": 222,
+              "elapsedSecs": 4294960276,
               "memoryState": {
                 "stability": 12.3,
                 "difficulty": 5.4
@@ -125,7 +125,7 @@
         "easy": {
           "normal": {
             "review": {
-              "scheduledDays": 16,
+              "scheduledDays": 14,
               "easeFactor": 2.5,
               "memoryState": {
                 "stability": 18.848696,
@@ -139,9 +139,9 @@
     "復習": {
       "labels": [
         "⁨30⁩m",
-        "⁨17⁩d",
-        "⁨23⁩d",
-        "⁨1.2⁩mo"
+        "⁨20⁩d",
+        "⁨27⁩d",
+        "⁨1.4⁩mo"
       ],
       "states": {
         "current": {
@@ -183,7 +183,7 @@
         "hard": {
           "normal": {
             "review": {
-              "scheduledDays": 17,
+              "scheduledDays": 20,
               "easeFactor": 2.35,
               "memoryState": {
                 "stability": 26.734144,
@@ -195,7 +195,7 @@
         "good": {
           "normal": {
             "review": {
-              "scheduledDays": 23,
+              "scheduledDays": 27,
               "easeFactor": 2.5,
               "memoryState": {
                 "stability": 36.300903,
@@ -207,7 +207,7 @@
         "easy": {
           "normal": {
             "review": {
-              "scheduledDays": 38,
+              "scheduledDays": 42,
               "easeFactor": 2.65,
               "memoryState": {
                 "stability": 57.25129,
@@ -222,8 +222,8 @@
       "labels": [
         "⁨30⁩m",
         "⁨45⁩m",
-        "⁨11⁩d",
-        "⁨16⁩d"
+        "⁨9⁩d",
+        "⁨14⁩d"
       ],
       "states": {
         "current": {
@@ -241,7 +241,7 @@
               "learning": {
                 "remainingSteps": 1,
                 "scheduledSecs": 1800,
-                "elapsedSecs": 1930,
+                "elapsedSecs": 4294961896,
                 "memoryState": {
                   "stability": 12.3,
                   "difficulty": 5.4
@@ -286,7 +286,7 @@
               "learning": {
                 "remainingSteps": 1,
                 "scheduledSecs": 2700,
-                "elapsedSecs": 1930,
+                "elapsedSecs": 4294961896,
                 "memoryState": {
                   "stability": 6.369007,
                   "difficulty": 6.931534
@@ -298,7 +298,7 @@
         "good": {
           "normal": {
             "review": {
-              "scheduledDays": 11,
+              "scheduledDays": 9,
               "elapsedDays": 2,
               "easeFactor": 2.3,
               "memoryState": {
@@ -311,7 +311,7 @@
         "easy": {
           "normal": {
             "review": {
-              "scheduledDays": 16,
+              "scheduledDays": 14,
               "easeFactor": 2.3,
               "memoryState": {
                 "stability": 18.848696,
@@ -329,7 +329,7 @@
         "<⁨3⁩m",
         "<⁨17⁩m",
         "⁨30⁩m",
-        "⁨3⁩d"
+        "⁨4⁩d"
       ],
       "states": {
         "current": {
@@ -366,7 +366,7 @@
         "easy": {
           "normal": {
             "review": {
-              "scheduledDays": 3,
+              "scheduledDays": 4,
               "easeFactor": 2.5
             }
           }
@@ -378,7 +378,7 @@
         "<⁨3⁩m",
         "<⁨17⁩m",
         "⁨30⁩m",
-        "⁨5⁩d"
+        "⁨4⁩d"
       ],
       "states": {
         "current": {
@@ -386,7 +386,7 @@
             "learning": {
               "remainingSteps": 2,
               "scheduledSecs": 180,
-              "elapsedSecs": 222,
+              "elapsedSecs": 4294960276,
               "memoryState": {
                 "stability": 12.3,
                 "difficulty": 5.4
@@ -421,7 +421,7 @@
         "easy": {
           "normal": {
             "review": {
-              "scheduledDays": 5,
+              "scheduledDays": 4,
               "easeFactor": 2.5
             }
           }
@@ -431,9 +431,9 @@
     "復習": {
       "labels": [
         "⁨30⁩m",
-        "⁨13⁩d",
-        "⁨27⁩d",
-        "⁨1.2⁩mo"
+        "⁨14⁩d",
+        "⁨30⁩d",
+        "⁨1.3⁩mo"
       ],
       "states": {
         "current": {
@@ -467,7 +467,7 @@
         "hard": {
           "normal": {
             "review": {
-              "scheduledDays": 13,
+              "scheduledDays": 14,
               "easeFactor": 2.35
             }
           }
@@ -475,7 +475,7 @@
         "good": {
           "normal": {
             "review": {
-              "scheduledDays": 27,
+              "scheduledDays": 30,
               "easeFactor": 2.5
             }
           }
@@ -483,7 +483,7 @@
         "easy": {
           "normal": {
             "review": {
-              "scheduledDays": 35,
+              "scheduledDays": 39,
               "easeFactor": 2.65
             }
           }
@@ -513,7 +513,7 @@
               "learning": {
                 "remainingSteps": 1,
                 "scheduledSecs": 1800,
-                "elapsedSecs": 1930,
+                "elapsedSecs": 4294961896,
                 "memoryState": {
                   "stability": 12.3,
                   "difficulty": 5.4
@@ -546,7 +546,7 @@
               "learning": {
                 "remainingSteps": 1,
                 "scheduledSecs": 2700,
-                "elapsedSecs": 1930
+                "elapsedSecs": 4294961896
               }
             }
           }

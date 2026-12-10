@@ -259,3 +259,40 @@ test('shared hosts keep accounts separate and reject a stale sync write', async 
     sqlite.close();
   }
 });
+
+test('older clients cannot download or overwrite FSRS settings and saved memory', async () => {
+  const sqlite = new DatabaseSync(':memory:');
+  try {
+    sqlite.exec(readFileSync(new URL('../sync/migrations/0001_progress.sql', import.meta.url), 'utf8'));
+    const database = {
+      prepare(sql) {
+        return { bind: (...values) => ({ first: async () => sqlite.prepare(sql).get(...values) }) };
+      },
+    };
+    const origin = 'https://example.test';
+    const key = createSyncKey();
+    const headers = {
+      origin, Authorization: `Bearer ${key}`, 'X-APKG-Sync-Account': await syncKeyId(key),
+      'content-type': 'application/json',
+    };
+    const path = `${origin}/api/sync/v1/progress/${'b'.repeat(64)}?deckOptions=1&cards=1&tagEdits=1&steps=2&dayLimits=4&suspensions=1&reviewOrder=4&interday=1&presets=1&answerTimer=1&newCardOrder=1&lapseCount=1`;
+    const base = { format: 1, flags: {}, resetIds: [], reviews: [], daily: null, hiddenToday: null, progress: {} };
+    const snapshot = {
+      ...base, deckOptions: { fsrsEnabled: true, fsrsRetention: 0.92 },
+      progress: { 42: { grade: 'good', answered: 1, due: 86400000, fsrsMemory: { stability: 3.5, difficulty: 5 } } },
+    };
+    const request = (capable, input) => syncProgress(new Request(path + (capable ? '&fsrs=1' : ''), {
+      method: input ? 'PUT' : 'GET', headers, body: input ? JSON.stringify(input) : undefined,
+    }), database);
+    assert.equal((await request(false, { revision: 0, snapshot })).status, 426);
+    assert.equal((await request(true, { revision: 0, snapshot })).status, 200);
+    assert.equal((await request(false)).status, 426);
+    assert.equal((await request(false, { revision: 1, snapshot: base })).status, 426);
+    assert.deepEqual(await (await request(true)).json(), { revision: 1, snapshot });
+    const invalid = structuredClone(snapshot);
+    invalid.progress[42].fsrsMemory.difficulty = 0;
+    assert.equal((await request(true, { revision: 1, snapshot: invalid })).status, 422);
+  } finally {
+    sqlite.close();
+  }
+});

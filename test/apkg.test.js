@@ -7,7 +7,7 @@ import { readApkg, unpackEntry } from '../src/apkg.js';
 import { packageMedia } from '../src/zip-media.js';
 import { packageId } from '../src/package-id.js';
 import { compatibleDeckSettings } from '../src/anki-deck-settings.js';
-import { orderedCards, recordDailyAnswer, studyDayStart, studyQueue } from '../src/practice.js';
+import { gradePlan, orderedCards, recordDailyAnswer, recordGrade, cardSchedule, studyDayStart, studyQueue } from '../src/practice.js';
 
 const sql = await initSqlite();
 const fixture = name => readFileSync(new URL(`fixtures/${name}.apkg`, import.meta.url));
@@ -62,6 +62,38 @@ test('preserves FSRS settings and card memory exported by Anki 25.09 in both APK
       // Anki rounds stored card decay to three decimal places.
       assert.equal(memoryState.decay, 0.154);
       assert.ok(Number.isSafeInteger(memoryState.lastReviewSeconds));
+    }
+  }
+});
+
+test('matches Anki 25.09 FSRS for four states and all grades before interval fuzz', async () => {
+  const collection = await read('fsrs-reference-modern');
+  const { fsrs } = JSON.parse(readFileSync(new URL('fixtures/anki-fsrs-reference.json', import.meta.url)));
+  const now = studyDayStart(Date.now()) + 8 * 3600_000;
+  for (const source of collection.cards) {
+    const preset = collection.originalDeckSettings.get(source.deckId);
+    const current = Object.values(fsrs[source.fields.Front].states.current.normal)[0];
+    const card = { ...source, original: { ...source.original } };
+    if (card.original.memoryState) {
+      const date = new Date(now);
+      date.setDate(date.getDate() - (current.elapsedDays ?? 0));
+      card.original.memoryState = { ...card.original.memoryState, lastReviewSeconds: date.getTime() / 1000 };
+    }
+    for (const grade of ['again', 'hard', 'good', 'easy']) {
+      const label = `${card.fields.Front} ${grade}`;
+      const state = fsrs[card.fields.Front].states[grade].normal;
+      const value = state.relearning?.learning ?? state.learning ?? state.review;
+      const expected = value.scheduledDays ? { amount: value.scheduledDays, unit: 'day' }
+        : { amount: value.scheduledSecs / 60, unit: 'minute' };
+      const plan = gradePlan({ fsrsEnabled: true }, card, undefined, grade, now, preset);
+      assert.deepEqual(plan.interval, expected, label);
+      assert.ok(Math.abs(plan.fsrsMemory.stability - value.memoryState.stability) < 1e-4, label);
+      assert.ok(Math.abs(plan.fsrsMemory.difficulty - value.memoryState.difficulty) < 1e-4, label);
+      const { progress } = recordGrade({ progress: {}, id: card.id, card, grade, now, ...plan });
+      const attempt = progress[card.id];
+      assert.ok(Number.isSafeInteger(attempt.due), label);
+      assert.equal(cardSchedule(card, collection, attempt, now, now, false).learning, !state.review, label);
+      assert.deepEqual(attempt.fsrsMemory, plan.fsrsMemory, label);
     }
   }
 });

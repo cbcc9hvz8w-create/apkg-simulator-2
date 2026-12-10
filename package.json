@@ -1,6 +1,6 @@
 {
   "name": "apkg-simulator-next",
-  "version": "0.25.50",
+  "version": "0.25.51",
   "private": true,
   "type": "module",
   "scripts": {
@@ -12,7 +12,8 @@
     "@noble/hashes": "2.5.0",
     "@sqlite.org/sqlite-wasm": "3.55.0-build1",
     "@zip.js/zip.js": "2.25.1",
-    "fzstd": "0.1.1"
+    "fzstd": "0.1.1",
+    "ts-fsrs": "5.4.2"
   },
   "devDependencies": {
     "vite": "8.4.2"

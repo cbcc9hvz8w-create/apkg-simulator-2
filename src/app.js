@@ -278,7 +278,7 @@ function update(preferredId) {
   releaseMedia = showCard(frame, current, media, answer);
   for (const interval of grading.querySelectorAll('small')) {
     const grade = interval.parentElement.dataset.grade;
-    interval.textContent = formatInterval(gradePlan(currentOptions, current, state.progress[current.id], grade, now).interval);
+    interval.textContent = formatInterval(gradePlan(currentOptions, current, state.progress[current.id], grade, now, state.collection.originalDeckSettings?.get(current.deckId)).interval);
   }
 }
 
@@ -487,7 +487,7 @@ async function gradeCard(grade) {
     const options = studyOptions.forDeck(current.deckId);
     const now = Date.now();
     const learning = Boolean(cardKind(current, state.progress));
-    const plan = gradePlan(options, current, previous, grade, now);
+    const plan = gradePlan(options, current, previous, grade, now, state.collection.originalDeckSettings?.get(current.deckId));
     const initialEase = state.collection.originalDeckSettings?.get(current.deckId)?.initialEase;
     const marked = recordGrade({ progress: state.progress, id: current.id, grade, now, learning, card: current, initialEase, ...plan });
     const interdayMix = studyOptions.forDeck(state.settings.scope).interdayMix ?? 'deck';

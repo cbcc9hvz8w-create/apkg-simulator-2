@@ -5,6 +5,8 @@ const presetId = value => typeof value === 'string' &&
 const advancedReviewOrders = ['ease-low', 'ease-high', 'recall-low', 'recall-high', 'added', 'reverse-added'];
 
 const optionChecks = {
+  fsrsEnabled: value => typeof value === 'boolean',
+  fsrsRetention: value => value === null || Number.isFinite(value) && value > 0 && value < 1,
   intervals: value => fields(value, ['again', 'hard', 'good', 'easy'], interval),
   learningSteps: steps,
   relearningSteps: steps,
@@ -31,6 +33,11 @@ const optionChecks = {
   secondsToShowQuestion: value => Number.isInteger(value) && value >= 0 && value <= 3600,
 };
 export const answerTimerKeys = ['showTimer', 'stopTimerOnAnswer', 'maximumAnswerSeconds', 'secondsToShowQuestion'];
+
+export function hasFsrsOptions(options) {
+  return options && [options, ...Object.values(options.deckStudy ?? {}), ...Object.values(options.studyPresets ?? {})]
+    .some(setting => setting.fsrsEnabled !== undefined || setting.fsrsRetention !== undefined);
+}
 
 export function hasNewCardOrdering(options) {
   return options && [options, ...Object.values(options.deckStudy ?? {}), ...Object.values(options.studyPresets ?? {})]

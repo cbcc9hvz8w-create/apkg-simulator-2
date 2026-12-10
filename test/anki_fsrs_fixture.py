@@ -3,6 +3,7 @@ from contextlib import closing
 from datetime import datetime
 from importlib.metadata import version
 import json
+import os
 from pathlib import Path
 import sys
 from tempfile import TemporaryDirectory
@@ -13,6 +14,8 @@ from anki.cards import FSRSMemoryState
 from anki.import_export_pb2 import ExportAnkiPackageOptions
 from google.protobuf.json_format import MessageToDict
 
+
+os.environ['ANKI_TEST_MODE'] = '1'
 
 assert version('anki') == '25.9'
 target = Path(sys.argv[1]).resolve()

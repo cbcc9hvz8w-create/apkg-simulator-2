@@ -1,3 +1,4 @@
+import { planFsrsGrade } from './fsrs.js';
 import { maxLearningSteps } from '../sync/study-options.mjs';
 
 const MINUTE = 60_000;
@@ -77,7 +78,18 @@ export function studyDayStart(now) {
   return date.getTime();
 }
 
-export function gradePlan(settings, card, attempt, grade, now) {
+export function gradePlan(settings, card, attempt, grade, now, originalPreset) {
+  if (settings.fsrsEnabled) {
+    const phase = !attempt && card.original.type === 0 ? 'new'
+      : isRetry(card, attempt) ? usesRelearnInterval(card, attempt) ? 'relearning' : 'learning' : 'review';
+    const lastReview = attempt?.answered ?? (card.original.memoryState?.lastReviewSeconds ?? 0) * 1000;
+    const day = studyDayStart(now);
+    const elapsed = lastReview ? Math.max(0, Math.round((day - studyDayStart(lastReview)) / DAY)) : 0;
+    return planFsrsGrade({ settings, originalPreset, card, attempt, grade, phase, elapsed,
+      rollover: (advanceCalendarDay(day, 1) - now) / 1000,
+      previousDays: Math.round(scheduledReviewInterval(card, attempt) / DAY),
+    });
+  }
   const relearning = usesRelearnInterval(card, attempt);
   const fallback = { interval: gradeInterval(settings, grade, relearning), relearning };
   const steps = relearning ? settings.relearningSteps : settings.learningSteps;
@@ -123,13 +135,14 @@ function cardEase(card, attempt, initialEase = defaultEaseFactor) {
   return card.original.easeFactor ?? initialEase;
 }
 
-export function recordGrade({ progress, id, grade, now, interval, learning = false, relearning = false, learningStep, card, initialEase }) {
-  const delay = interval.amount * durations[interval.unit];
+export function recordGrade({ progress, id, grade, now, interval, learning = false, relearning = false, learningStep, card, initialEase, fsrsMemory }) {
+  const delay = Math.round(interval.amount * durations[interval.unit]);
   const due = interval.unit === 'day'
     ? advanceCalendarDay(studyDayStart(now), interval.amount)
     : now + delay;
-  const earlyRetry = delay < DAY && (learningStep !== undefined || grade === 'again' || (grade === 'hard' && learning));
-  const attempt = { grade, answered: now, due, earlyRetry };
+  const retry = fsrsMemory ? learningStep !== undefined : learningStep !== undefined || grade === 'again' || (grade === 'hard' && learning);
+  const earlyRetry = delay < DAY && retry;
+  const attempt = { grade, answered: now, due, earlyRetry, ...(fsrsMemory && { fsrsMemory }) };
   if (learningStep !== undefined) attempt.learningStep = learningStep;
   if (relearning && (learningStep !== undefined || grade === 'again' || earlyRetry)) attempt.relearning = true;
   if (card) {
@@ -254,6 +267,7 @@ function earlyRetry(progress) {
 }
 
 function isRetry(card, attempt) {
+  if (attempt?.fsrsMemory) return attempt.learningStep !== undefined;
   if (attempt) return attempt.learningStep !== undefined || attempt.grade === 'again' || earlyRetry(attempt);
   return card.original.type === 1 || card.original.type === 3;
 }
@@ -689,7 +703,7 @@ export function applyStudyReset(cards, resetIds) {
       ...card,
       original: {
         ...card.original, type: 0, queue: 0, reps: 0, lapses: 0,
-        due: card.original.type === 0 ? card.original.due : card.id,
+        due: card.original.type === 0 ? card.original.due : card.id, memoryState: undefined,
       },
     }
     : card);
