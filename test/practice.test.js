@@ -1,0 +1,43 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { orderedCards, recordGrade, studyQueue, undoGrade, parseInterval, formatInterval } from '../src/practice.js';
+
+const now = new Date(2026, 11, 10, 12).getTime();
+const minute = 60_000;
+const newCard = (id, deckId = 2) => ({ id, deckId, original: { type: 0, queue: 0, due: id } });
+const deck = {
+  createdAt: new Date(2026, 11, 10, 4).getTime() / 1000,
+  decks: new Map([[1, '親'], [2, '親::子'], [3, 'その他']]),
+  cards: [newCard(1), newCard(2), newCard(3, 3)],
+};
+
+test('settings use exact minute delays while formatting hours', () => {
+  assert.equal(formatInterval(parseInterval('１８０', 'minute')), '3時間後');
+  const interval = parseInterval('270', 'minute');
+  const { progress } = recordGrade({ progress: {}, id: 1, grade: 'good', now, interval });
+  assert.equal(formatInterval(interval), '4.5時間後');
+  assert.equal(progress[1].due - now, minute * 270);
+  assert.equal(parseInterval('0', 'minute'), undefined);
+  assert.equal(parseInterval('1e2', 'minute'), undefined);
+});
+
+test('parent scope includes children and only short misses come back early', () => {
+  const cards = orderedCards(deck, 1);
+  assert.deepEqual(cards.map(card => card.id), [1, 2]);
+  const first = recordGrade({ progress: {}, id: 1, grade: 'again', now, interval: parseInterval('30', 'minute') });
+  assert.equal(studyQueue(cards, deck, first.progress, now).card.id, 2);
+  const second = recordGrade({ progress: first.progress, id: 2, grade: 'again', now, interval: parseInterval('1', 'day') });
+  assert.equal(studyQueue(cards, deck, second.progress, now).card.id, 1);
+  assert.equal(studyQueue(cards, deck, second.progress, now).retryCount, 2);
+  assert.deepEqual(undoGrade(second.progress, second.undo), first.progress);
+});
+
+test('Anki review dates are used and suspended cards stay out', () => {
+  const due = { id: 11, original: { type: 2, queue: 2, due: 0 } };
+  const future = { id: 12, original: { type: 2, queue: 2, due: 1 } };
+  const suspended = { id: 13, original: { type: 0, queue: -1, due: 1 } };
+  const queue = studyQueue([future, suspended, due], deck, {}, now);
+  assert.equal(queue.card.id, 11);
+  assert.equal(queue.newCount, 0);
+  assert.equal(queue.nextDue, new Date(2026, 11, 11, 4).getTime());
+});

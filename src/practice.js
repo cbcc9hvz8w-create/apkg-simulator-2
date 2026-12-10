@@ -1,35 +1,140 @@
 const MINUTE = 60_000;
-const DAY = 86_400_000;
+const HOUR = 60 * MINUTE;
+const DAY = 24 * HOUR;
+const durations = { minute: MINUTE, hour: HOUR, day: DAY };
 
 export const grades = {
-  again: { label: '不正解', delay: 30 * MINUTE },
-  hard: { label: '難しい', delay: 45 * MINUTE },
-  good: { label: '正解', delay: 5 * DAY },
-  easy: { label: '簡単', delay: 7 * DAY },
+  again: { label: '不正解', interval: { amount: 30, unit: 'minute' } },
+  hard: { label: '難しい', interval: { amount: 45, unit: 'minute' } },
+  good: { label: '正解', interval: { amount: 5, unit: 'day' } },
+  easy: { label: '簡単', interval: { amount: 7, unit: 'day' } },
 };
 
-export function orderedCards(collection) {
-  return collection.cards.filter(card => card.original.type === 0 && card.original.queue === 0)
+export function gradeInterval(settings, grade) {
+  return settings.intervals?.[grade] ?? grades[grade].interval;
+}
+
+export function parseInterval(text, unit) {
+  const input = text.normalize('NFKC').trim();
+  const amount = Number(input);
+  const delay = amount * durations[unit];
+  if (!/^\d+$/.test(input) || !Number.isSafeInteger(amount) || !Object.hasOwn(durations, unit) ||
+      delay < MINUTE || delay > 36_500 * DAY) return undefined;
+  return { amount, unit };
+}
+
+export function formatInterval({ amount, unit }) {
+  if (unit === 'day') return `${amount}日後`;
+  if (unit === 'hour') return `${amount}時間後`;
+  if (amount >= 60) return `${Number((amount / 60).toFixed(2))}時間後`;
+  return `${amount}分後`;
+}
+
+function advanceCalendarDay(timestamp, dayCount) {
+  const date = new Date(timestamp);
+  date.setDate(date.getDate() + dayCount);
+  return date.getTime();
+}
+
+function studyDayStart(now) {
+  const date = new Date(now);
+  date.setHours(4, 0, 0, 0);
+  if (date.getTime() > now) date.setDate(date.getDate() - 1);
+  return date.getTime();
+}
+
+export function recordGrade({ progress, id, grade, now, interval }) {
+  const delay = interval.amount * durations[interval.unit];
+  const due = interval.unit === 'day'
+    ? advanceCalendarDay(studyDayStart(now), interval.amount)
+    : now + delay;
+  return {
+    progress: { ...progress, [id]: { grade, answered: now, due, earlyRetry: grade === 'again' && delay < DAY } },
+    undo: { id, previous: progress[id] },
+  };
+}
+
+export function undoGrade(progress, undo) {
+  const restored = { ...progress };
+  if (undo.previous) restored[undo.id] = undo.previous;
+  else delete restored[undo.id];
+  return restored;
+}
+
+function isNew(card, progress) {
+  return !progress[card.id] && card.original.type === 0;
+}
+
+function importedDue(card, collection) {
+  const { due, originalDue, originalDeckId, queue, type } = card.original;
+  if (type === 0) return 0;
+  const scheduled = originalDeckId && originalDue > 0 ? originalDue : due;
+  if (queue === 1 || ((type === 1 || type === 3) && scheduled > 1_000_000_000)) return scheduled * 1000;
+  return advanceCalendarDay(collection.createdAt * 1000, scheduled);
+}
+
+function canShow(card, importedAt, now) {
+  const { queue } = card.original;
+  if (queue === -1) return false;
+  if (queue === -2 || queue === -3) return !importedAt || studyDayStart(now) > studyDayStart(importedAt);
+  return true;
+}
+
+export function cardsInScope(collection, scope) {
+  const name = collection.decks.get(scope);
+  return collection.cards.filter(card =>
+    !name || card.deckId === scope || collection.decks.get(card.deckId)?.startsWith(name + '::'));
+}
+
+export function orderedCards(collection, scope, settings = {}) {
+  const cards = cardsInScope(collection, scope)
     .sort((left, right) => left.original.due - right.original.due || left.id - right.id);
+  if (settings.order !== 'shuffle') return cards;
+  let seed = settings.orderSeed >>> 0;
+  for (let index = cards.length - 1; index > 0; index--) {
+    seed = (Math.imul(seed, 1_664_525) + 1_013_904_223) >>> 0;
+    const other = Math.floor(seed / 4_294_967_296 * (index + 1));
+    [cards[index], cards[other]] = [cards[other], cards[index]];
+  }
+  return cards;
 }
 
-export function nextCard(cards, progress, now) {
-  const available = cards.filter(card => {
-    const answer = progress[card.id];
-    return !answer || answer.due <= now;
-  });
-  if (available.length) return available[0];
-  return cards
-    .filter(card => progress[card.id]?.grade === 'again')
-    .sort((a, b) => progress[a.id].due - progress[b.id].due)[0];
+function earlyRetry(progress) {
+  return progress?.grade === 'again' &&
+    (progress.earlyRetry ?? progress.due - progress.answered < DAY);
 }
 
-export function recordGrade(progress, id, grade, now) {
-  return { ...progress, [id]: { grade, answered: now, due: now + grades[grade].delay } };
+export function studyQueue(cards, collection, progress, now, importedAt) {
+  let newCount = 0;
+  let retryCount = 0;
+  let correctCount = 0;
+  let dueCard;
+  let earlyCard;
+  let retryAt = Infinity;
+  let nextDue = Infinity;
+
+  for (const card of cards) {
+    if (!canShow(card, importedAt, now)) continue;
+    const attempt = progress[card.id];
+    const due = attempt?.due ?? importedDue(card, collection);
+    if (isNew(card, progress)) newCount++;
+    if (attempt?.grade === 'again') retryCount++;
+    if (attempt?.grade === 'good' || attempt?.grade === 'easy') correctCount++;
+    if (due <= now) dueCard ??= card;
+    else {
+      nextDue = Math.min(nextDue, due);
+      if (earlyRetry(attempt) && due < retryAt) {
+        retryAt = due;
+        earlyCard = card;
+      }
+    }
+  }
+  return { card: dueCard ?? earlyCard, newCount, retryCount, correctCount, nextDue };
 }
 
-export function formatDelay(delay) {
-  if (delay >= DAY) return `${delay / DAY}日後`;
-  if (delay >= 60 * MINUTE) return `${Number((delay / (60 * MINUTE)).toFixed(2))}時間後`;
-  return `${delay / MINUTE}分後`;
+export function cardKind(card, progress) {
+  if (!card) return undefined;
+  if (isNew(card, progress)) return 'new';
+  if (progress[card.id]?.grade === 'again') return 'retry';
+  return undefined;
 }

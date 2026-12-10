@@ -2,11 +2,26 @@ const DB_NAME = 'apkg-simulator-next-v1';
 
 function database() {
   return new Promise((resolve, reject) => {
-    const request = indexedDB.open(DB_NAME, 1);
-    request.onupgradeneeded = () => {
-      for (const name of ['packages', 'progress', 'settings']) request.result.createObjectStore(name);
+    const request = indexedDB.open(DB_NAME, 2);
+    request.onupgradeneeded = event => {
+      if (event.oldVersion < 1) {
+        for (const name of ['packages', 'progress', 'settings']) request.result.createObjectStore(name);
+      }
+      const catalog = request.result.createObjectStore('catalog');
+      if (event.oldVersion === 1) {
+        const cursor = request.transaction.objectStore('packages').openCursor();
+        cursor.onsuccess = () => {
+          const entry = cursor.result;
+          if (!entry) return;
+          catalog.put(entry.value.filename, entry.key);
+          entry.continue();
+        };
+      }
     };
-    request.onsuccess = () => resolve(request.result);
+    request.onsuccess = () => {
+      request.result.onversionchange = () => request.result.close();
+      resolve(request.result);
+    };
     request.onerror = () => reject(request.error);
   });
 }
@@ -48,7 +63,11 @@ export async function loadSession() {
       result(lookup.objectStore('progress').get(activeId)),
     ]);
     if (imported) {
-      return { id: activeId, ...imported, progress: progress?.answers ?? {}, revision: progress?.revision ?? 0 };
+      return {
+        id: activeId, ...imported, progress: progress?.answers ?? {},
+        settings: progress?.settings ?? {}, undo: progress?.undo,
+        revision: progress?.revision ?? 0,
+      };
     }
   } finally {
     db.close();
@@ -56,13 +75,33 @@ export async function loadSession() {
 }
 
 export async function savePackage(id, filename, collection) {
-  await write(['packages', 'settings'], transaction => {
-    transaction.objectStore('packages').put({ filename, collection }, id);
+  await write(['packages', 'settings', 'catalog'], transaction => {
+    const packages = transaction.objectStore('packages');
+    const existing = packages.get(id);
+    existing.onsuccess = () => packages.put({
+      filename, collection, importedAt: existing.result?.importedAt ?? Date.now(),
+    }, id);
     transaction.objectStore('settings').put(id, 'active');
+    transaction.objectStore('catalog').put(filename, id);
   });
 }
 
-export function saveProgress(id, revision, answers) {
+export async function listPackages() {
+  const db = await database();
+  try {
+    const catalog = db.transaction('catalog').objectStore('catalog');
+    const [ids, names] = await Promise.all([result(catalog.getAllKeys()), result(catalog.getAll())]);
+    return ids.map((id, index) => ({ id, name: names[index] }));
+  } finally {
+    db.close();
+  }
+}
+
+export function selectPackage(id) {
+  return write(['settings'], transaction => transaction.objectStore('settings').put(id, 'active'));
+}
+
+export function saveProgress({ id, revision, progress, settings, undo }) {
   return write(['progress'], (transaction, reject) => {
     const store = transaction.objectStore('progress');
     const read = store.get(id);
@@ -72,7 +111,7 @@ export function saveProgress(id, revision, answers) {
         transaction.abort();
         return;
       }
-      store.put({ revision: revision + 1, answers }, id);
+      store.put({ revision: revision + 1, answers: progress, settings, undo }, id);
     };
   });
 }

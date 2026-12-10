@@ -2,8 +2,13 @@ import initSqlite from '@sqlite.org/sqlite-wasm';
 import wasmUrl from '@sqlite.org/sqlite-wasm/sqlite3.wasm?url';
 import { readApkg } from './apkg.js';
 import { showCard } from './render.js';
-import { loadSession, packageId, savePackage, saveProgress } from './storage.js';
-import { formatDelay, grades, nextCard, orderedCards, recordGrade } from './practice.js';
+import { listPackages, loadSession, packageId, savePackage, saveProgress, selectPackage } from './storage.js';
+import {
+  cardKind, formatInterval, gradeInterval, grades, orderedCards,
+  parseInterval, recordGrade, studyQueue, undoGrade,
+} from './practice.js';
+import { setupImageViewer } from './image-viewer.js';
+import { listenForGamepad } from './gamepad.js';
 import './app.css';
 
 const file = document.querySelector('#file');
@@ -14,35 +19,110 @@ const counts = document.querySelector('#counts');
 const controls = document.querySelector('#controls');
 const reveal = document.querySelector('#reveal');
 const grading = document.querySelector('#grades');
+const scope = document.querySelector('#scope');
+const undoButton = document.querySelector('#undo');
+const options = document.querySelector('#options');
+const form = document.querySelector('#options-form');
+const optionsStatus = document.querySelector('#options-status');
+const toast = document.querySelector('#toast');
+const order = document.querySelector('#order');
+const packages = document.querySelector('#packages');
+const imageViewer = document.querySelector('#image-viewer');
+const openImage = setupImageViewer(imageViewer);
+const showImage = document.querySelector('#show-image');
+
+function dialogOpen() {
+  return options.open || imageViewer.open;
+}
 
 let sqlite;
 let state;
+let cards = [];
 let current;
 let releaseMedia;
 let answer = false;
 let busy = false;
+let refreshTimer;
+let toastTimer;
 
-function update() {
-  releaseMedia?.();
-  releaseMedia = undefined;
-  const cards = orderedCards(state.collection);
-  current = nextCard(cards, state.progress, Date.now());
-  title.textContent = state.filename;
-  frame.hidden = !current;
-  controls.hidden = !current;
-  status.textContent = current ? '' : 'いま出題できるカードはありません。';
-  if (!current) return;
-  counts.textContent = `新規 ${cards.filter(card => !state.progress[card.id]).length}`;
-  releaseMedia = showCard(frame, current, state.collection.media, answer);
-  reveal.hidden = answer;
-  grading.hidden = !answer;
+function renderCounts(queue, kind) {
+  counts.replaceChildren();
+  for (const [key, label, amount] of [
+    ['new', '新規', queue.newCount],
+    ['retry', '再出題', queue.retryCount],
+    ['correct', '完了', queue.correctCount],
+  ]) {
+    const count = document.createElement('span');
+    count.dataset.kind = key;
+    count.textContent = `${label} ${amount}`;
+    if (key === kind) count.setAttribute('aria-current', 'true');
+    counts.append(count);
+  }
 }
 
-async function run(action) {
+function update(preferredId) {
+  clearTimeout(refreshTimer);
+  releaseMedia?.();
+  releaseMedia = undefined;
+
+  const now = Date.now();
+  const queue = studyQueue(cards, state.collection, state.progress, now, state.importedAt);
+  current = (preferredId === undefined ? undefined : cards.find(card => card.id === preferredId)) ?? queue.card;
+  frame.hidden = !current;
+  controls.hidden = false;
+  undoButton.hidden = !state.undo || !cards.some(card => card.id === state.undo.id);
+  status.textContent = current ? '' : 'いま出題できるカードはありません。';
+  renderCounts(queue, cardKind(current, state.progress));
+
+  reveal.hidden = !current || answer;
+  grading.hidden = !current || !answer;
+  if (!current) {
+    frame.removeAttribute('srcdoc');
+    if (Number.isFinite(queue.nextDue)) {
+      const wait = Math.max(1, Math.min(queue.nextDue - now, 2_147_483_647));
+      refreshTimer = setTimeout(() => { if (!current) update(); }, wait);
+    }
+    return;
+  }
+  showImage.hidden = true;
+  releaseMedia = showCard(frame, current, state.collection.media, answer);
+  for (const interval of grading.querySelectorAll('small')) {
+    interval.textContent = formatInterval(gradeInterval(state.settings, interval.parentElement.dataset.grade));
+  }
+}
+
+function setScope() {
+  cards = orderedCards(state.collection, state.settings.scope, state.settings);
+  answer = false;
+  update();
+}
+
+async function startSession() {
+  title.textContent = state.filename;
+  scope.replaceChildren(new Option('すべてのデッキ', ''));
+  const collator = new Intl.Collator('ja', { numeric: true });
+  const choices = [...state.collection.decks].sort((a, b) => collator.compare(a[1], b[1]));
+  for (const [id, name] of choices) scope.add(new Option(name, id));
+  scope.value = state.settings.scope ?? '';
+  document.querySelector('#deck-tools').hidden = false;
+  const imports = await listPackages();
+  packages.replaceChildren(...imports.map(item => new Option(item.name, item.id)));
+  packages.value = state.id;
+  document.querySelector('#packages-label').hidden = imports.length < 2;
+  setScope();
+}
+
+async function persist(changes) {
+  const next = { ...state, ...changes };
+  await saveProgress(next);
+  state = { ...next, revision: next.revision + 1 };
+}
+
+async function run(action, errors = status) {
   if (busy) return;
   busy = true;
   try { await action(); }
-  catch (error) { status.textContent = error instanceof Error ? error.message : '処理を完了できませんでした。'; }
+  catch (error) { errors.textContent = error instanceof Error ? error.message : '処理を完了できませんでした。'; }
   finally { busy = false; }
 }
 
@@ -56,36 +136,184 @@ file.addEventListener('change', () => run(async () => {
   const collection = readApkg(await sqlite, bytes);
   await savePackage(await packageId(bytes), chosen.name, collection);
   state = await loadSession();
-  answer = false;
-  update();
+  await startSession();
 }));
 
-reveal.addEventListener('click', () => {
-  if (busy || !current || answer) return;
+function revealAnswer() {
+  if (busy || !current || answer || dialogOpen()) return;
   answer = true;
-  update();
-});
+  update(current.id);
+}
 
-for (const [grade, { label, delay }] of Object.entries(grades)) {
+async function gradeCard(grade) {
+  await run(async () => {
+    if (!answer || !current || dialogOpen()) return;
+    const interval = gradeInterval(state.settings, grade);
+    await persist(recordGrade({ progress: state.progress, id: current.id, grade, now: Date.now(), interval }));
+    answer = false;
+    update();
+  });
+}
+
+reveal.addEventListener('click', revealAnswer);
+for (const [grade, { label }] of Object.entries(grades)) {
   const button = document.createElement('button');
   button.type = 'button';
   button.dataset.grade = grade;
   button.textContent = label;
-  const interval = document.createElement('small');
-  interval.textContent = formatDelay(delay);
-  button.append(interval);
-  button.addEventListener('click', () => run(async () => {
-    if (!answer || !current) return;
-    const progress = recordGrade(state.progress, current.id, grade, Date.now());
-    await saveProgress(state.id, state.revision, progress);
-    state = { ...state, progress, revision: state.revision + 1 };
-    answer = false;
-    update();
-  }));
+  button.append(document.createElement('small'));
+  button.addEventListener('click', () => gradeCard(grade));
   grading.append(button);
 }
 
+function undo() {
+  return run(async () => {
+    const entry = state?.undo;
+    if (!entry || !cards.some(card => card.id === entry.id) || dialogOpen()) return;
+    await persist({ progress: undoGrade(state.progress, entry), undo: undefined });
+    answer = false;
+    update(entry.id);
+    clearTimeout(toastTimer);
+    toast.textContent = '直前の操作を取り消しました。';
+    toast.hidden = false;
+    toastTimer = setTimeout(() => { toast.hidden = true; }, 1000);
+  });
+}
+
+undoButton.addEventListener('click', undo);
+scope.addEventListener('change', () => run(async () => {
+  try {
+    await persist({ settings: { ...state.settings, scope: scope.value ? Number(scope.value) : undefined } });
+    setScope();
+  } finally {
+    scope.value = state.settings.scope ?? '';
+  }
+}));
+
+function openOptions() {
+  if (busy || !state || dialogOpen()) return;
+  optionsStatus.textContent = '';
+  order.value = state.settings.order ?? 'original';
+  const fields = document.querySelector('#intervals');
+  fields.replaceChildren();
+  for (const [grade, { label }] of Object.entries(grades)) {
+    const { amount, unit } = gradeInterval(state.settings, grade);
+    const line = document.createElement('div');
+    line.className = 'interval-control';
+    const name = document.createElement('label');
+    name.htmlFor = `interval-${grade}`;
+    name.textContent = label;
+    const input = document.createElement('input');
+    input.id = name.htmlFor;
+    input.inputMode = 'numeric';
+    input.value = String(amount);
+    input.addEventListener('input', () => input.setCustomValidity(''));
+    const units = document.createElement('select');
+    units.id = `unit-${grade}`;
+    units.setAttribute('aria-label', `${label}の単位`);
+    units.add(new Option('分', 'minute'));
+    units.add(new Option('時間', 'hour'));
+    units.add(new Option('日', 'day'));
+    units.value = unit;
+    units.addEventListener('change', () => input.setCustomValidity(''));
+    line.append(name, input, units);
+    fields.append(line);
+  }
+  options.showModal();
+}
+
+document.querySelector('#settings').addEventListener('click', openOptions);
+document.querySelector('#close-options').addEventListener('click', () => options.close());
+form.addEventListener('submit', event => {
+  event.preventDefault();
+  run(async () => {
+    const intervals = {};
+    for (const grade of Object.keys(grades)) {
+      const input = document.querySelector(`#interval-${grade}`);
+      const unit = document.querySelector(`#unit-${grade}`).value;
+      const interval = parseInterval(input.value, unit);
+      if (!interval) {
+        input.setCustomValidity('1以上の整数を入力してください。');
+        input.reportValidity();
+        return;
+      }
+      intervals[grade] = interval;
+    }
+    const settings = { ...state.settings, intervals, order: order.value };
+    if (settings.order === 'shuffle' && state.settings.order !== 'shuffle') {
+      settings.orderSeed = crypto.getRandomValues(new Uint32Array(1))[0];
+    }
+    await persist({ settings });
+    cards = orderedCards(state.collection, state.settings.scope, state.settings);
+    options.close();
+    update(current?.id);
+  }, optionsStatus);
+});
+
+function handleStudyKeys(event) {
+  if (dialogOpen() || event.defaultPrevented || event.repeat ||
+      event.target.closest?.('input,button,select,textarea,[contenteditable]')) return;
+  if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'z') {
+    if (undoButton.hidden) return;
+    event.preventDefault();
+    undo();
+    return;
+  }
+  if (event.metaKey || event.ctrlKey || !current) return;
+  const grade = Object.keys(grades)[Number(event.key) - 1];
+  if (answer && grade) {
+    event.preventDefault();
+    gradeCard(grade);
+  } else if (event.key === ' ' || event.key === 'Enter') {
+    event.preventDefault();
+    if (answer) gradeCard('good');
+    else revealAnswer();
+  }
+}
+
+document.addEventListener('keydown', handleStudyKeys);
+frame.addEventListener('load', () => {
+  const document = frame.contentDocument;
+  document?.addEventListener('keydown', handleStudyKeys);
+  const images = document?.querySelectorAll('img[src]') ?? [];
+  showImage.hidden = images.length === 0;
+  for (const image of images) {
+    image.style.cursor = 'zoom-in';
+    image.addEventListener('click', () => {
+      if (!busy) openImage(image);
+    });
+  }
+});
+showImage.addEventListener('click', () => {
+  const image = frame.contentDocument?.querySelector('img[src]');
+  if (!busy && image) openImage(image);
+});
+packages.addEventListener('change', () => run(async () => {
+  await selectPackage(packages.value);
+  state = await loadSession();
+  await startSession();
+}));
+listenForGamepad({
+  onPress(button) {
+    if (busy || dialogOpen() || !current) return;
+    if (button === 4) undo();
+    else if (!answer && (button === 0 || button === 1)) revealAnswer();
+    else if (answer) {
+      const grade = ['again', 'good', 'hard', 'easy'][button];
+      if (grade) gradeCard(grade);
+    }
+  },
+  onScroll(distance) {
+    if (current && !dialogOpen()) frame.contentWindow?.scrollBy(0, distance);
+  },
+});
+document.addEventListener('visibilitychange', () => { if (state && !current && !document.hidden) update(); });
+
 await run(async () => {
   state = await loadSession();
-  if (state) update();
+  if (state) await startSession();
 });
+
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  navigator.serviceWorker.register('./service-worker.js').catch(error => console.warn('Offline startup:', error));
+}
