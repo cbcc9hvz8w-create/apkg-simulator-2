@@ -2,6 +2,7 @@ import { version } from '../package.json';
 
 export function setupViewportReport(dialog) {
   const panel = dialog.querySelector('#viewport-report');
+  const copy = dialog.querySelector('#viewport-report-copy');
   const output = dialog.querySelector('#viewport-report-text');
   const status = dialog.querySelector('#viewport-report-status');
   const frame = document.querySelector('#card');
@@ -17,6 +18,8 @@ export function setupViewportReport(dialog) {
       const root = document.documentElement;
       const visual = window.visualViewport;
       const round = value => Number.isFinite(value) ? Math.round(value) : null;
+      if (visual && visual.scale === 1) dialog.style.setProperty('--settings-viewport-height', `${visual.height}px`);
+      else dialog.style.removeProperty('--settings-viewport-height');
       function bounds(element) {
         const { x, y, width, height } = element.getBoundingClientRect();
         return [x, y, width, height].map(round);
@@ -68,9 +71,10 @@ export function setupViewportReport(dialog) {
     panel.open = true;
     output.value = records.map(record => JSON.stringify(record)).join('\n');
     status.textContent = '';
+    copy.scrollIntoView({ block: 'nearest' });
     sample('report');
   });
-  dialog.querySelector('#viewport-report-copy').addEventListener('click', async () => {
+  copy.addEventListener('click', async () => {
     try {
       await navigator.clipboard.writeText(output.value);
       status.textContent = '画面サイズの記録をコピーしました。';

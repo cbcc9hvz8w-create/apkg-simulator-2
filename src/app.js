@@ -1177,6 +1177,7 @@ function openTools(title) {
   progressFileStatus.textContent = '';
   toolsDialog.querySelector('#study-tools-title').textContent = title;
   toolsDialog.showModal();
+  toolsDialog.querySelector('.settings-content').scrollTop = 0;
 }
 
 function fullscreenElement() {
