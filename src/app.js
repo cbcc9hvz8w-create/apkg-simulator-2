@@ -359,7 +359,6 @@ async function startSession(resumeTab = false) {
   });
   title.textContent = state.filename;
   refreshScopeChoices();
-  document.querySelector('#deck-tools').hidden = false;
   librarySettings.disabled = false;
   availablePackages = await listPackages(state);
   packages.replaceChildren(...availablePackages.map(item => new Option(item.name, item.id)));
@@ -1165,6 +1164,10 @@ toolsDialog.addEventListener('close', resetApkgExportDownload);
 
 function openTools(title) {
   if (busy || dialogOpen()) return;
+  document.querySelector('#deck-tools').hidden = !state;
+  document.querySelector('#settings-study').hidden = !state;
+  document.querySelector('#settings-transfer').hidden = !state || studying;
+  document.querySelector('#sync-tools').hidden = !cloudSyncEnabled && !isFormerSyncApp;
   progressFileTools.hidden = !state || studying;
   apkgExportTools.hidden = !state || studying;
   apkgExportTools.open = false;

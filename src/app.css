@@ -114,14 +114,6 @@ footer { border-top: 1px solid var(--line); text-align: center; padding: 7px 4px
   min-width: 0;
 }
 
-#deck-tools {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: .5rem;
-}
-
-#deck-tools label { display: flex; align-items: center; gap: .35rem; min-width: 0; }
 select, input[inputmode] {
   min-width: 0;
   min-height: 44px;
@@ -132,7 +124,6 @@ select, input[inputmode] {
   background: white;
   font: inherit;
 }
-#scope { max-width: min(40vw, 18rem); text-overflow: ellipsis; }
 #card-text-scale { display: inline-flex; align-items: center; gap: .25rem; }
 #card-text-scale output { min-width: 2rem; font-size: .85rem; font-variant-numeric: tabular-nums; }
 #counts { display: flex; gap: .65rem; flex-wrap: wrap; justify-content: center; margin: 0; padding: .65rem .4rem; background: #eeebe4; border-radius: .55rem; }
@@ -147,8 +138,51 @@ select, input[inputmode] {
   color: inherit;
   background: #fff;
 }
-#study-tools-dialog .deck-title h3 { margin: .5rem 0 0; font-size: .95rem; overflow-wrap: anywhere; }
-#study-tools-dialog #deck-tools > label { width: 100%; }
+#study-tools-dialog {
+  width: min(calc(100% - 1.5rem), 58rem);
+  max-height: calc(100dvh - max(2rem, env(safe-area-inset-top) + env(safe-area-inset-bottom)));
+  padding: 0;
+  border-radius: 1rem;
+  background: #f4f5f7;
+}
+#study-tools-dialog > .dialog-heading {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: white;
+  border-bottom: 1px solid var(--line);
+  padding: .7rem 1.1rem;
+}
+#study-tools-title { font-size: 1.2rem; }
+.settings-content { display: grid; gap: .85rem; padding: 1rem; min-width: 0; }
+.settings-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: .85rem; }
+.settings-context, .settings-card {
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: .75rem;
+  background: white;
+  padding: .9rem;
+}
+.settings-content h3 { font-size: 1rem; margin: 0 0 .35rem; }
+.settings-content p { margin: .35rem 0 .7rem; overflow-wrap: anywhere; }
+.settings-card p { font-size: .9rem; color: #535c60; }
+.settings-card p:empty { display: none; }
+#title { font-weight: 650; }
+.settings-selectors { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: .75rem; }
+.settings-selectors > label { display: grid; gap: .3rem; min-width: 0; font-size: .9rem; }
+.settings-selectors select { width: 100%; max-width: 100%; text-overflow: ellipsis; }
+.settings-actions { display: flex; flex-wrap: wrap; gap: .45rem; }
+#settings { border-color: #a8bdd4; background: #eef4fb; color: #244c77; }
+.settings-card > details {
+  border-top: 1px solid var(--line);
+  margin-top: .5rem;
+  padding-top: .5rem;
+}
+.settings-card summary { cursor: pointer; padding-block: .35rem; font-weight: 650; }
+.settings-card :is(input[type="file"], input[type="password"]) { max-width: 100%; }
+@media (max-width: 660px) {
+  .settings-grid { grid-template-columns: minmax(0, 1fr); }
+}
 #install-guide ol { padding-inline-start: 1.5rem; margin-bottom: 0; }
 #install-guide li + li { margin-block-start: .55rem; }
 #gamepad-settings ul { padding: 0; list-style: none; }
@@ -601,7 +635,7 @@ select, input[inputmode] {
 #library-packages { display: grid; gap: 8px; margin: 10px 0; }
 #library-current-package { margin: 0 0 6px; color: #4a535f; font-size: .9rem; overflow-wrap: anywhere; }
 #library-resume { margin-top: 6px; color: #305a99; font-weight: 650; }
-#apkg-export-tools, #progress-file-tools, #sync-tools:has(> button:not([hidden])), #diagnostic-tools { margin-top: .5rem; }
+#diagnostic-tools { margin-top: .5rem; }
 #apkg-export-tools label { display: block; }
 #viewport-report, #progress-sync-panel { width: 100%; }
 #progress-sync-panel p { margin: .4rem 0; }

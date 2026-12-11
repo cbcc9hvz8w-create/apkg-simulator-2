@@ -1,3 +1,5 @@
+import { version } from '../package.json';
+
 export function setupViewportReport(dialog) {
   const panel = dialog.querySelector('#viewport-report');
   const output = dialog.querySelector('#viewport-report-text');
@@ -22,10 +24,16 @@ export function setupViewportReport(dialog) {
       const card = frame.closest('[hidden]') ? null : frame.contentDocument;
       const cardRoot = card?.documentElement;
       const measurement = {
+        version: `v${version}`,
         view: document.body.dataset.view,
         display: matchMedia('(display-mode: standalone)').matches || navigator.standalone ? 'ホーム画面' : 'ブラウザ',
         screen: [screen.width, screen.height],
+        availableScreen: [screen.availWidth, screen.availHeight],
+        orientation: matchMedia('(orientation: landscape)').matches ? '横向き' : '縦向き',
+        pixelRatio: devicePixelRatio,
         window: [innerWidth, innerHeight],
+        outerWindow: [outerWidth, outerHeight],
+        focused: document.hasFocus(),
         viewport: [root.clientWidth, root.clientHeight],
         visual: visual ? [round(visual.width), round(visual.height), round(visual.offsetLeft), round(visual.offsetTop), visual.scale] : null,
         body: [round(document.body.getBoundingClientRect().width), document.body.scrollWidth],
@@ -36,6 +44,7 @@ export function setupViewportReport(dialog) {
           scrollWidth: cardRoot.scrollWidth,
         } : null,
         grades: grades.closest('[hidden]') ? null : bounds(grades),
+        settings: dialog.open ? bounds(dialog) : null,
       };
       const key = JSON.stringify(measurement);
       if (lastMeasure === key) return;
@@ -46,7 +55,9 @@ export function setupViewportReport(dialog) {
     });
   }
 
-  for (const event of ['resize', 'orientationchange', 'pageshow']) window.addEventListener(event, () => sample(event));
+  for (const event of ['resize', 'orientationchange', 'pageshow', 'focus', 'blur']) {
+    window.addEventListener(event, () => sample(event));
+  }
   window.visualViewport?.addEventListener('resize', () => sample('visual resize'));
   window.visualViewport?.addEventListener('scroll', () => sample('visual scroll'));
   document.addEventListener('visibilitychange', () => {

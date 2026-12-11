@@ -29,7 +29,10 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(QuietServer, directory=ROOT /
     url = sys.argv[2] if len(sys.argv) > 2 else f'http://127.0.0.1:{server.server_port}/'
     page = browser.new_page(viewport={'width': 1280, 'height': 960}, has_touch=True)
     page.goto(url)
-    page.locator('#file').set_input_files(ROOT / 'test/fixtures/modern.apkg')
+    filename = '国試検証用の長いデッキ名' * 8 + '.apkg'
+    page.locator('#file').set_input_files({
+        'name': filename, 'mimeType': 'application/zip', 'buffer': (ROOT / 'test/fixtures/modern.apkg').read_bytes(),
+    })
     expect(page.locator('#library-current')).to_be_visible()
     start_from_library(page)
     expect(page.frame_locator('#card').locator('body')).to_contain_text('検証問題 1')
@@ -44,18 +47,39 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(QuietServer, directory=ROOT /
         assert shot.size == (width, 960), shot.size
         for x in (0, width - 1):
             assert shot.getpixel((x, 800)) == (244, 245, 247), (width, x, shot.getpixel((x, 800)))
-    page.locator('#library-settings').tap()
+    for width, columns in [(1280, 2), (390, 1)]:
+        page.set_viewport_size({'width': width, 'height': 600})
+        page.locator('#library-settings').tap()
+        dialog = page.locator('#study-tools-dialog')
+        expect(dialog.get_by_role('heading', name='対象のデッキ')).to_be_visible()
+        expect(dialog.get_by_role('heading', name='デッキと演習')).to_be_visible()
+        expect(dialog.get_by_role('heading', name='データの保存・移行')).to_be_visible()
+        expect(dialog.get_by_role('heading', name='アプリと表示')).to_be_visible()
+        expect(dialog.locator('#title')).to_have_text(filename)
+        assert dialog.locator('.settings-grid').evaluate(
+            "el => getComputedStyle(el).gridTemplateColumns.split(' ').length") == columns
+        assert dialog.evaluate('el => el.scrollWidth === el.clientWidth')
+        if width == 1280:
+            dialog.get_by_role('button', name='演習設定', exact=True).tap()
+            expect(page.locator('#options')).to_be_visible()
+            page.locator('#close-options').tap()
+            expect(page.locator('#options')).to_be_hidden()
     page.get_by_role('button', name='表示診断', exact=True).tap()
     output = page.locator('#viewport-report-text')
     expect(output).to_be_visible()
     lines = [json.loads(line) for line in output.input_value().splitlines()]
     widths = [width for width, _ in groupby(line['window'][0] for line in lines)]
-    assert widths[-3:] == [960, 1280, 390], lines
+    assert [960, 1280, 390] == widths[widths.index(960):][:3], lines
     assert lines[-1]['body'] == [390, 390], lines[-1]
     assert lines[-1]['card'] is None and lines[-1]['grades'] is None, lines[-1]
+    assert all(line['version'].startswith('v') for line in lines)
+    assert lines[-1]['settings'][2] <= 390 and lines[-1]['orientation'] == '縦向き', lines[-1]
     answer = next(line for line in lines if line['card'] and line['card'].get('face') == 'answer')
     assert answer['card']['viewport'][0] == answer['card']['bounds'][2]
     assert answer['card']['scrollWidth'] == answer['card']['viewport'][0]
     assert answer['grades'] and abs(2 * answer['grades'][0] + answer['grades'][2] - answer['window'][0]) <= 1
     assert '検証問題' not in output.input_value()
-    print(f'{engine}: library background reaches both edges after resize; report contains viewport metrics only.')
+    assert filename not in output.input_value()
+    dialog.get_by_role('button', name='閉じる', exact=True).tap()
+    expect(dialog).to_be_hidden()
+    print(f'{engine}: no page overflow; settings groups, close after scrolling, and diagnostics passed.')
