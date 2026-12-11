@@ -1,3 +1,5 @@
+import { version } from '../package.json';
+
 function waitFor(target, event, ready, timeoutMessage, start = () => {}) {
   return new Promise((resolve, reject) => {
     function finish(error) {
@@ -75,7 +77,7 @@ export function setupAppUpdate({ button, status, runUpdate, isBusy }) {
           location.reload();
           return;
         }
-        status.textContent = '最新版を使用しています。';
+        status.textContent = `最新の v${version} を使用しています。`;
       } finally {
         button.disabled = false;
       }

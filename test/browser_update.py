@@ -1,6 +1,7 @@
 """Exercise the update button across two production builds, with tabs kept open."""
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+import json
 from pathlib import Path
 from shutil import copytree
 from tempfile import TemporaryDirectory
@@ -11,6 +12,7 @@ from playwright.sync_api import expect, sync_playwright
 from browser_helpers import start_from_library, click_study_tool
 
 ROOT = Path(__file__).resolve().parents[1]
+version = json.loads((ROOT / 'package.json').read_text(encoding='utf-8'))['version']
 new_build = Path(sys.argv[1])
 engine = sys.argv[2]
 options = {'executable_path': '/usr/bin/chromium', 'args': ['--no-sandbox']} if engine == 'chromium' else {}
@@ -40,7 +42,7 @@ with TemporaryDirectory() as temp, sync_playwright() as playwright:
         message = page.locator('#update-status')
         page.wait_for_function('Boolean(navigator.serviceWorker.controller)')
         update.click()
-        expect(message).to_have_text('最新版を使用しています。')
+        expect(message).to_have_text(f'最新の v{version} を使用しています。')
         if engine == 'chromium':
             context.set_offline(True)
             update.click()
