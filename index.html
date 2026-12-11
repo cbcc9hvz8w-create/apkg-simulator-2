@@ -9,8 +9,8 @@
   <meta name="apple-mobile-web-app-title" content="APKG 新版">
   <meta name="theme-color" content="#f4f5f7">
   <title>APKG Simulator 新版</title>
-  <script type="module" crossorigin src="./assets/index-Ok9vHHAQ.js"></script>
-  <link rel="stylesheet" crossorigin href="./assets/index-CUQsajPa.css">
+  <script type="module" crossorigin src="./assets/index-D3oDTpSK.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-DxBwvAq0.css">
 </head>
 <body>
   <header id="library-toolbar">
@@ -109,7 +109,7 @@
   <dialog id="study-tools-dialog" aria-labelledby="study-tools-title">
     <div class="dialog-heading">
       <h2 id="study-tools-title">その他の操作</h2>
-      <form method="dialog"><button type="submit" aria-label="閉じる">×</button></form>
+      <button id="close-study-tools" type="button" aria-label="閉じる" autofocus>×</button>
     </div>
     <div class="settings-content">
       <section id="deck-tools" class="settings-context" aria-labelledby="active-deck-heading" hidden>
@@ -236,9 +236,7 @@
         <h2 id="options-deck"></h2>
         <p id="options-meta"></p>
       </div>
-      <form method="dialog" class="options-close-form">
-        <button id="close-options" type="submit" aria-label="閉じる" autofocus>×</button>
-      </form>
+      <button id="close-options" type="button" aria-label="閉じる" autofocus>×</button>
     </div>
     <form id="options-form" novalidate>
       <section class="options-card" id="options-quick" aria-labelledby="interval-heading">
