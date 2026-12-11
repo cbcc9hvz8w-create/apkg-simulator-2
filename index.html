@@ -108,7 +108,7 @@
   <dialog id="study-tools-dialog" aria-labelledby="study-tools-title">
     <div class="dialog-heading">
       <h2 id="study-tools-title">その他の操作</h2>
-      <form method="dialog"><button type="submit" aria-label="閉じる">×</button></form>
+      <button id="close-study-tools" type="button" aria-label="閉じる" autofocus>×</button>
     </div>
     <div class="settings-content">
       <section id="deck-tools" class="settings-context" aria-labelledby="active-deck-heading" hidden>
@@ -235,9 +235,7 @@
         <h2 id="options-deck"></h2>
         <p id="options-meta"></p>
       </div>
-      <form method="dialog" class="options-close-form">
-        <button id="close-options" type="submit" aria-label="閉じる" autofocus>×</button>
-      </form>
+      <button id="close-options" type="button" aria-label="閉じる" autofocus>×</button>
     </div>
     <form id="options-form" novalidate>
       <section class="options-card" id="options-quick" aria-labelledby="interval-heading">

@@ -30,7 +30,12 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(QuietServer, directory=ROOT /
     page = browser.new_page(viewport={'width': 1280, 'height': 960}, has_touch=True)
     page.add_init_script("""Object.defineProperty(navigator, 'clipboard', {
       value: { writeText: async text => { window.copiedReport = text; } }
-    })""")
+    });
+    document.addEventListener('submit', event => {
+      if (event.target.matches('#study-tools-dialog form[method="dialog"], #options form[method="dialog"]')) {
+        event.preventDefault();
+      }
+    }, true)""")
     page.goto(url)
     filename = '国試検証用の長いデッキ名' * 8 + '.apkg'
     page.locator('#file').set_input_files({
@@ -40,6 +45,16 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(QuietServer, directory=ROOT /
     start_from_library(page)
     expect(page.frame_locator('#card').locator('body')).to_contain_text('検証問題 1')
     page.get_by_role('button', name='答えを表示').tap()
+    expect(page.frame_locator('#card').locator('body')).to_have_attribute('data-apkg-face', 'answer')
+    page.locator('#study-tools').tap()
+    tools = page.locator('#study-tools-dialog')
+    tools.get_by_role('button', name='閉じる', exact=True).tap()
+    expect(tools).to_be_hidden()
+    page.locator('#study-tools').tap()
+    tools.get_by_role('button', name='演習設定', exact=True).tap()
+    expect(page.locator('#options')).to_be_visible()
+    page.locator('#close-options').press('Enter')
+    expect(page.locator('#options')).to_be_hidden()
     expect(page.frame_locator('#card').locator('body')).to_have_attribute('data-apkg-face', 'answer')
     page.evaluate('new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(done))))')
     page.locator('#study-home').tap()

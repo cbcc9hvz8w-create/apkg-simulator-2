@@ -840,7 +840,7 @@ optionsSubdeckList.addEventListener('click', async event => {
     await selectScope(Number(button.dataset.deckId), true);
     switched = true;
   }, optionsStatus);
-  if (switched) {
+  if (switched && options.open) {
     options.close();
     openOptions();
   }
@@ -961,6 +961,8 @@ async function openOptions() {
   options.showModal();
   form.scrollTop = 0;
 }
+
+document.querySelector('#close-options').addEventListener('click', () => options.close());
 
 const openCardBrowser = setupCardBrowser(cardBrowser, {
   getCards: () => scopeCards,
@@ -1219,6 +1221,7 @@ for (const event of ['fullscreenchange', 'webkitfullscreenchange']) {
 
 document.querySelector('#study-tools').addEventListener('click', () => openTools('その他の操作'));
 librarySettings.addEventListener('click', () => openTools('設定'));
+document.querySelector('#close-study-tools').addEventListener('click', () => toolsDialog.close());
 toolsDialog.addEventListener('click', event => {
   const button = event.target.closest('button');
   if (button && ['decks-button', 'toggle-masks', 'show-image', 'history-button', 'settings', 'study-fullscreen', 'gamepad-button', 'study-update', 'suspend-current-card'].includes(button.id)) {
